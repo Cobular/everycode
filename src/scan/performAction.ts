@@ -1,9 +1,10 @@
 // Runs a result-card button. Links, calls, messages, mail and maps open in their apps; Wi-Fi
-// copies the password (apps cannot join a network without a native entitlement) and opens the
-// system Wi-Fi settings where the platform allows; contacts, events and one-time codes go to
-// Detail, which owns adding them.
+// joins the network, and contacts and events open the system's prefilled form (src/actions).
+// What a platform can't do, and one-time codes, go to Detail.
 import * as Clipboard from 'expo-clipboard';
 import { Linking, Platform } from 'react-native';
+
+import { type ActionResult, addContact, addEvent, joinWifiNetwork } from '@/actions';
 
 import type { CardAction } from './cardActions';
 
@@ -25,10 +26,21 @@ async function open(url: string): Promise<ActionOutcome> {
   }
 }
 
-export async function performCardAction(
-  action: CardAction,
-  copyValue: string
-): Promise<ActionOutcome> {
+function outcome(result: ActionResult): ActionOutcome {
+  switch (result.kind) {
+    case 'done':
+      return { kind: 'done', ...(result.notice ? { notice: result.notice } : {}) };
+    case 'cancelled':
+      return { kind: 'done' };
+    case 'unsupported':
+      return { kind: 'details' };
+    case 'failed':
+      return { kind: 'failed', notice: result.notice };
+  }
+}
+
+/** Runs a card button for the code whose decoded text is `text`. */
+export async function performCardAction(action: CardAction, text: string): Promise<ActionOutcome> {
   switch (action.id) {
     case 'details':
       return { kind: 'details' };
@@ -44,17 +56,12 @@ export async function performCardAction(
           return action.target ? open(action.target) : { kind: 'details' };
         case 'open-map':
           return action.target ? open(mapsUrl(action.target)) : { kind: 'details' };
-        case 'join-wifi': {
-          if (copyValue) await Clipboard.setStringAsync(copyValue);
-          if (Platform.OS === 'android') {
-            try {
-              await Linking.sendIntent('android.settings.WIFI_SETTINGS');
-            } catch {
-              // The copied password is still useful.
-            }
-          }
-          return { kind: 'done', notice: copyValue ? 'Password copied' : undefined };
-        }
+        case 'join-wifi':
+          return outcome(await joinWifiNetwork(text));
+        case 'add-contact':
+          return outcome(await addContact(text));
+        case 'add-event':
+          return outcome(await addEvent(text));
         default:
           return { kind: 'details' };
       }

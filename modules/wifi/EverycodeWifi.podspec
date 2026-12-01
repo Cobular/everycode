@@ -1,0 +1,19 @@
+Pod::Spec.new do |s|
+  s.name           = 'EverycodeWifi'
+  s.version        = '0.1.0'
+  s.summary        = 'Joins the Wi-Fi network in a scanned code (NEHotspotConfiguration)'
+  s.homepage       = 'https://github.com/Cobular/everycode'
+  s.license        = 'AGPL-3.0-or-later'
+  s.author         = 'Everycode'
+  s.platforms      = { :ios => '16.4' }
+  s.source         = { git: '' }
+  s.static_framework = true
+
+  s.dependency 'ExpoModulesCore'
+  s.frameworks = 'NetworkExtension'
+
+  s.source_files = 'ios/**/*.swift'
+  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
+
+  install_modules_dependencies(s) if respond_to?(:install_modules_dependencies, true)
+end

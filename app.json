@@ -26,7 +26,13 @@
         "backgroundColor": "#2F5BEA",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
+      ]
     },
     "web": {
       "output": "single",
@@ -57,6 +63,7 @@
       ],
       "expo-asset",
       "./modules/zxing/app.plugin.js",
+      "./modules/wifi/app.plugin.js",
       "expo-sqlite",
       "expo-sharing",
       [
@@ -71,6 +78,21 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Unlock your library with Face ID."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Add the contacts you scan."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Add the events you scan to your calendar.",
+          "writeOnlyAccess": true,
+          "writeOnlyCalendarPermission": "Add the events you scan to your calendar.",
+          "remindersPermission": false
         }
       ]
     ],
