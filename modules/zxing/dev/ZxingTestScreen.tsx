@@ -1,6 +1,6 @@
 // Dev-only test sheet for the native zxing module: decodes one generated image per readable
 // format with decodeImage() and checks the format and text, then offers a live camera check
-// through the VisionCamera frame output. Route: everycode://dev-zxing (src/app/dev-zxing.tsx).
+// through the VisionCamera frame output. Opened from the dev menu (ZxingDevSheet).
 import { Asset } from 'expo-asset';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';

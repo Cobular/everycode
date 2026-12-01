@@ -3,6 +3,8 @@ import { StatusBar } from 'expo-status-bar';
 
 import { useTheme } from '@/ui/theme';
 
+import ZxingDevSheet from '../../modules/zxing/dev/ZxingDevSheet';
+
 export default function RootLayout() {
   const { colors } = useTheme();
   return (
@@ -28,6 +30,8 @@ export default function RootLayout() {
           />
         </NativeTabs.Trigger>
       </NativeTabs>
+      {/* Dev builds: "zxing test sheet" in the Expo dev menu. */}
+      {__DEV__ && <ZxingDevSheet />}
     </>
   );
 }
