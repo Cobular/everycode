@@ -107,7 +107,7 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 Top bar: back, then **Edit** (pencil), **Star**, **Share**. Then, in order:
 
 1. **Hero card:**
-   - a clean re-render of the code on white
+   - a clean re-render of the code on white; tapping it does the same as Show code
    - pills for format, version and size, and error correction
    - Show code (filled) and Share image.
 2. **Name** (editable in place, see Naming) and the type, for example "Wi-Fi network".

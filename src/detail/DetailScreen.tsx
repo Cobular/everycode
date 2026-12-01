@@ -206,6 +206,9 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
     }
   };
 
+  // The Show code button and a tap on the code itself do the same thing.
+  const showCode = () => router.push({ pathname: '/show/[id]', params: { id: code.id } });
+
   const commitName = async () => {
     if (!store || nameDraft === null) return;
     const value = nameDraft.trim();
@@ -266,7 +269,12 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
         twoColumns && { marginTop: fieldsTitle ? FIELDS_CARD_TOP : 18 },
       ]}
     >
-      <View style={styles.heroCode}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Show code"
+        onPress={showCode}
+        style={styles.heroCode}
+      >
         {shape === 'matrix' ? (
           <StoredCodeImage
             code={code}
@@ -283,7 +291,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
             accessibilityLabel={`${formatName(code.format)} code`}
           />
         )}
-      </View>
+      </Pressable>
       <View style={styles.pills}>
         {pills.map((p) => (
           <Text
@@ -297,7 +305,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
       <View style={styles.heroButtons}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/show/[id]', params: { id: code.id } })}
+          onPress={showCode}
           style={({ pressed }) => [
             styles.heroButton,
             { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
