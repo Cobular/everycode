@@ -15,3 +15,4 @@ export * from './render';
 export * from './vector';
 export * from './png';
 export * from './pdf';
+export * from './editor';
