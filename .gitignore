@@ -21,6 +21,9 @@ expo-env.d.ts
 /ios/
 /android/
 .kotlin/
+# Gradle output of the local modules (an Android Studio or `expo run:android` build writes it)
+modules/*/android/build/
+modules/*/android/.cxx/
 
 # Signing material
 *.jks
