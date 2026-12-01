@@ -92,6 +92,25 @@ jobs:
           koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
           -x scripts/ci/*.sh scripts/ci/lib/*.sh web/smoke.sh
 
+      # The redaction wrapper against a stub that prints every secret it can find.
+      - name: Log isolation
+        run: bash scripts/ci/test-log-isolation.sh
+
+      - name: Install Ruby and fastlane
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      # Loads the Fastfile, Appfile and Matchfile: a syntax error or a bad app.json lookup fails here
+      # rather than forty minutes into a build.
+      - name: fastlane lanes
+        env:
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_OPT_OUT_USAGE: '1'
+          LANG: en_US.UTF-8
+        run: bundle exec fastlane lanes > /dev/null
+
       - name: Helm chart
         run: >-
           docker run --rm --volume "$PWD/web/chart:/chart:ro"

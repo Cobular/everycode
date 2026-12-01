@@ -1,0 +1,68 @@
+name: Save native build caches
+description: >-
+  Save what native-build-setup restored, after the build. Call it with `if: "!cancelled()"`:
+  actions/cache's own post step runs only on success, so a 40-minute build that fails would
+  otherwise throw away the downloads and compiles it just made and leave the retry cold.
+
+inputs:
+  platform:
+    description: ios or android.
+    required: true
+  setup-outputs:
+    description: The native-build-setup step's outputs, as `toJSON(steps.<id>.outputs)`.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Save the ccache
+      if: fromJSON(inputs.setup-outputs).ccache-hit != 'true' && fromJSON(inputs.setup-outputs).ccache-key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.platform == 'ios' && '~/Library/Caches/ccache' || '~/.cache/ccache' }}
+        key: ${{ fromJSON(inputs.setup-outputs).ccache-key }}
+
+    # Only what this build's bundle used (see native-build-setup), so the entry does not grow.
+    # actions/cache folds the path into an entry's identity, so the output is moved to the path the
+    # restore reads from: saved from the output directory itself, no restore would ever match.
+    - name: Stage the Metro transform cache
+      if: fromJSON(inputs.setup-outputs).metro-cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ -d "${EXPO_METRO_CACHE_OUTPUT_DIR:-}" ]] || exit 0
+        rm -rf -- "$EXPO_METRO_CACHE_RESTORE_DIR"
+        mv -- "$EXPO_METRO_CACHE_OUTPUT_DIR" "$EXPO_METRO_CACHE_RESTORE_DIR"
+
+    - name: Save the Metro transform cache
+      if: fromJSON(inputs.setup-outputs).metro-cache-hit != 'true' && fromJSON(inputs.setup-outputs).metro-cache-key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/metro-cache
+        key: ${{ fromJSON(inputs.setup-outputs).metro-cache-key }}
+
+    - name: Save the CocoaPods download cache
+      if: inputs.platform == 'ios' && fromJSON(inputs.setup-outputs).native-cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/Library/Caches/CocoaPods
+        key: ${{ fromJSON(inputs.setup-outputs).native-cache-key }}
+
+    - name: Save the Gradle dependency caches
+      if: inputs.platform == 'android' && fromJSON(inputs.setup-outputs).native-cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/caches/jars-*
+          ~/.gradle/caches/transforms-*
+          ~/.gradle/wrapper
+        key: ${{ fromJSON(inputs.setup-outputs).native-cache-key }}
+
+    # Every run, unlike the entry above: see "Restore the Gradle build cache" in native-build-setup.
+    - name: Save the Gradle build cache
+      if: inputs.platform == 'android'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.gradle/caches/build-cache-1
+        key: ${{ fromJSON(inputs.setup-outputs).gradle-build-cache-key }}

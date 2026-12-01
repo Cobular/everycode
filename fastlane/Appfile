@@ -1,0 +1,10 @@
+# App identity comes from app.json, so there is one place to change it (Fastfile reads the same
+# file). The Apple team is set per machine or per CI environment, not committed: it changes when
+# the app moves from June's individual team to crypt-o-graphic's.
+require "json"
+
+expo = JSON.parse(File.read(File.expand_path("../app.json", __dir__)))["expo"]
+
+app_identifier(expo.dig("ios", "bundleIdentifier"))
+package_name(expo.dig("android", "package"))
+team_id(ENV["APPLE_TEAM_ID"]) if ENV["APPLE_TEAM_ID"]

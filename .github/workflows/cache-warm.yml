@@ -1,0 +1,103 @@
+name: Warm build caches
+
+# A cache is only restorable from the ref that wrote it plus its parents, so the ccache, Metro and
+# CocoaPods/Gradle entries every pull request can hit are the ones main writes. Store releases are
+# rare and PR builds write into their own PR's scope, so this builds an unsigned Release of both
+# platforms on main whenever the native inputs change, and saves what it compiled. Needs no
+# credentials. Ported from crypt-o-graphic/streetCryptid's cache-warm.yml.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/actions/native-build-setup/action.yml
+      - .github/actions/native-build-save-caches/action.yml
+      - .github/workflows/cache-warm.yml
+      - app.json
+      - bun.lock
+      - package.json
+      - Gemfile.lock
+      - fastlane/Fastfile
+      - modules/**
+  # GitHub evicts entries unused for 7 days.
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-warm-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  warm:
+    name: Warm ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            runner: xcode-27
+          - platform: android
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      # The ABI pull requests build.
+      ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+      GRADLE_OPTS: >-
+        -Dorg.gradle.parallel=true
+        -Dorg.gradle.caching=true
+        -Dorg.gradle.jvmargs=-Xmx5g
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the runner
+        id: setup
+        uses: ./.github/actions/native-build-setup
+        with:
+          platform: ${{ matrix.platform }}
+          save-caches: 'true'
+
+      - name: Generate the native project
+        run: |
+          set -euo pipefail
+          bunx expo prebuild --platform "$PLATFORM" --clean
+          if [[ "$PLATFORM" == ios ]]; then
+            bash scripts/ci/pin-ccache-wrappers.sh
+          fi
+          echo "GYM_BUILDLOG_PATH=$RUNNER_TEMP/xcode-buildlog" >> "$GITHUB_ENV"
+
+      # No credentials anywhere in this job, but it goes through the same wrapper as the signed
+      # builds so the caches it fills see exactly the same environment.
+      - name: Build an unsigned Release
+        id: build
+        run: bash scripts/ci/fastlane-ci.sh cache-warm "$PLATFORM" warm
+
+      - name: Report the build
+        if: '!cancelled()'
+        env:
+          BUILD_SECONDS: ${{ steps.build.outputs.build_seconds }}
+          CACHE_JS_HIT: ${{ steps.setup.outputs.js-cache-hit }}
+          CACHE_NATIVE_HIT: ${{ steps.setup.outputs.native-cache-hit }}
+          CACHE_METRO_HIT: ${{ steps.setup.outputs.metro-cache-hit }}
+          CACHE_CCACHE_HIT: ${{ steps.setup.outputs.ccache-hit }}
+        run: bash scripts/ci/build-report.sh "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the build caches
+        if: '!cancelled()'
+        uses: ./.github/actions/native-build-save-caches
+        with:
+          platform: ${{ matrix.platform }}
+          setup-outputs: ${{ toJSON(steps.setup.outputs) }}

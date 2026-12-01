@@ -1,9 +1,10 @@
 name: PR build (one platform)
 
-# Called by pr-development-builds.yml once per platform: build an internal-distribution Release of
-# the pull request with `eas build --local`, then upload it to the app-distribution server over
-# Tailscale. Hands only the non-secret install path (/get/<id>) and the build time forward; the
-# caller rebuilds the full URL, because a job output holding the secret base URL is scrubbed.
+# Called by pr-development-builds.yml once per platform: generate the native project with Expo
+# prebuild, build a signed internal Release with fastlane (an ad hoc .ipa or an arm64 .apk), then
+# upload it to the app-distribution server over Tailscale. Hands only the non-secret install path
+# (/get/<id>) and the build time forward; the caller rebuilds the full URL, because a job output
+# holding the secret base URL is scrubbed.
 
 on:
   workflow_call:
@@ -17,7 +18,7 @@ on:
         description: The build's install page path on the distribution server.
         value: ${{ jobs.build.outputs.install_path }}
       build_seconds:
-        description: How long `eas build --local` took.
+        description: How long the fastlane build took.
         value: ${{ jobs.build.outputs.build_seconds }}
 
 permissions:
@@ -26,7 +27,6 @@ permissions:
 env:
   CI: '1'
   EXPO_NO_TELEMETRY: '1'
-  EAS_CLI_VERSION: 21.0.3
 
 jobs:
   build:
@@ -39,15 +39,13 @@ jobs:
       build_seconds: ${{ steps.build.outputs.build_seconds }}
     env:
       PLATFORM: ${{ inputs.platform }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       # Registered only so GitHub redacts the tailnet name the Tailscale action prints while it
-      # configures MagicDNS. Not a credential, but an environment secret, so it is set here, in the
-      # job that names the environment, rather than at the top of the workflow.
+      # configures MagicDNS. Not a credential, but an environment secret, so it is set here.
       TS_TAILNET: ${{ secrets.TS_TAILNET }}
-      EAS_BUILD_GIT_COMMIT_HASH: ${{ github.event.pull_request.head.sha }}
-      EAS_LOCAL_BUILD_SKIP_CLEANUP: '0'
-      EXPO_NO_KEYCHAIN: '1'
       # A pull-request build only has to install on a test phone, and every one is arm64.
       ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+      # org.gradle.caching is what fills the Gradle build cache native-build-setup restores.
       GRADLE_OPTS: >-
         -Dorg.gradle.parallel=true
         -Dorg.gradle.caching=true
@@ -68,8 +66,8 @@ jobs:
           esac
           {
             echo "BUILD_ARTIFACT=$RUNNER_TEMP/everycode-pr-$PR_NUMBER.$extension"
-            echo "EAS_LOCAL_BUILD_ARTIFACTS_DIR=$RUNNER_TEMP/eas-artifacts"
-            echo "EAS_LOCAL_BUILD_WORKINGDIR=$RUNNER_TEMP/eas-local-build"
+            # Read for its timing summary, never printed or uploaded, deleted at the end.
+            echo "GYM_BUILDLOG_PATH=$RUNNER_TEMP/xcode-buildlog"
           } >> "$GITHUB_ENV"
 
       - name: Check out PR revision
@@ -80,34 +78,61 @@ jobs:
 
       - name: Prepare the runner
         id: setup
-        uses: ./.github/actions/eas-local-build-setup
+        uses: ./.github/actions/native-build-setup
         with:
           platform: ${{ inputs.platform }}
-          eas-cli-version: ${{ env.EAS_CLI_VERSION }}
 
-      - name: Build the standalone Release locally
-        id: build
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Prove the log isolation still holds
+        run: bash scripts/ci/test-log-isolation.sh
+
+      # No credential is in this step's environment, so its output can be shown.
+      - name: Generate the native project
         run: |
           set -euo pipefail
-          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR" "$EAS_LOCAL_BUILD_WORKINGDIR"
-          bash scripts/ci/eas-local-build-ci.sh \
-            "$PLATFORM" "production-internal-$PLATFORM" "$BUILD_ARTIFACT"
+          bunx expo prebuild --platform "$PLATFORM" --clean
+          if [[ "$PLATFORM" == ios ]]; then
+            bash scripts/ci/pin-ccache-wrappers.sh
+          fi
 
-      # actions/cache's own post step only runs on success, so a failed 40-minute build would
-      # otherwise throw away the downloads it just made.
-      - name: Save the CocoaPods or Gradle download cache
-        if: "!cancelled() && steps.setup.outputs.native-cache-hit != 'true'"
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Build the signed internal Release
+        id: build
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_DEPLOY_KEY: ${{ secrets.MATCH_DEPLOY_KEY }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ "$PLATFORM" == ios ]]; then
+            env -u ANDROID_KEYSTORE_BASE64 -u ANDROID_KEYSTORE_PASSWORD -u ANDROID_KEY_PASSWORD \
+              bash scripts/ci/fastlane-ci.sh development-builds ios build \
+              type:adhoc "output:$BUILD_ARTIFACT" "build_number:$RUN_NUMBER"
+          else
+            # Only the upload key's secrets: the iOS ones stay out of the Android job.
+            env -u MATCH_PASSWORD -u MATCH_DEPLOY_KEY \
+              bash scripts/ci/fastlane-ci.sh development-builds android build \
+              type:apk "output:$BUILD_ARTIFACT" "version_code:$RUN_NUMBER"
+          fi
+
+      - name: Report the build
+        if: '!cancelled()'
+        env:
+          BUILD_SECONDS: ${{ steps.build.outputs.build_seconds }}
+          CACHE_JS_HIT: ${{ steps.setup.outputs.js-cache-hit }}
+          CACHE_NATIVE_HIT: ${{ steps.setup.outputs.native-cache-hit }}
+          CACHE_METRO_HIT: ${{ steps.setup.outputs.metro-cache-hit }}
+          CACHE_CCACHE_HIT: ${{ steps.setup.outputs.ccache-hit }}
+        run: bash scripts/ci/build-report.sh "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the build caches
+        if: '!cancelled()'
+        uses: ./.github/actions/native-build-save-caches
         with:
-          path: |
-            ~/Library/Caches/CocoaPods
-            ~/.gradle/caches/modules-2
-            ~/.gradle/caches/jars-*
-            ~/.gradle/caches/transforms-*
-            ~/.gradle/wrapper
-          key: ${{ steps.setup.outputs.native-cache-key }}
+          platform: ${{ inputs.platform }}
+          setup-outputs: ${{ toJSON(steps.setup.outputs) }}
 
       # The ephemeral node is torn down at job end. Nothing prints the tailnet topology.
       - name: Connect to Tailscale
@@ -135,7 +160,7 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          for path in "${EAS_LOCAL_BUILD_ARTIFACTS_DIR:-}" "${EAS_LOCAL_BUILD_WORKINGDIR:-}"; do
+          for path in "${GYM_BUILDLOG_PATH:-}" "${EVERYCODE_DERIVED_DATA:-}"; do
             [[ -z "$path" ]] && continue
             if [[ "$path" != "$RUNNER_TEMP/"* ]]; then
               echo "Refusing to clean unexpected path: $path" >&2
@@ -148,3 +173,4 @@ jobs:
           if [[ -n "${BUILD_ARTIFACT:-}" ]]; then
             rm -f -- "$BUILD_ARTIFACT"
           fi
+          rm -rf -- ios android

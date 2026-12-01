@@ -1,0 +1,237 @@
+# Builds, signs and ships Everycode without EAS. Expo still generates the native projects
+# (`expo prebuild`, run before any build lane); fastlane does the rest:
+#
+#   ios build      type:adhoc|appstore output:<path.ipa> [build_number:<n>|build_number:testflight]
+#   ios upload     ipa:<path.ipa> [changelog:<text>]                   TestFlight
+#   ios warm                                                           unsigned Release archive (caches)
+#   ios certs                                                          match, by hand: writes the signing repo
+#   android build  type:apk|aab output:<path> [version_code:<n>|version_code:play]
+#   android upload aab:<path.aab>                                      Play internal track
+#   android warm                                                       unsigned Release build (caches)
+#
+# In CI every lane runs through scripts/ci/fastlane-ci.sh, which decodes the credentials into a
+# private directory, withholds fastlane's output (it prints parameter tables) and deletes
+# everything afterwards. Credentials reach the lanes only as file paths in the environment:
+#   ASC_API_KEY_JSON        App Store Connect API key descriptor (TestFlight, build numbers)
+#   ANDROID_KEYSTORE_PATH   upload keystore, with ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+#                           ANDROID_KEY_PASSWORD
+#   PLAY_JSON_KEY_PATH      Google Play service account
+#   MATCH_PASSWORD          decrypts the signing repo (match reads it itself)
+
+require "fileutils"
+require "json"
+
+opt_out_usage
+skip_docs
+
+ROOT = File.expand_path("..", __dir__)
+EXPO = JSON.parse(File.read(File.join(ROOT, "app.json")))["expo"]
+IOS_BUNDLE_ID = EXPO.dig("ios", "bundleIdentifier")
+ANDROID_PACKAGE = EXPO.dig("android", "package")
+IOS_DIR = File.join(ROOT, "ios")
+ANDROID_DIR = File.join(ROOT, "android")
+
+def require_env(*names)
+  missing = names.reject { |name| ENV[name].to_s != "" }
+  UI.user_error!("Missing environment: #{missing.join(', ')}") unless missing.empty?
+end
+
+def ios_workspace
+  workspace = Dir.glob(File.join(IOS_DIR, "*.xcworkspace")).first
+  UI.user_error!("No iOS workspace: run `bunx expo prebuild --platform ios` first") unless workspace
+  workspace
+end
+
+def ios_scheme
+  File.basename(ios_workspace, ".xcworkspace")
+end
+
+# Everything the archive writes lands under one directory, so ccache sees the same paths every run.
+def derived_data_path
+  ENV["EVERYCODE_DERIVED_DATA"] || File.join(ENV.fetch("RUNNER_TEMP", "/tmp"), "DerivedData")
+end
+
+def ios_info_plist
+  File.join(IOS_DIR, ios_scheme, "Info.plist")
+end
+
+def signing_properties
+  require_env("ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
+  {
+    "android.injected.signing.store.file" => ENV["ANDROID_KEYSTORE_PATH"],
+    "android.injected.signing.store.password" => ENV["ANDROID_KEYSTORE_PASSWORD"],
+    "android.injected.signing.key.alias" => ENV["ANDROID_KEY_ALIAS"],
+    "android.injected.signing.key.password" => ENV["ANDROID_KEY_PASSWORD"]
+  }
+end
+
+def set_version_code(code)
+  gradle_file = File.join(ANDROID_DIR, "app", "build.gradle")
+  source = File.read(gradle_file)
+  UI.user_error!("No versionCode in #{gradle_file}") unless source.match?(/^\s*versionCode \d+/)
+  File.write(gradle_file, source.sub(/^(\s*versionCode) \d+/, "\\1 #{code}"))
+end
+
+platform :ios do
+  desc "Build a signed .ipa (ad hoc for testers, or App Store for TestFlight)"
+  lane :build do |options|
+    type = options.fetch(:type)
+    UI.user_error!("type must be adhoc or appstore") unless %w[adhoc appstore].include?(type)
+    output = File.expand_path(options.fetch(:output))
+    require_env("APPLE_TEAM_ID", "MATCH_PASSWORD")
+
+    build_number = options[:build_number].to_s
+    if build_number == "testflight"
+      require_env("ASC_API_KEY_JSON")
+      build_number = (latest_testflight_build_number(
+        api_key_path: ENV["ASC_API_KEY_JSON"],
+        app_identifier: IOS_BUNDLE_ID,
+        initial_build_number: 0
+      ) + 1).to_s
+    end
+    unless build_number.empty?
+      UI.user_error!("build_number must be a positive integer") unless build_number.match?(/\A[1-9]\d*\z/)
+      set_info_plist_value(path: ios_info_plist, key: "CFBundleVersion", value: build_number)
+    end
+
+    # A throwaway keychain on CI, deleted with the runner; locally match uses the login keychain.
+    setup_ci if ENV["CI"]
+    match(type: type, readonly: true, app_identifier: IOS_BUNDLE_ID, team_id: ENV["APPLE_TEAM_ID"])
+    profile = ENV.fetch("sigh_#{IOS_BUNDLE_ID}_#{type}_profile-name")
+
+    update_code_signing_settings(
+      path: File.join(IOS_DIR, "#{ios_scheme}.xcodeproj"),
+      use_automatic_signing: false,
+      team_id: ENV["APPLE_TEAM_ID"],
+      targets: [ios_scheme],
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile,
+      bundle_identifier: IOS_BUNDLE_ID
+    )
+
+    gym(
+      workspace: ios_workspace,
+      scheme: ios_scheme,
+      configuration: "Release",
+      export_method: type == "adhoc" ? "ad-hoc" : "app-store",
+      export_options: { provisioningProfiles: { IOS_BUNDLE_ID => profile } },
+      output_directory: File.dirname(output),
+      output_name: File.basename(output),
+      derived_data_path: derived_data_path,
+      buildlog_path: ENV["GYM_BUILDLOG_PATH"],
+      # xcodebuild's per-phase timing table, read back by scripts/ci/build-report.sh.
+      xcargs: "-showBuildTimingSummary",
+      clean: false,
+      silent: true
+    )
+    UI.user_error!("gym did not write #{output}") unless File.exist?(output)
+  end
+
+  desc "Upload an .ipa to TestFlight (internal testers only)"
+  lane :upload do |options|
+    require_env("ASC_API_KEY_JSON")
+    upload_to_testflight(
+      api_key_path: ENV["ASC_API_KEY_JSON"],
+      app_identifier: IOS_BUNDLE_ID,
+      ipa: File.expand_path(options.fetch(:ipa)),
+      distribute_external: false,
+      changelog: options[:changelog].to_s[0, 3500].then { |text| text.empty? ? nil : text },
+      wait_processing_interval: 30,
+      # Bounded well inside the job timeout: a stuck upload should fail the release, not the runner.
+      wait_processing_timeout_duration: 3600
+    )
+  end
+
+  desc "Archive Release without signing, to fill the ccache, Metro and CocoaPods caches"
+  lane :warm do
+    gym(
+      workspace: ios_workspace,
+      scheme: ios_scheme,
+      configuration: "Release",
+      derived_data_path: derived_data_path,
+      buildlog_path: ENV["GYM_BUILDLOG_PATH"],
+      xcargs: "-showBuildTimingSummary",
+      skip_codesigning: true,
+      skip_package_ipa: true,
+      skip_archive: false,
+      clean: false,
+      silent: true
+    )
+  end
+
+  desc "By hand only: create or refresh the certificate and profiles in the signing repo"
+  lane :certs do
+    require_env("APPLE_TEAM_ID")
+    api_key = ENV["ASC_API_KEY_JSON"]
+    %w[appstore adhoc].each do |type|
+      match(
+        type: type,
+        readonly: false,
+        app_identifier: IOS_BUNDLE_ID,
+        team_id: ENV["APPLE_TEAM_ID"],
+        api_key_path: api_key,
+        # Every registered device goes into the ad hoc profile; regenerate after adding one.
+        force_for_new_devices: type == "adhoc"
+      )
+    end
+  end
+end
+
+platform :android do
+  desc "Build a signed .apk (testers) or .aab (Google Play)"
+  lane :build do |options|
+    type = options.fetch(:type)
+    UI.user_error!("type must be apk or aab") unless %w[apk aab].include?(type)
+    output = File.expand_path(options.fetch(:output))
+    UI.user_error!("No Android project: run `bunx expo prebuild --platform android` first") unless Dir.exist?(ANDROID_DIR)
+
+    version_code = options[:version_code].to_s
+    if version_code == "play"
+      require_env("PLAY_JSON_KEY_PATH")
+      codes = %w[internal alpha beta production].flat_map do |track|
+        google_play_track_version_codes(json_key: ENV["PLAY_JSON_KEY_PATH"], package_name: ANDROID_PACKAGE, track: track)
+      rescue StandardError
+        []
+      end
+      version_code = ((codes.map(&:to_i).max || 0) + 1).to_s
+    end
+    unless version_code.empty?
+      UI.user_error!("version_code must be a positive integer") unless version_code.match?(/\A[1-9]\d*\z/)
+      set_version_code(version_code)
+    end
+
+    gradle(
+      project_dir: ANDROID_DIR,
+      task: type == "aab" ? "bundle" : "assemble",
+      build_type: "Release",
+      properties: signing_properties,
+      # The command line carries the keystore passwords.
+      print_command: false
+    )
+    built = type == "aab" ? lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH] : lane_context[SharedValues::GRADLE_APK_OUTPUT_PATH]
+    UI.user_error!("gradle did not produce an #{type}") unless built && File.exist?(built)
+    FileUtils.mkdir_p(File.dirname(output))
+    FileUtils.cp(built, output)
+  end
+
+  desc "Upload an .aab to the Google Play internal track"
+  lane :upload do |options|
+    require_env("PLAY_JSON_KEY_PATH")
+    upload_to_play_store(
+      json_key: ENV["PLAY_JSON_KEY_PATH"],
+      package_name: ANDROID_PACKAGE,
+      aab: File.expand_path(options.fetch(:aab)),
+      track: "internal",
+      release_status: "completed",
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Build Release without the upload key, to fill the ccache, Metro and Gradle caches"
+  lane :warm do
+    gradle(project_dir: ANDROID_DIR, task: "assemble", build_type: "Release", print_command: false)
+  end
+end

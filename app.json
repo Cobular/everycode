@@ -2,7 +2,6 @@
   "expo": {
     "name": "Everycode",
     "slug": "everycode",
-    "owner": "streetcryptid",
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
@@ -94,16 +93,19 @@
           "writeOnlyCalendarPermission": "Add the events you scan to your calendar.",
           "remindersPermission": false
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "ccacheEnabled": true
+          }
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    },
-    "extra": {
-      "eas": {
-        "projectId": "aa961eec-977d-4d7d-87a8-fc10be489289"
-      }
     }
   }
 }
