@@ -383,27 +383,35 @@ export function issnFromEan(ean: string): string {
 }
 
 /**
- * Redraws a stored code: created codes with their own payload and render options; scanned
- * codes from the decoded text (or the bytes, for binary content) with default options.
+ * What to draw for a stored code: created codes with their own payload and render options;
+ * scanned codes from the decoded text (or the bytes, for binary content) with default options.
  */
+export function storedRenderInput(
+  code: Pick<Code, 'kind' | 'format' | 'text' | 'bytes' | 'contentType' | 'renderOptions'>,
+  overrides?: RenderOptions | null
+): RenderInput {
+  const entry = getFormat(code.format);
+  const options = { ...(code.renderOptions ?? {}), ...(overrides ?? {}) };
+  if (!entry) return { format: code.format, text: code.text, options };
+  if (code.contentType === 'binary' || !isValidUtf8(code.bytes)) {
+    // Text in a legacy encoding (Latin-1 Code 128, Shift JIS QR) draws from its bytes when the
+    // format can carry bytes, else from the decoded text.
+    if (code.contentType === 'binary' || checkBytes(entry, code.bytes) === null) {
+      return { format: code.format, text: code.text, bytes: code.bytes, options };
+    }
+  }
+  const text = code.kind === 'created' ? code.text : editableText(entry, code.text);
+  // A scanned book number whose dashes cannot be recovered (ISMN) is drawn as the EAN-13 it is.
+  if (entry.zxing === 'EAN13' && /^\d{13}$/.test(text) && !checkInput(entry, text).ok) {
+    return { format: 'ean13', text, options };
+  }
+  return { format: code.format, text, options };
+}
+
+/** Redraws a stored code (see `storedRenderInput`). */
 export function renderStoredCode(
   code: Pick<Code, 'kind' | 'format' | 'text' | 'bytes' | 'contentType' | 'renderOptions'>,
   overrides?: RenderOptions | null
 ): RenderResult {
-  const entry = getFormat(code.format);
-  if (!entry) return { ok: false, problem: 'unknown-format', message: 'Unknown format' };
-  const options = { ...(code.renderOptions ?? {}), ...(overrides ?? {}) };
-  if (code.contentType === 'binary' || !isValidUtf8(code.bytes)) {
-    const result = renderCode({ format: code.format, text: code.text, bytes: code.bytes, options });
-    // Text in a legacy encoding (Latin-1 Code 128, Shift JIS QR) draws from its bytes when the
-    // format can carry bytes, else from the decoded text.
-    if (result.ok || code.contentType === 'binary') return result;
-  }
-  const text = code.kind === 'created' ? code.text : editableText(entry, code.text);
-  const result = renderCode({ format: code.format, text, options });
-  // A scanned book number whose dashes cannot be recovered (ISMN) is drawn as the EAN-13 it is.
-  if (!result.ok && entry.zxing === 'EAN13' && /^\d{13}$/.test(text)) {
-    return renderCode({ format: 'ean13', text, options });
-  }
-  return result;
+  return renderCode(storedRenderInput(code, overrides));
 }
