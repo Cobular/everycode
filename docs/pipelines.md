@@ -127,6 +127,17 @@ Environment `development-builds`:
 Repository variables (Settings > Secrets and variables > Actions > Variables): `APPLE_TEAM_ID`,
 `SIGNING_APP_CLIENT_ID`, and `IOS_PR_BUILDS=true` / `ANDROID_PR_BUILDS=true` to switch each platform on.
 
+### Required check
+
+The `main` ruleset requires `Mobile builds`, a job that always runs and fails only when an iOS or
+Android build ran and did not succeed. It passes with the builds skipped: a fork, a platform
+switched off, or a PR that touches only `**.md`, `docs/**`, `web/**`, `ci.yml` or
+`release-web.yml` (the `changes` job decides that; a workflow-level `paths-ignore` would leave the
+check unreported). Require it, not `iOS / Build and upload`: a skipped caller reports as plain
+`iOS`, so that context never appears and the PR would wait on it forever. To unblock merges while
+a platform is broken, set its `IOS_PR_BUILDS` / `ANDROID_PR_BUILDS` variable to anything but `true`
+and push again.
+
 ## Store releases
 
 `release.yml` picks the next version from the Conventional Commits since the last `v*` tag
