@@ -1,0 +1,52 @@
+# everycode.cobular.com: the exported web app (`bun run export:web`, baked into /srv), served by
+# Caddy. TLS terminates at Buttercup's jumpbox, so this listens on plain HTTP.
+{
+	# Nothing reconfigures a running pod: a new site is a new image.
+	admin off
+	persist_config off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		# expo-sqlite on web runs SQLite in a worker over OPFS, which needs a cross-origin isolated
+		# page. Without these two the library cannot open. Same values as the dev server
+		# (metro.config.js).
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy credentialless
+		Cross-Origin-Resource-Policy same-origin
+		# The scanner needs the camera; nothing needs anything else.
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	# Bundles and assets carry a content hash in their names, so they never change.
+	@hashed path /_expo/static/* /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# The app shell, the service worker and the manifest change on every deploy under the same
+	# names, so they are always revalidated. sw.js in particular: a cached worker would pin users
+	# to an old build.
+	@fresh path / /index.html /sw.js /manifest.webmanifest /metadata.json
+	header @fresh Cache-Control "no-cache"
+
+	@manifest path /manifest.webmanifest
+	header @manifest Content-Type "application/manifest+json"
+
+	# A missing bundle or asset is a 404, never the app shell: a stale tab must not run HTML as JS.
+	@static path /_expo/* /assets/*
+	handle @static {
+		file_server
+	}
+
+	# Everything else is a route in the single-page app (web output "single").
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
