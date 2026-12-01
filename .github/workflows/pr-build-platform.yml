@@ -1,0 +1,150 @@
+name: PR build (one platform)
+
+# Called by pr-development-builds.yml once per platform: build an internal-distribution Release of
+# the pull request with `eas build --local`, then upload it to the app-distribution server over
+# Tailscale. Hands only the non-secret install path (/get/<id>) and the build time forward; the
+# caller rebuilds the full URL, because a job output holding the secret base URL is scrubbed.
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: ios or android.
+        required: true
+        type: string
+    outputs:
+      install_path:
+        description: The build's install page path on the distribution server.
+        value: ${{ jobs.build.outputs.install_path }}
+      build_seconds:
+        description: How long `eas build --local` took.
+        value: ${{ jobs.build.outputs.build_seconds }}
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+  EAS_CLI_VERSION: 21.0.3
+
+jobs:
+  build:
+    name: Build and upload
+    runs-on: ${{ inputs.platform == 'ios' && 'xcode-27' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    environment: development-builds
+    outputs:
+      install_path: ${{ steps.upload.outputs.install_path }}
+      build_seconds: ${{ steps.build.outputs.build_seconds }}
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      # Registered only so GitHub redacts the tailnet name the Tailscale action prints while it
+      # configures MagicDNS. Not a credential, but an environment secret, so it is set here, in the
+      # job that names the environment, rather than at the top of the workflow.
+      TS_TAILNET: ${{ secrets.TS_TAILNET }}
+      EAS_BUILD_GIT_COMMIT_HASH: ${{ github.event.pull_request.head.sha }}
+      EAS_LOCAL_BUILD_SKIP_CLEANUP: '0'
+      EXPO_NO_KEYCHAIN: '1'
+      # A pull-request build only has to install on a test phone, and every one is arm64.
+      ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+      GRADLE_OPTS: >-
+        -Dorg.gradle.parallel=true
+        -Dorg.gradle.caching=true
+        -Dorg.gradle.jvmargs=-Xmx5g
+    steps:
+      - name: Configure isolated build paths
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          case "$PLATFORM" in
+            ios) extension=ipa ;;
+            android) extension=apk ;;
+            *)
+              echo "Unsupported platform: $PLATFORM" >&2
+              exit 1
+              ;;
+          esac
+          {
+            echo "BUILD_ARTIFACT=$RUNNER_TEMP/everycode-pr-$PR_NUMBER.$extension"
+            echo "EAS_LOCAL_BUILD_ARTIFACTS_DIR=$RUNNER_TEMP/eas-artifacts"
+            echo "EAS_LOCAL_BUILD_WORKINGDIR=$RUNNER_TEMP/eas-local-build"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out PR revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Prepare the runner
+        id: setup
+        uses: ./.github/actions/eas-local-build-setup
+        with:
+          platform: ${{ inputs.platform }}
+          eas-cli-version: ${{ env.EAS_CLI_VERSION }}
+
+      - name: Build the standalone Release locally
+        id: build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR" "$EAS_LOCAL_BUILD_WORKINGDIR"
+          bash scripts/ci/eas-local-build-ci.sh \
+            "$PLATFORM" "production-internal-$PLATFORM" "$BUILD_ARTIFACT"
+
+      # actions/cache's own post step only runs on success, so a failed 40-minute build would
+      # otherwise throw away the downloads it just made.
+      - name: Save the CocoaPods or Gradle download cache
+        if: "!cancelled() && steps.setup.outputs.native-cache-hit != 'true'"
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/jars-*
+            ~/.gradle/caches/transforms-*
+            ~/.gradle/wrapper
+          key: ${{ steps.setup.outputs.native-cache-key }}
+
+      # The ephemeral node is torn down at job end. Nothing prints the tailnet topology.
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8 # v4.1.3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci,tag:ci-builds
+          hostname: ci-ephemeral
+
+      - name: Upload the build to the internal distribution server
+        id: upload
+        env:
+          DISTRIBUTOR_BASE_URL: ${{ secrets.DISTRIBUTOR_BASE_URL }}
+          DISTRIBUTOR_TOKEN: ${{ secrets.DISTRIBUTOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          # All output suppressed: the install URL and internal host must not reach the public log.
+          if ! bash scripts/ci/upload-build.sh "$PLATFORM" "$BUILD_ARTIFACT" >/dev/null 2>&1; then
+            echo "Uploading the build to the internal distribution server failed." >&2
+            exit 1
+          fi
+
+      - name: Remove local build state
+        if: always()
+        run: |
+          set -euo pipefail
+          for path in "${EAS_LOCAL_BUILD_ARTIFACTS_DIR:-}" "${EAS_LOCAL_BUILD_WORKINGDIR:-}"; do
+            [[ -z "$path" ]] && continue
+            if [[ "$path" != "$RUNNER_TEMP/"* ]]; then
+              echo "Refusing to clean unexpected path: $path" >&2
+              exit 1
+            fi
+            if [[ -d "$path" ]]; then
+              find "$path" -depth -delete
+            fi
+          done
+          if [[ -n "${BUILD_ARTIFACT:-}" ]]; then
+            rm -f -- "$BUILD_ARTIFACT"
+          fi
