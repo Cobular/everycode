@@ -9,8 +9,8 @@
 # Before fastlane starts, each credential that is present is decoded into a private directory
 # under RUNNER_TEMP, everything it decodes to is masked, and the lane is handed only file paths:
 #
-#   MATCH_DEPLOY_KEY                       read-only deploy key for crypt-o-graphic/signing,
-#                                          used through GIT_SSH_COMMAND with GitHub's pinned host key
+#   MATCH_GIT_TOKEN                     -> MATCH_GIT_BASIC_AUTHORIZATION (a one-hour GitHub App
+#                                          token that can only read crypt-o-graphic/signing)
 #   ASC_API_KEY_ID, ASC_API_ISSUER_ID,
 #   ASC_API_KEY_P8_BASE64               -> ASC_API_KEY_JSON (fastlane's key descriptor)
 #   ANDROID_KEYSTORE_BASE64             -> ANDROID_KEYSTORE_PATH
@@ -57,17 +57,13 @@ trap 'cleanup; exit 143' TERM
 
 declare -a lane_env=()
 
-if [[ -n "${MATCH_DEPLOY_KEY:-}" ]]; then
+if [[ -n "${MATCH_GIT_TOKEN:-}" ]]; then
   ci_require_env "$environment" MATCH_PASSWORD APPLE_TEAM_ID
-  key="$workdir/match-deploy-key"
-  printf '%s\n' "$MATCH_DEPLOY_KEY" | tr -d '\r' > "$key"
-  chmod 600 "$key"
-  ci_mask_file_lines "$key"
-  # GitHub's published ed25519 host key (api.github.com/meta), so the first connection cannot be
-  # answered by anyone else.
-  printf 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n' \
-    > "$workdir/known_hosts"
-  lane_env+=("GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$workdir/known_hosts")
+  # match sends this as the HTTP Basic credential for the signing repository. Exported so the
+  # diagnostic scrubs it too; masked because GitHub only masks the token itself.
+  MATCH_GIT_BASIC_AUTHORIZATION="$(printf 'x-access-token:%s' "$MATCH_GIT_TOKEN" | openssl base64 -A)"
+  export MATCH_GIT_BASIC_AUTHORIZATION
+  ci_mask_value "$MATCH_GIT_BASIC_AUTHORIZATION"
 fi
 
 if [[ -n "${ASC_API_KEY_P8_BASE64:-}" ]]; then
@@ -114,7 +110,7 @@ status=0
 (
   cd "$repo_root" &&
     ci_run_private "$log" \
-      -u MATCH_DEPLOY_KEY \
+      -u MATCH_GIT_TOKEN \
       -u ASC_API_KEY_P8_BASE64 \
       -u ANDROID_KEYSTORE_BASE64 \
       -u PLAY_SERVICE_ACCOUNT_JSON_BASE64 \

@@ -25,7 +25,6 @@ fail() {
 
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$scratch/asc.p8" 2> /dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/play.pem" 2> /dev/null
-ssh-keygen -q -t ed25519 -N '' -C test -f "$scratch/deploy" > /dev/null
 head -c 2048 /dev/urandom > "$scratch/upload.keystore"
 jq -n --rawfile key "$scratch/play.pem" \
   '{type: "service_account", client_email: "ci@example.iam.gserviceaccount.com", private_key: $key}' \
@@ -34,8 +33,7 @@ jq -n --rawfile key "$scratch/play.pem" \
 b64() { openssl base64 -A < "$1"; }
 
 export MATCH_PASSWORD='mp-Short1'
-MATCH_DEPLOY_KEY="$(cat "$scratch/deploy")"
-export MATCH_DEPLOY_KEY
+export MATCH_GIT_TOKEN='ghs_FakeInstallationToken0123456789abcdefABCD'
 export APPLE_TEAM_ID='TEAMID1234'
 export ASC_API_KEY_ID='KEYID98765'
 export ASC_API_ISSUER_ID='0f1e2d3c-4b5a-6978-8695-a4b3c2d1e0f9'
@@ -49,10 +47,10 @@ export ANDROID_KEY_PASSWORD='key-pass-9'
 export DISTRIBUTOR_TOKEN='dist-token-zz'
 
 # Every string that must never be printed: each secret, and each line of each decoded key.
-needles=("$MATCH_PASSWORD" "$ASC_API_ISSUER_ID" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD"
+needles=("$MATCH_PASSWORD" "$MATCH_GIT_TOKEN" "$(printf 'x-access-token:%s' "$MATCH_GIT_TOKEN" | openssl base64 -A)" "$ASC_API_ISSUER_ID" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD"
   "$DISTRIBUTOR_TOKEN" "${ASC_API_KEY_P8_BASE64:0:40}" "${ANDROID_KEYSTORE_BASE64:0:40}"
   "${PLAY_SERVICE_ACCOUNT_JSON_BASE64:0:40}")
-for file in "$scratch/asc.p8" "$scratch/play.pem" "$scratch/deploy"; do
+for file in "$scratch/asc.p8" "$scratch/play.pem"; do
   while IFS= read -r line; do
     case "$line" in -----* | '') continue ;; esac
     needles+=("$line")
@@ -68,10 +66,8 @@ env
 for path in "${ASC_API_KEY_JSON:-}" "${ANDROID_KEYSTORE_PATH:-}" "${PLAY_JSON_KEY_PATH:-}"; do
   [[ -n "$path" && -f "$path" ]] && cat "$path" && openssl base64 -A < "$path"
 done
-if [[ -n "${GIT_SSH_COMMAND:-}" ]]; then
-  key="$(sed -E 's/.*-i ([^ ]+).*/\1/' <<< "$GIT_SSH_COMMAND")"
-  cat "$key"
-fi
+echo "match: git clone with basic auth ${MATCH_GIT_BASIC_AUTHORIZATION:-}"
+echo "$MATCH_GIT_BASIC_AUTHORIZATION" | openssl base64 -d -A 2> /dev/null; echo
 echo "error: signing failed with password=$ANDROID_KEYSTORE_PASSWORD and match $MATCH_PASSWORD"
 echo "What went wrong: keystore password ${ANDROID_KEY_PASSWORD} rejected"
 for file in "${GITHUB_OUTPUT:-}" "${GITHUB_ENV:-}" "${GITHUB_STEP_SUMMARY:-}"; do
