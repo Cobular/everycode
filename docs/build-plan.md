@@ -69,6 +69,8 @@ How Everycode goes from the locked design ([PRODUCT.md](../PRODUCT.md),
 
 ## Phase 6: Pipelines and hosting
 
+Built; see [pipelines.md](pipelines.md) for how they run and what each needs switched on.
+
 - **PR builds**, as in streetCryptid's `pr-development-builds.yml`:
   - `eas build --local` on GitHub-hosted runners
   - upload to the Buttercup app-distribution server over Tailscale
