@@ -3,23 +3,14 @@
 import { Stack, useRouter } from 'expo-router';
 
 import { FormatPicker } from '@/create/FormatPicker';
-import { useTheme } from '@/ui/theme';
+import { useNativeHeaderOptions } from '@/ui/TabStack';
 
 export default function BrowseFormats() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const header = useNativeHeaderOptions();
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: '',
-          headerShadowVisible: false,
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.accentText,
-          headerBackButtonDisplayMode: 'minimal',
-        }}
-      />
+      <Stack.Screen options={{ ...header, headerShown: true, title: 'Formats' }} />
       <FormatPicker
         onPick={(format) => router.replace({ pathname: '/editor', params: { format } })}
       />

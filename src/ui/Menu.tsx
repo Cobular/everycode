@@ -4,7 +4,7 @@ import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Icon } from './Icon';
-import { useTheme } from './theme';
+import { accent, font, useTheme } from './theme';
 
 export interface MenuItem {
   label: string;
@@ -115,7 +115,7 @@ const LIGHT = {
   text: '#000000',
   separator: '#E0E0E5',
   controlFill: '#EEEFF3',
-  accentText: '#2F5BEA',
+  accentText: accent,
   destructive: '#D70015',
 };
 
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     paddingRight: 18,
   },
   check: { width: 38, alignItems: 'center' },
-  label: { fontSize: 16 },
+  label: font('body'),
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 38 },
   groupSeparator: { height: 7 },
 });

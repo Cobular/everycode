@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, type StyleProp, StyleSheet, Text, type ViewStyle } from 'react-native';
 
-import { glass, useTheme } from './theme';
+import { font, glass, useTheme } from './theme';
 
 const SIZE = glass.topBarButton;
 
@@ -63,5 +63,5 @@ const styles = StyleSheet.create({
   circle: { width: SIZE },
   capsule: { paddingHorizontal: 14 },
   shadow: { boxShadow: '0 2px 10px rgba(0,0,0,0.06)' },
-  label: { fontSize: 15, fontWeight: '500' },
+  label: font('body'),
 });

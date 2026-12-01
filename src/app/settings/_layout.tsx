@@ -2,7 +2,8 @@
 import { Stack, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 
-import { radii, useTheme } from '@/ui/theme';
+import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
+import { radii, typography, useTheme } from '@/ui/theme';
 
 function DoneButton() {
   const router = useRouter();
@@ -17,7 +18,7 @@ function DoneButton() {
         { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
       ]}
     >
-      <Text style={[styles.doneText, { color: colors.onAccent }]}>Done</Text>
+      <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Done</Text>
     </Pressable>
   );
 }
@@ -27,20 +28,24 @@ export const unstable_settings = { initialRouteName: 'index' };
 
 export default function SettingsLayout() {
   const { colors } = useTheme();
+  const header = useNativeHeaderOptions();
   return (
     <Stack
       screenOptions={{
-        headerShadowVisible: false,
+        ...header,
+        // The sheet is opaque, so its header needs no glass of its own on iOS.
+        headerTransparent: false,
         headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.accentText,
-        headerTitleStyle: { color: colors.text, fontSize: 17, fontWeight: '600' },
-        headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: colors.background },
       }}
     >
       <Stack.Screen
         name="index"
-        options={{ title: 'Settings', headerRight: () => <DoneButton /> }}
+        options={{
+          title: 'Settings',
+          // Web has no native toolbar, so it keeps its own Done button.
+          headerRight: NATIVE_HEADER ? undefined : () => <DoneButton />,
+        }}
       />
       <Stack.Screen name="formats" options={{ title: 'Formats to look for' }} />
       <Stack.Screen name="licences" options={{ title: 'Open-source licences' }} />
@@ -58,5 +63,4 @@ const styles = StyleSheet.create({
     // The web header puts its right item flush against the edge.
     marginRight: Platform.OS === 'web' ? 16 : 0,
   },
-  doneText: { fontSize: 15, fontWeight: '600' },
 });

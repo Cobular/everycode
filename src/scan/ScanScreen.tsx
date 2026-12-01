@@ -26,7 +26,7 @@ import { SCAN_FORMATS_HREF } from '@/settings/navigation';
 import { useSettings } from '@/settings/SettingsProvider';
 import { GlassButton, GlassSurface } from '@/ui/GlassButton';
 import { Icon } from '@/ui/Icon';
-import { accent, glass } from '@/ui/theme';
+import { accent, font, glass, withAlpha } from '@/ui/theme';
 
 import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
 import { type Corners, containsPoint, expandCorners, type Size } from './geometry';
@@ -54,6 +54,7 @@ import { useScanFeedback } from './useScanFeedback';
 import { Outlines } from './ui/Outlines';
 import { PermissionView } from './ui/PermissionView';
 import { BatchTray, MultiCard, NoticeCard, SingleCard } from './ui/ResultCard';
+import { ResultSheet } from './ui/ResultSheet';
 
 /** Room for the floating tab bar under the card (DESIGN.md, "Glass"). */
 const BOTTOM_CLEARANCE = Platform.select({
@@ -126,6 +127,14 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const [cameraProblem, setCameraProblem] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
+  // iOS and Android show the result in a native sheet; web and the wide layout draw a card.
+  const inSheet = Platform.OS !== 'web' && !embedded;
+  const [sheetHeight, setSheetHeight] = useState(0);
+  // Closing the sheet for navigation: the next screen opens once the sheet has gone, since
+  // nothing can be pushed or presented under it.
+  const [leaving, setLeaving] = useState(false);
+  const afterSheet = useRef<(() => void) | null>(null);
+
   // Library ids of codes saved from this screen, and labels added on the card.
   const [savedIds, setSavedIds] = useState<Record<string, string>>({});
   const savedRef = useRef<Record<string, string>>({});
@@ -179,11 +188,21 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     return id ?? null;
   };
 
+  /** Runs `go` now, or once the result sheet has closed. */
+  const leave = (go: () => void) => {
+    const current = sessionRef.current;
+    const showing = current.batch ? current.tray.length > 0 : current.card !== null;
+    if (inSheet && focused && !leaving && showing) {
+      afterSheet.current = go;
+      setLeaving(true);
+    } else go();
+  };
+
   const openDetails = async (code: SeenCode, source: ScanSource) => {
     const id = await ensureSaved(code, source);
     if (!id) return;
     if (embedded) embedded.onOpenCode(id);
-    else router.push({ pathname: '/code/[id]', params: { id } });
+    else leave(() => router.push({ pathname: '/code/[id]', params: { id } }));
   };
 
   // Reading -----------------------------------------------------------------------------------
@@ -303,8 +322,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const card = session.card;
   let bottom: ReactNode = null;
-  if (notice && !notice.inCard) {
-    bottom = <NoticeCard text={notice.text} />;
+  const inlineNotice = notice && !notice.inCard ? <NoticeCard text={notice.text} /> : null;
+  if (inlineNotice && !inSheet) {
+    bottom = inlineNotice;
   } else if (session.batch) {
     if (session.tray.length > 0)
       bottom = <BatchTray entries={session.tray} onDone={() => void finish()} />;
@@ -345,6 +365,24 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
       />
     );
   }
+
+  // The sheet shows while there is a result and this screen is in front.
+  const sheetOpen = inSheet && bottom !== null && focused && !leaving;
+  const onSheetClosed = () => {
+    setSheetHeight(0);
+    const go = afterSheet.current;
+    afterSheet.current = null;
+    if (go) {
+      setLeaving(false);
+      apply(dismissCard(sessionRef.current));
+      go();
+    } else if (sessionRef.current.batch) {
+      void finish();
+    } else {
+      apply(dismissCard(sessionRef.current));
+    }
+  };
+  const controlsLift = sheetOpen && sheetHeight > 0 ? sheetHeight + insets.bottom + 12 : 0;
 
   return (
     <View style={styles.screen}>
@@ -406,7 +444,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
             <GlassButton
               capsule
               accessibilityLabel="Formats to look for"
-              onPress={() => router.push(SCAN_FORMATS_HREF)}
+              onPress={() => leave(() => router.push(SCAN_FORMATS_HREF))}
             >
               <Text style={styles.capsuleText}>{formatFilterLabel(settings)}</Text>
               <Icon name="chevron-down" size={14} color="#FFFFFF" weight={2.2} />
@@ -428,7 +466,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         pointerEvents="box-none"
       >
         <View
-          style={[styles.bottom, { paddingBottom: embedded ? 16 : BOTTOM_CLEARANCE }]}
+          style={[
+            styles.bottom,
+            { paddingBottom: controlsLift || (embedded ? 16 : BOTTOM_CLEARANCE) },
+          ]}
           pointerEvents="box-none"
         >
           {granted && (
@@ -474,9 +515,15 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
               )}
             </View>
           )}
-          {bottom}
+          {inSheet ? inlineNotice : bottom}
         </View>
       </KeyboardAvoidingView>
+
+      {inSheet && (
+        <ResultSheet open={sheetOpen} onDismiss={onSheetClosed} onHeight={setSheetHeight}>
+          {bottom}
+        </ResultSheet>
+      )}
 
       {dragging && <View pointerEvents="none" style={styles.dropTarget} />}
     </View>
@@ -494,7 +541,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   capsule: { height: glass.topBarButton, paddingHorizontal: 14 },
-  capsuleText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  capsuleText: { ...font('subheadline', 'emphasized'), color: '#FFFFFF' },
   bottomArea: { justifyContent: 'flex-end' },
   bottom: { paddingHorizontal: 10, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
   controls: {
@@ -522,14 +569,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   zoomOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
-  zoomText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  zoomTextOn: { color: '#FFD60A', fontWeight: '700' },
+  zoomText: { ...font('caption1', 'emphasized'), color: '#FFFFFF' },
+  zoomTextOn: { color: '#FFD60A' },
   dropTarget: {
     ...StyleSheet.absoluteFill,
     borderWidth: 4,
     borderColor: accent,
     borderRadius: 24,
     margin: 8,
-    backgroundColor: 'rgba(47,91,234,0.12)',
+    backgroundColor: withAlpha(accent, 0.12),
   },
 });

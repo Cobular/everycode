@@ -21,8 +21,9 @@ import { type Code, displayName, getFormat, showCodeLine } from '@/core';
 import { useCodeStore } from '@/data/StoreProvider';
 import { exportSourceFromCode, shareCode, StoredCodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
-import { MenuButton } from '@/ui/Menu';
-import { lightColors } from '@/ui/theme';
+import { GlassButton, GlassSurface } from '@/ui/GlassButton';
+import { NativeMenu } from '@/ui/NativeMenu';
+import { font, lightColors } from '@/ui/theme';
 
 const c = lightColors;
 const KEEP_AWAKE_TAG = 'show-code';
@@ -58,25 +59,28 @@ function useBrightAndAwake() {
   }, []);
 }
 
+/** A light glass button: Show code is white in every theme. */
 function RoundButton({
   onPress,
   label,
   children,
 }: {
-  onPress(): void;
+  onPress?: () => void;
   label: string;
   children: React.ReactNode;
 }) {
+  if (!onPress) {
+    // A native menu's trigger: the menu takes the tap.
+    return (
+      <GlassSurface tone="light" style={styles.round} interactive>
+        {children}
+      </GlassSurface>
+    );
+  }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={4}
-      style={({ pressed }) => [styles.round, { opacity: pressed ? 0.6 : 1 }]}
-    >
+    <GlassButton tone="light" size={44} onPress={onPress} accessibilityLabel={label}>
       {children}
-    </Pressable>
+    </GlassButton>
   );
 }
 
@@ -187,7 +191,7 @@ export function ShowCodeScreen({ id }: { id: string }) {
           <RoundButton onPress={() => setRotated((r) => !r)} label="Rotate">
             <Icon name="rotate" size={20} color={c.text} weight={1.9} />
           </RoundButton>
-          <MenuButton
+          <NativeMenu
             light
             items={
               current
@@ -211,7 +215,7 @@ export function ShowCodeScreen({ id }: { id: string }) {
                 <Icon name="ellipsis" size={20} color={c.text} />
               </RoundButton>
             )}
-          </MenuButton>
+          </NativeMenu>
         </View>
       </View>
 
@@ -266,19 +270,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   topRight: { flexDirection: 'row', gap: 8 },
-  round: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: c.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  round: { width: 44, height: 44, borderRadius: 22 },
   list: { flex: 1 },
   page: { alignItems: 'center', justifyContent: 'center', gap: 28, paddingHorizontal: 20 },
   titles: { alignItems: 'center', gap: 4, maxWidth: 600 },
-  name: { fontSize: 26, fontWeight: '700', color: c.text, textAlign: 'center' },
-  sub: { fontSize: 15, color: c.secondaryText, textAlign: 'center' },
+  name: { ...font('title1', 'bold'), color: c.text, textAlign: 'center' },
+  sub: { ...font('subheadline'), color: c.secondaryText, textAlign: 'center' },
   dots: {
     height: 40,
     flexDirection: 'row',

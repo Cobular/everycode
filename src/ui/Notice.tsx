@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useTheme } from './theme';
+import { font, useTheme } from './theme';
 
 export function useNotice(duration = 1600): {
   notice: string | null;
@@ -46,5 +46,5 @@ export function NoticeView({ notice, bottom = 40 }: { notice: string | null; bot
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   capsule: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
-  text: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  text: { ...font('subheadline', 'emphasized'), color: '#FFFFFF' },
 });

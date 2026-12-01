@@ -22,7 +22,7 @@
     "android": {
       "package": "com.crypt_o_graphic.everycode",
       "adaptiveIcon": {
-        "backgroundColor": "#2F5BEA",
+        "backgroundColor": "#007AFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -38,7 +38,7 @@
       "favicon": "./public/favicon-32.png",
       "name": "Everycode",
       "shortName": "Everycode",
-      "themeColor": "#2F5BEA",
+      "themeColor": "#007AFF",
       "backgroundColor": "#F2F2F7"
     },
     "plugins": [

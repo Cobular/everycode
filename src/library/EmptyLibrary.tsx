@@ -3,7 +3,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-import { useTheme } from '@/ui/theme';
+import { font, typography, useTheme } from '@/ui/theme';
 
 /** The "Four kinds" mark, drawn in one colour. */
 function FourKindsMark({ color, size }: { color: string; size: number }) {
@@ -105,10 +105,13 @@ export function EmptyLibrary({
       >
         <FourKindsMark size={88} color={dark ? '#636366' : '#AEAEB2'} />
       </View>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Text
+        accessibilityRole="header"
+        style={[font('title2', 'bold'), styles.title, { color: colors.text }]}
+      >
         No codes yet
       </Text>
-      <Text style={[styles.body, { color: colors.secondaryText }]}>
+      <Text style={[font('subheadline'), styles.body, { color: colors.secondaryText }]}>
         Codes you scan or create land here.
       </Text>
       <Pressable
@@ -120,7 +123,7 @@ export function EmptyLibrary({
           { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <Text style={[styles.buttonText, { color: colors.onAccent }]}>Scan a code</Text>
+        <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Scan a code</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -130,14 +133,14 @@ export function EmptyLibrary({
           { backgroundColor: colors.card, opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <Text style={[styles.buttonText, { color: colors.text }]}>Create one</Text>
+        <Text style={[typography.button, { color: colors.accentText }]}>Create one</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
         onPress={onImport}
         style={({ pressed }) => [styles.link, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={[styles.linkText, { color: colors.accentText }]}>Import a backup</Text>
+        <Text style={[typography.button, { color: colors.accentText }]}>Import a backup</Text>
       </Pressable>
     </View>
   );
@@ -153,8 +156,8 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   tile: { width: 88, height: 88, borderRadius: 22, overflow: 'hidden' },
-  title: { marginTop: 6, fontSize: 22, fontWeight: '700' },
-  body: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  title: { marginTop: 6 },
+  body: { textAlign: 'center' },
   button: {
     alignSelf: 'stretch',
     maxWidth: 400,
@@ -164,7 +167,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   first: { marginTop: 10 },
-  buttonText: { fontSize: 16, fontWeight: '600' },
   link: { padding: 8 },
-  linkText: { fontSize: 15, fontWeight: '600' },
 });
