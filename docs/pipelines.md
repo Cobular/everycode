@@ -10,7 +10,7 @@ fails while signing and store accounts are pending.
 | Workflow                                                | When                    | What                                                                                        |
 | ------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
 | `ci.yml`                                                | every PR and push       | lint, format, types, tests, web export, workflow and script lint, log isolation, web image |
-| `pr-development-builds.yml` (+ `pr-build-platform.yml`) | every PR from this repo | installable iOS and Android builds, links in the PR's Discord thread                        |
+| `pr-development-builds.yml` (+ `pr-build-platform.yml`) | every PR                | required gate; builds for same-repo PRs with app changes                                    |
 | `cache-warm.yml`                                        | native changes on main  | unsigned Release builds that fill the caches every PR reads                                 |
 | `release-web.yml`                                       | CI green on main        | web image + Helm chart to GHCR; Buttercup's Flux deploys it                                 |
 | `release.yml` (+ `release-platform.yml`)                | CI green on main        | version bump + tag, TestFlight, Play internal track, GitHub release                         |
@@ -129,9 +129,9 @@ Repository variables (Settings > Secrets and variables > Actions > Variables): `
 
 ### Required check
 
-The `main` ruleset requires `Mobile builds`, a job that always runs and fails only when an iOS or
-Android build ran and did not succeed. It passes with the builds skipped: a fork, a platform
-switched off, or a PR that touches only `**.md`, `docs/**`, `web/**`, `ci.yml` or
+Once the `main` ruleset is updated, require `Mobile builds`, a job that always runs and fails only
+when an iOS or Android build ran and did not succeed. It passes with the builds skipped: a fork, a
+platform switched off, or a PR that touches only `**.md`, `docs/**`, `web/**`, `ci.yml` or
 `release-web.yml` (the `changes` job decides that; a workflow-level `paths-ignore` would leave the
 check unreported). Require it, not `iOS / Build and upload`: a skipped caller reports as plain
 `iOS`, so that context never appears and the PR would wait on it forever. To unblock merges while
