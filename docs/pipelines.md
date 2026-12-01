@@ -76,8 +76,10 @@ can read; each PR keeps only its newest two compiler-cache generations.
 
 The distribution certificate and the provisioning profiles live encrypted (with `MATCH_PASSWORD`)
 in the private repository [crypt-o-graphic/signing](https://github.com/crypt-o-graphic/signing),
-one branch per Apple team (`team-<TEAM_ID>`). CI reads it with a read-only deploy key and never
-writes. For now the team is June's individual team; it moves to crypt-o-graphic's once the org
+one branch per Apple team (`team-<TEAM_ID>`), over HTTPS. CI never writes to it and has no
+standing credential for it: each iOS job mints a one-hour token from the org's signing GitHub App
+that can only read that one repository (deploy keys are switched off in the org). By hand, git's
+own credentials apply (`gh auth setup-git`). For now the team is June's individual team; it moves to crypt-o-graphic's once the org
 is enrolled.
 
 One-time setup, on a Mac, by someone on the team:
@@ -93,6 +95,12 @@ One-time setup, on a Mac, by someone on the team:
    share that one certificate.
 4. `APPLE_TEAM_ID=<team> bundle exec fastlane ios certs` creates the App Store and ad hoc
    profiles in the signing repo. Run it again whenever a device is added.
+
+The signing GitHub App, made once in the crypt-o-graphic org (Settings > Developer settings >
+GitHub Apps): no webhook, one repository permission (Contents: read-only), installable only on
+this account, installed on `crypt-o-graphic/signing` alone. Its client ID is the
+`SIGNING_APP_CLIENT_ID` variable and a generated private key is the `SIGNING_APP_PRIVATE_KEY`
+secret in both environments. streetCryptid can use the same app.
 
 ### Android: upload key
 
@@ -111,13 +119,13 @@ Environment `development-builds`:
 
 | Secret                                                                                      | For                    |
 | ------------------------------------------------------------------------------------------- | ---------------------- |
-| `MATCH_PASSWORD`, `MATCH_DEPLOY_KEY` (private half of the signing repo's read-only deploy key) | iOS signing            |
+| `MATCH_PASSWORD`, `SIGNING_APP_PRIVATE_KEY` (the signing GitHub App's key)                    | iOS signing            |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android signing        |
 | `DISTRIBUTOR_BASE_URL`, `DISTRIBUTOR_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `TS_TAILNET` | upload over Tailscale  |
 | `DISCORD_WEBHOOK_URL`                                                                       | install links          |
 
 Repository variables (Settings > Secrets and variables > Actions > Variables): `APPLE_TEAM_ID`,
-and `IOS_PR_BUILDS=true` / `ANDROID_PR_BUILDS=true` to switch each platform on.
+`SIGNING_APP_CLIENT_ID`, and `IOS_PR_BUILDS=true` / `ANDROID_PR_BUILDS=true` to switch each platform on.
 
 ## Store releases
 
@@ -135,7 +143,7 @@ give the `production-release` environment:
 
 | Secret                                                         | For                                            |
 | -------------------------------------------------------------- | ---------------------------------------------- |
-| `MATCH_PASSWORD`, `MATCH_DEPLOY_KEY`                           | iOS signing                                    |
+| `MATCH_PASSWORD`, `SIGNING_APP_PRIVATE_KEY`                    | iOS signing                                    |
 | `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, `ASC_API_KEY_P8_BASE64` | TestFlight upload and build numbers (App Manager role) |
 | `ANDROID_KEYSTORE_*`, `ANDROID_KEY_*`                          | Android signing                                |
 | `PLAY_SERVICE_ACCOUNT_JSON_BASE64`                             | Play upload and version codes                  |

@@ -105,11 +105,24 @@ jobs:
             bash scripts/ci/pin-ccache-wrappers.sh
           fi
 
+      # A one-hour token that can only read crypt-o-graphic/signing, from the org's signing
+      # GitHub App (deploy keys are off in the org). Revoked again when the job ends.
+      - name: Mint a signing repository token
+        id: signing-token
+        if: inputs.platform == 'ios'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.SIGNING_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SIGNING_APP_PRIVATE_KEY }}
+          owner: crypt-o-graphic
+          repositories: signing
+          permission-contents: read
+
       - name: Build the store archive
         id: build
         env:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_DEPLOY_KEY: ${{ secrets.MATCH_DEPLOY_KEY }}
+          MATCH_GIT_TOKEN: ${{ steps.signing-token.outputs.token }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
@@ -126,7 +139,7 @@ jobs:
               bash scripts/ci/fastlane-ci.sh production-release ios build \
               type:appstore "output:$BUILD_ARTIFACT" build_number:testflight
           else
-            env -u MATCH_PASSWORD -u MATCH_DEPLOY_KEY -u ASC_API_KEY_P8_BASE64 \
+            env -u MATCH_PASSWORD -u MATCH_GIT_TOKEN -u ASC_API_KEY_P8_BASE64 \
               bash scripts/ci/fastlane-ci.sh production-release android build \
               type:aab "output:$BUILD_ARTIFACT" version_code:play
           fi

@@ -8,7 +8,7 @@ name: PR builds
 # Each platform runs only once its signing exists, switched on with a repository variable
 # (Settings > Secrets and variables > Actions > Variables):
 #   IOS_PR_BUILDS=true      once crypt-o-graphic/signing holds the ad hoc profile and the
-#                           development-builds environment has MATCH_PASSWORD and MATCH_DEPLOY_KEY
+#                           development-builds environment has MATCH_PASSWORD and SIGNING_APP_PRIVATE_KEY
 #   ANDROID_PR_BUILDS=true  once the environment has the ANDROID_KEYSTORE_* and ANDROID_KEY_* secrets
 # Until then the jobs are skipped, not failed.
 #
