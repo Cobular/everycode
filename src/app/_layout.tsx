@@ -7,6 +7,7 @@ import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
 import { SettingsProvider } from '@/settings/SettingsProvider';
 import { useTheme } from '@/ui/theme';
+import { useIsWide } from '@/wide/useIsWide';
 
 // Dev builds only: the zxing test sheet ("zxing test sheet" in the Expo dev menu; a corner
 // button on web). Required lazily so production bundles leave out it and its fixture images.
@@ -20,7 +21,9 @@ function RootStack() {
   // Scan is dark in both modes, so its status bar is always light.
   // Show code is white in both modes, so its status bar is always dark.
   const pathname = usePathname();
-  const onScan = pathname === '/';
+  // The wide layout keeps its light sidebar under the status bar, even while scanning.
+  const wide = useIsWide();
+  const onScan = pathname === '/' && !wide;
   const onShow = pathname.startsWith('/show/');
   return (
     <>
