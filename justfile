@@ -85,6 +85,16 @@ web-image: export-web
     sleep 2
     bash web/smoke.sh http://localhost:8080 dist
 
+# Run a fastlane lane, e.g. `just fastlane android build type:apk output:build/everycode.apk`.
+# Prebuild the platform first (`just prebuild android`). Uses the newest Xcode in /Applications:
+# an older `xcode-select` choice cannot link against the current macOS SDK.
+fastlane *args:
+    DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" LANG=en_US.UTF-8 FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_OPT_OUT_USAGE=1 bundle exec fastlane {{args}}
+
+# Generate the native project for one platform (ios or android) from app.json.
+prebuild platform:
+    bunx expo prebuild --platform {{platform}} --clean
+
 # Regenerate every app, splash and web icon from assets/brand/*.svg.
 icons:
     bun run icons
