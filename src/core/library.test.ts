@@ -75,7 +75,10 @@ describe('autoName', () => {
     );
     expect(truncateName('x'.repeat(50))).toBe(`${'x'.repeat(40)}…`);
     expect(truncateName('\n\n  tabs\tand\u0000controls ')).toBe('tabs and controls');
-    expect(autoName(parseContent({ text: '' }), '', 'qr')).toBe('QR Code code');
+    expect(autoName(parseContent({ text: '' }), '', 'qr')).toBe('QR Code');
+    expect(autoName(parseContent({ text: '' }), '', 'code128')).toBe('Code 128');
+    expect(autoName(parseContent({ text: '' }), '', 'maxicode')).toBe('MaxiCode');
+    expect(autoName(parseContent({ text: '' }), '', 'datamatrix')).toBe('Data Matrix code');
     expect(autoName(parseContent({ text: '' }), '')).toBe('Untitled code');
   });
 });
@@ -296,11 +299,17 @@ describe('library presentation', () => {
   });
 
   it('writes the secondary line', () => {
-    expect(codeSecondaryLine({ format: 'qr', parsedType: 'wifi', kind: 'scanned' })).toBe(
-      'QR Code · Wi-Fi'
-    );
-    expect(codeSecondaryLine({ format: 'code128', parsedType: 'text', kind: 'created' })).toBe(
-      'Code 128 · Text · created'
+    const line = (
+      format: string,
+      parsedType: Code['parsedType'],
+      kind: Code['kind'],
+      text: string
+    ) => codeSecondaryLine({ format, parsedType, kind, text });
+    expect(line('qr', 'wifi', 'scanned', WIFI_SCAN.text)).toBe('QR Code · Wi-Fi');
+    expect(line('code128', 'text', 'created', 'GYM-0042-7781')).toBe('Code 128 · Text · created');
+    expect(line('ean13', 'gs1', 'scanned', '4006381333931')).toBe('EAN-13');
+    expect(line('gs1-128', 'gs1', 'scanned', '(01)09521234543213(17)261231(10)ABC123')).toBe(
+      'GS1-128 · GS1'
     );
     expect(displayName({ name: '  ', autoName: 'Auto' })).toBe('Auto');
     const parsed = parseCode(make({ text: WIFI_SCAN.text }));

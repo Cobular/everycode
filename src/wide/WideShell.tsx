@@ -224,7 +224,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
 
       <View style={styles.main}>
         {section === 'create' ? (
-          <CreateRoute />
+          <CreateRoute embedded={{ onOpenCode: select }} />
         ) : section === 'scan' ? (
           <ScanScreen embedded={{ onOpenCode: select }} />
         ) : shownId ? (

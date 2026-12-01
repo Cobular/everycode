@@ -57,7 +57,12 @@ function useRecentCreated(): Code[] {
   return codes;
 }
 
-export default function CreateScreen() {
+export interface CreateScreenProps {
+  /** In the wide layout: opens a code in the shell's detail pane instead of a new screen. */
+  embedded?: { onOpenCode: (id: string) => void };
+}
+
+export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
   const router = useRouter();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -177,7 +182,11 @@ export default function CreateScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={displayName(code)}
-                    onPress={() => router.push({ pathname: '/code/[id]', params: { id: code.id } })}
+                    onPress={() =>
+                      embedded
+                        ? embedded.onOpenCode(code.id)
+                        : router.push({ pathname: '/code/[id]', params: { id: code.id } })
+                    }
                     style={styles.recentMain}
                   >
                     <View

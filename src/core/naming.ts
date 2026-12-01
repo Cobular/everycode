@@ -90,5 +90,10 @@ function fromParsed(p: ParsedContent, text: string): string {
 export function autoName(parsed: ParsedContent, text: string, format?: string): string {
   const name = truncateName(fromParsed(parsed, text)) || truncateName(text);
   if (name) return name;
-  return format ? `${formatName(format)} code` : 'Untitled code';
+  return format ? codeNameFor(formatName(format)) : 'Untitled code';
+}
+
+/** "EAN-13 code", but "QR Code" and "Code 128" rather than "QR Code code". */
+function codeNameFor(format: string): string {
+  return /code/i.test(format) ? format : `${format} code`;
 }

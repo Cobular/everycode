@@ -233,5 +233,8 @@ describe('showCodeLine', () => {
     expect(showCodeLine({ format: 'qr', parsedType: 'text', text: 'a'.repeat(60) })).toBe(
       `QR Code · ${'a'.repeat(39)}…`
     );
+    expect(showCodeLine({ format: 'ean13', parsedType: 'gs1', text: '4006381333931' })).toBe(
+      'EAN-13'
+    );
   });
 });

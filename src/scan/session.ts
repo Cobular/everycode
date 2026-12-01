@@ -7,9 +7,9 @@ import { toHex } from '@/core/bytes';
 import { formatIdForScan, formatName } from '@/core/formats';
 import { scannedCodeFields } from '@/core/model';
 import { parseContent } from '@/core/parsers';
-import { type ParsedContent, type ParsedType, TYPE_NAMES } from '@/core/parsers/types';
+import type { ParsedContent, ParsedType } from '@/core/parsers/types';
 import type { ScanResult } from '@/core/scan-result';
-import { secondaryLine } from '@/core/secondary-line';
+import { secondaryLine, typeName } from '@/core/secondary-line';
 import type { ScanSource } from '@/core/model';
 
 /** A code read by the camera or from a photo, ready to show. */
@@ -45,16 +45,16 @@ export function describeResult(result: ScanResult, now = new Date()): SeenCode {
     now,
   });
   const name = formatName(fields.format);
-  const typeName = TYPE_NAMES[parsed.type] ?? '';
+  const type = typeName(parsed.type, result.text);
   return {
     key: resultKey(result),
     result,
     format: formatIdForScan(result),
     formatName: name,
     parsedType: parsed.type,
-    typeName,
+    typeName: type,
     name: fields.autoName,
-    secondary: secondaryLine(name, typeName),
+    secondary: secondaryLine(name, type),
     parsed,
   };
 }
