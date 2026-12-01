@@ -1,10 +1,10 @@
+import { LibraryScreen } from '@/library/LibraryScreen';
 import { LibraryLock } from '@/lock/LibraryLock';
-import { PlaceholderScreen } from '@/ui/placeholder-screen';
 
-export default function LibraryScreen() {
+export default function LibraryTab() {
   return (
     <LibraryLock>
-      <PlaceholderScreen title="Library" />
+      <LibraryScreen />
     </LibraryLock>
   );
 }
