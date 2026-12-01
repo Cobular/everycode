@@ -1,4 +1,8 @@
+import { buildCreatedCode } from '@/core';
+
 import {
+  filterListing,
+  isSectionPath,
   type KeyPress,
   neighbourAfterRemoval,
   sectionForPath,
@@ -33,6 +37,17 @@ describe('sectionForPath', () => {
   });
 });
 
+describe('isSectionPath', () => {
+  it('is true for the tab routes and false for screens over the shell', () => {
+    expect(isSectionPath('/')).toBe(true);
+    expect(isSectionPath('/library/')).toBe(true);
+    expect(isSectionPath('/create')).toBe(true);
+    expect(isSectionPath('/editor')).toBe(false);
+    expect(isSectionPath('/settings')).toBe(false);
+    expect(isSectionPath('/show/5c2e9a4b-13f8-4e2d-b6a7-9d0c1e2f3a42')).toBe(false);
+  });
+});
+
 describe('stepSelection', () => {
   it('moves down and up and stops at the ends', () => {
     expect(stepSelection(IDS, IDS[0]!, 1)).toBe(IDS[1]);
@@ -56,6 +71,27 @@ describe('neighbourAfterRemoval', () => {
     expect(neighbourAfterRemoval(IDS, IDS[2]!)).toBe(IDS[1]);
     expect(neighbourAfterRemoval([IDS[0]!], IDS[0]!)).toBeNull();
     expect(neighbourAfterRemoval(IDS, 'not-listed')).toBeNull();
+  });
+});
+
+describe('filterListing', () => {
+  const wifi = buildCreatedCode(
+    { format: 'qr', text: 'WIFI:T:WPA;S:Hollow Oak Guest;P:sourdough-starter;H:false;;' },
+    { id: IDS[0]!, at: Date.UTC(2026, 11, 1) }
+  );
+
+  it('keeps a filter that lists the saved code', () => {
+    expect(filterListing(wifi, 'all')).toBe('all');
+    expect(filterListing(wifi, 'created')).toBe('created');
+    expect(filterListing(wifi, 'wifi')).toBe('wifi');
+    expect(filterListing({ ...wifi, starred: true }, 'starred')).toBe('starred');
+  });
+
+  it('falls back to All when the filter would hide the saved code', () => {
+    expect(filterListing(wifi, 'scanned')).toBe('all');
+    expect(filterListing(wifi, 'starred')).toBe('all');
+    expect(filterListing(wifi, 'links')).toBe('all');
+    expect(filterListing(wifi, 'products')).toBe('all');
   });
 });
 

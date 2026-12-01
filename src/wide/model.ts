@@ -1,5 +1,6 @@
 // The wide layout's state rules, kept free of React so they can be tested: which section a
 // URL opens, how the arrow keys move through the list, and which keys do what.
+import { type Code, type LibraryFilterId, libraryFilter, matchesFilter } from '@/core';
 
 /** What the main area shows: the camera, a code's detail, or Create. */
 export type WideSection = 'scan' | 'library' | 'create';
@@ -16,6 +17,12 @@ export function sectionForPath(pathname: string): WideSection {
   if (path === '/library') return 'library';
   if (path === '/create') return 'create';
   return 'scan';
+}
+
+/** Whether the URL is a tab route, not a screen over the shell (the Editor, Settings). */
+export function isSectionPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return (Object.values(SECTION_PATHS) as readonly string[]).includes(path);
 }
 
 /** The id `step` places from `current` in the list, clamped to its ends. */
@@ -35,6 +42,11 @@ export function neighbourAfterRemoval(ids: readonly string[], id: string): strin
   const at = ids.indexOf(id);
   if (at < 0) return null;
   return ids[at + 1] ?? ids[at - 1] ?? null;
+}
+
+/** The filter that lists `code`: the current one if it does, else All. */
+export function filterListing(code: Code, current: LibraryFilterId): LibraryFilterId {
+  return matchesFilter(code, libraryFilter(current)) ? current : 'all';
 }
 
 export type WideCommand = 'search' | 'next' | 'previous' | 'show';

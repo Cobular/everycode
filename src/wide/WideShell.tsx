@@ -29,6 +29,8 @@ import { NoticeView, useNotice } from '@/ui/Notice';
 import { accent, useTheme } from '@/ui/theme';
 
 import {
+  filterListing,
+  isSectionPath,
   neighbourAfterRemoval,
   SECTION_PATHS,
   sectionForPath,
@@ -36,6 +38,7 @@ import {
   type WideCommand,
   type WideSection,
 } from './model';
+import { takeSavedCode } from './savedCode';
 import { Sidebar } from './Sidebar';
 import { useWideKeys } from './useWideKeys';
 
@@ -90,8 +93,9 @@ export function WideShell({ initialPath }: { initialPath: string }) {
     [router, pathname]
   );
 
+  // Only while the URL is a tab route: the Editor, Settings and Show code open over the shell.
   useEffect(() => {
-    if (restoring && restoring !== sectionForPath(pathname)) {
+    if (restoring && isSectionPath(pathname) && restoring !== sectionForPath(pathname)) {
       router.navigate(SECTION_PATHS[restoring]);
     }
   }, [router, pathname, restoring]);
@@ -102,6 +106,16 @@ export function WideShell({ initialPath }: { initialPath: string }) {
       goTo('library');
     },
     [goTo]
+  );
+
+  // A code saved in the Editor opens here, selected in the list, once the Editor has closed.
+  useFocusEffect(
+    useCallback(() => {
+      const code = takeSavedCode();
+      if (!code) return;
+      setFilter((current) => filterListing(code, current));
+      select(code.id);
+    }, [select])
   );
 
   // The library always shows a code when it has one: the first until one is picked.
