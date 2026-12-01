@@ -168,5 +168,17 @@ cross-origin isolation headers expo-sqlite needs, immutable caching for hashed f
 
 Locally: `just web-image` builds the image and smoke-tests it on <http://localhost:8080>.
 
+`bun run export:web` also generates `dist/sw.js` from the exported files: the shell, bundles
+(including SQLite's worker), WASM, fonts and icons are cached before the worker activates.
+Its cache revision includes file contents and worker logic, so each changed export installs
+afresh. A failed precache leaves the previous worker active. Online navigations remain
+network-first, and cached responses retain Caddy's cross-origin isolation headers.
+
+The Web image CI job runs a fresh-profile Chromium regression against that image. Locally,
+with the image running on port 8080, run `bunx playwright install chromium` then
+`bun run test:web`. It uses `everycode.localhost` to exercise production registration (bare
+`localhost` skips the worker for Expo development), clears the HTTP cache, then opens `/`
+and `/library` offline and checks that SQLite starts. `PWA_BASE_URL` overrides the test origin.
+
 Still to do: an A record for `everycode.cobular.com` → 4.155.111.147 (Buttercup's jumpbox), and
 merging unrealJune/buttercup#69 (its owner merges; merging there deploys).

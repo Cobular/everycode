@@ -45,6 +45,8 @@ credentials.json
 
 # Test output
 coverage/
+test-results/
+playwright-report/
 
 # OS / editor
 .DS_Store
