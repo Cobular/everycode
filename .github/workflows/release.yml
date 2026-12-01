@@ -3,16 +3,14 @@ name: Release
 # Cuts a store release after CI passes on main:
 #   1. version: picks the next version from the Conventional Commits since the last `v*` tag
 #      (scripts/ci/next-version.sh), commits `chore(release): vX.Y.Z` and tags it.
-#   2. release_ios / release_android: `eas build --local` with the `production` profile (EAS
-#      assigns build numbers), then `eas submit` to TestFlight and the Play internal track.
+#   2. release_ios / release_android: Expo prebuild, then fastlane builds the store archive with
+#      the next build number from the store and uploads it to TestFlight or the Play internal
+#      track (release-platform.yml).
 #   3. publish: the GitHub release, with notes from the commits.
 #
-# Off until the stores exist. Switch it on with the repository variable STORE_RELEASES=true once:
-#   - the App Store Connect app exists, its id is in eas.json `submit.production.ios.ascAppId`,
-#     and an App Store Connect API key is set up for it in EAS (`eas credentials -p ios`);
-#   - the Play Console app exists, its first build was uploaded by hand, and a Google service
-#     account is assigned to its submissions in EAS (`eas credentials -p android`);
-#   - the `production-release` environment holds EXPO_TOKEN.
+# Off until the stores exist. Switch it on with the repository variable STORE_RELEASES=true once
+# the App Store Connect and Play Console apps exist (the first Play upload is by hand) and the
+# `production-release` environment holds the credentials docs/pipelines.md lists.
 # A manual run (Actions > Release > Run workflow) works with the variable off, to cut one release.
 #
 # Adapted from crypt-o-graphic/streetCryptid's release.yml.
@@ -47,7 +45,6 @@ concurrency:
 env:
   CI: '1'
   EXPO_NO_TELEMETRY: '1'
-  EAS_CLI_VERSION: 21.0.3
 
 jobs:
   version:
@@ -61,19 +58,33 @@ jobs:
       }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Holds RELEASE_DEPLOY_KEY: the bump commit goes straight to main, which the `main` ruleset
+    # allows only for deploy keys (everything else needs a pull request and green checks).
+    environment: production-release
     permissions:
-      contents: write
+      contents: read
     outputs:
       release: ${{ steps.resolve.outputs.release }}
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
       sha: ${{ steps.publish.outputs.sha }}
+      what_to_test: ${{ steps.notes.outputs.what_to_test }}
     steps:
+      - name: Require the release deploy key
+        env:
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: |
+          if [[ -z "$RELEASE_DEPLOY_KEY" ]]; then
+            echo "The production-release environment is missing RELEASE_DEPLOY_KEY (a deploy key with write access, which the main ruleset lets push the version bump)." >&2
+            exit 1
+          fi
+
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
           persist-credentials: true
 
       # CI passed on one commit; if main has moved on since, that newer commit's own CI run
@@ -123,6 +134,27 @@ jobs:
             printf 'Only housekeeping commits since %s; no release.\n' "$PREVIOUS_TAG"
           fi >> "$GITHUB_STEP_SUMMARY"
 
+      # TestFlight's "What to Test": the commit subjects since the last release. Bounded to what
+      # App Store Connect accepts, and fenced with a random delimiter so no subject can end it.
+      - name: Collect the TestFlight notes
+        id: notes
+        if: steps.resolve.outputs.release == 'true'
+        env:
+          PREVIOUS_TAG: ${{ steps.resolve.outputs.previous_tag }}
+        run: |
+          set -euo pipefail
+          delimiter="what-to-test-$RANDOM$RANDOM"
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            subjects="$(git log --no-merges --format='- %s' "$PREVIOUS_TAG..HEAD")"
+          else
+            subjects="$(git log --no-merges --format='- %s' --max-count=20 HEAD)"
+          fi
+          {
+            printf '%s<<%s\n' what_to_test "$delimiter"
+            grep -v -x -F "$delimiter" <<<"$subjects" | cut -c 1-200 | head -c 3500
+            printf '\n%s\n' "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Commit and tag the release
         id: publish
         if: steps.resolve.outputs.release == 'true'
@@ -155,6 +187,7 @@ jobs:
       platform: ios
       version: ${{ needs.version.outputs.version }}
       sha: ${{ needs.version.outputs.sha }}
+      what_to_test: ${{ needs.version.outputs.what_to_test }}
     secrets: inherit
 
   release_android:
@@ -166,6 +199,7 @@ jobs:
       platform: android
       version: ${{ needs.version.outputs.version }}
       sha: ${{ needs.version.outputs.sha }}
+      what_to_test: ${{ needs.version.outputs.what_to_test }}
     secrets: inherit
 
   publish:

@@ -1,15 +1,15 @@
 name: PR builds
 
-# Builds an installable iOS and Android Release of every pull request with `eas build --local`,
-# uploads each to the internal app-distribution server over Tailscale, and posts the install links
+# Builds an installable iOS and Android Release of every pull request with Expo prebuild and
+# fastlane (pr-build-platform.yml), uploads each to the internal app-distribution server over Tailscale, and posts the install links
 # into the pull request's thread in the Discord build forum. The public pull request only gets a
 # status comment: no install link, host or webhook ever reaches this repository's logs.
 #
-# Each platform runs only once its signing is set up in EAS, switched on with a repository
-# variable (Settings > Secrets and variables > Actions > Variables):
-#   IOS_PR_BUILDS=true      after an ad hoc provisioning profile exists for
-#                           production-internal-ios (`eas credentials -p ios`)
-#   ANDROID_PR_BUILDS=true  after an Android keystore exists (`eas credentials -p android`)
+# Each platform runs only once its signing exists, switched on with a repository variable
+# (Settings > Secrets and variables > Actions > Variables):
+#   IOS_PR_BUILDS=true      once crypt-o-graphic/signing holds the ad hoc profile and the
+#                           development-builds environment has MATCH_PASSWORD and MATCH_DEPLOY_KEY
+#   ANDROID_PR_BUILDS=true  once the environment has the ANDROID_KEYSTORE_* and ANDROID_KEY_* secrets
 # Until then the jobs are skipped, not failed.
 #
 # Adapted from crypt-o-graphic/streetCryptid's pr-development-builds.yml.
@@ -51,6 +51,44 @@ jobs:
     with:
       platform: android
     secrets: inherit
+
+  # Each run saves a fresh ccache (and Gradle build cache) entry, and a PR's entries can only ever
+  # be read by that PR. Keep the newest two per family so a busy PR does not crowd the repository's
+  # 10 GB cache budget; never touch main's.
+  prune-preview-caches:
+    name: Prune superseded compiler caches
+    needs:
+      - build_ios
+      - build_android
+    if: >-
+      ${{
+        !cancelled() &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (needs.build_ios.result == 'success' || needs.build_android.result == 'success')
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep two cache generations per platform and family
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          ref="refs/pull/$PR_NUMBER/merge"
+          for prefix in native-ccache-ios- native-ccache-android- native-gradle-build-cache-; do
+            ids="$(gh api --paginate --slurp --method GET "repos/$GITHUB_REPOSITORY/actions/caches" \
+              -f ref="$ref" -f key="$prefix" -f sort=created_at -f direction=desc -F per_page=100 \
+              | jq -r '[.[].actions_caches[]][2:][].id')"
+            for id in $ids; do
+              [[ "$id" =~ ^[0-9]+$ ]]
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" >/dev/null ||
+                echo "::warning::Could not prune preview cache $id"
+            done
+          done
 
   notify:
     name: Notify the build thread

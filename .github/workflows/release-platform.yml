@@ -1,8 +1,9 @@
 name: Release (one platform)
 
-# Called by release.yml once per platform: build the store archive of the release commit with
-# `eas build --local` (production profile; EAS assigns the build number), then `eas submit` it.
-# The archive never leaves RUNNER_TEMP and is deleted at the end.
+# Called by release.yml once per platform: generate the native project, build the store archive of
+# the release commit with fastlane (an App Store .ipa or a Play .aab, with the next build number
+# from the store), and upload it to TestFlight or the Play internal track. The archive never leaves
+# RUNNER_TEMP and is deleted at the end.
 
 on:
   workflow_call:
@@ -19,6 +20,11 @@ on:
         description: The release commit.
         required: true
         type: string
+      what_to_test:
+        description: TestFlight "What to Test" notes.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -26,7 +32,6 @@ permissions:
 env:
   CI: '1'
   EXPO_NO_TELEMETRY: '1'
-  EAS_CLI_VERSION: 21.0.3
 
 jobs:
   release:
@@ -36,9 +41,7 @@ jobs:
     environment: production-release
     env:
       PLATFORM: ${{ inputs.platform }}
-      EAS_BUILD_GIT_COMMIT_HASH: ${{ inputs.sha }}
-      EAS_LOCAL_BUILD_SKIP_CLEANUP: '0'
-      EXPO_NO_KEYCHAIN: '1'
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       GRADLE_OPTS: >-
         -Dorg.gradle.parallel=true
         -Dorg.gradle.caching=true
@@ -60,8 +63,7 @@ jobs:
           esac
           {
             echo "BUILD_ARTIFACT=$RUNNER_TEMP/everycode-$VERSION.$extension"
-            echo "EAS_LOCAL_BUILD_ARTIFACTS_DIR=$RUNNER_TEMP/eas-artifacts"
-            echo "EAS_LOCAL_BUILD_WORKINGDIR=$RUNNER_TEMP/eas-local-build"
+            echo "GYM_BUILDLOG_PATH=$RUNNER_TEMP/xcode-buildlog"
           } >> "$GITHUB_ENV"
 
       - name: Check out the release commit
@@ -72,10 +74,12 @@ jobs:
 
       - name: Prepare the runner
         id: setup
-        uses: ./.github/actions/eas-local-build-setup
+        uses: ./.github/actions/native-build-setup
         with:
           platform: ${{ inputs.platform }}
-          eas-cli-version: ${{ env.EAS_CLI_VERSION }}
+
+      - name: Prove the log isolation still holds
+        run: bash scripts/ci/test-log-isolation.sh
 
       # Three ABIs of React Native and zxing-cpp overrun a hosted runner's memory without it.
       - name: Add swap for the three-ABI native build
@@ -93,37 +97,80 @@ jobs:
           sudo swapon "$swap_file"
           free -m
 
-      - name: Build the store archive locally
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Generate the native project
         run: |
           set -euo pipefail
-          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR" "$EAS_LOCAL_BUILD_WORKINGDIR"
-          bash scripts/ci/eas-local-build-ci.sh \
-            "$PLATFORM" production "$BUILD_ARTIFACT" production-release
+          bunx expo prebuild --platform "$PLATFORM" --clean
+          if [[ "$PLATFORM" == ios ]]; then
+            bash scripts/ci/pin-ccache-wrappers.sh
+          fi
+
+      - name: Build the store archive
+        id: build
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_DEPLOY_KEY: ${{ secrets.MATCH_DEPLOY_KEY }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ "$PLATFORM" == ios ]]; then
+            env -u ANDROID_KEYSTORE_BASE64 -u ANDROID_KEYSTORE_PASSWORD -u ANDROID_KEY_PASSWORD \
+              -u PLAY_SERVICE_ACCOUNT_JSON_BASE64 \
+              bash scripts/ci/fastlane-ci.sh production-release ios build \
+              type:appstore "output:$BUILD_ARTIFACT" build_number:testflight
+          else
+            env -u MATCH_PASSWORD -u MATCH_DEPLOY_KEY -u ASC_API_KEY_P8_BASE64 \
+              bash scripts/ci/fastlane-ci.sh production-release android build \
+              type:aab "output:$BUILD_ARTIFACT" version_code:play
+          fi
 
       - name: Submit to the store
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: bash scripts/ci/submit-store.sh "$PLATFORM" "$BUILD_ARTIFACT"
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
+          WHAT_TO_TEST: ${{ inputs.what_to_test }}
+        run: |
+          set -euo pipefail
+          if [[ "$PLATFORM" == ios ]]; then
+            env -u PLAY_SERVICE_ACCOUNT_JSON_BASE64 \
+              bash scripts/ci/fastlane-ci.sh production-release ios upload \
+              "ipa:$BUILD_ARTIFACT" "changelog:$WHAT_TO_TEST"
+          else
+            env -u ASC_API_KEY_P8_BASE64 \
+              bash scripts/ci/fastlane-ci.sh production-release android upload "aab:$BUILD_ARTIFACT"
+          fi
 
-      - name: Save the CocoaPods or Gradle download cache
-        if: "!cancelled() && steps.setup.outputs.native-cache-hit != 'true'"
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Report the build
+        if: '!cancelled()'
+        env:
+          BUILD_SECONDS: ${{ steps.build.outputs.build_seconds }}
+          CACHE_JS_HIT: ${{ steps.setup.outputs.js-cache-hit }}
+          CACHE_NATIVE_HIT: ${{ steps.setup.outputs.native-cache-hit }}
+          CACHE_METRO_HIT: ${{ steps.setup.outputs.metro-cache-hit }}
+          CACHE_CCACHE_HIT: ${{ steps.setup.outputs.ccache-hit }}
+        run: bash scripts/ci/build-report.sh "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the build caches
+        if: '!cancelled()'
+        uses: ./.github/actions/native-build-save-caches
         with:
-          path: |
-            ~/Library/Caches/CocoaPods
-            ~/.gradle/caches/modules-2
-            ~/.gradle/caches/jars-*
-            ~/.gradle/caches/transforms-*
-            ~/.gradle/wrapper
-          key: ${{ steps.setup.outputs.native-cache-key }}
+          platform: ${{ inputs.platform }}
+          setup-outputs: ${{ toJSON(steps.setup.outputs) }}
 
       - name: Remove local build state
         if: always()
         run: |
           set -euo pipefail
-          for path in "${EAS_LOCAL_BUILD_ARTIFACTS_DIR:-}" "${EAS_LOCAL_BUILD_WORKINGDIR:-}"; do
+          for path in "${GYM_BUILDLOG_PATH:-}" "${EVERYCODE_DERIVED_DATA:-}"; do
             [[ -z "$path" ]] && continue
             if [[ "$path" != "$RUNNER_TEMP/"* ]]; then
               echo "Refusing to clean unexpected path: $path" >&2
@@ -136,3 +183,4 @@ jobs:
           if [[ -n "${BUILD_ARTIFACT:-}" ]]; then
             rm -f -- "$BUILD_ARTIFACT"
           fi
+          rm -rf -- ios android

@@ -1,24 +1,49 @@
-name: EAS local build setup
+name: Native build setup
 description: >-
-  Prepare a GitHub-hosted runner to run `eas build --local` for one mobile platform. Shared by
-  pr-development-builds.yml and release.yml so both build with the same toolchain. Adapted from
-  crypt-o-graphic/streetCryptid. The caller owns the checkout.
+  Prepare a GitHub-hosted runner to build one mobile platform with Expo prebuild and fastlane, or
+  to warm the caches such a build reads. Shared by the PR build, release and cache-warm workflows
+  so they agree on every input that feeds a cache key. Ported from crypt-o-graphic/streetCryptid's
+  eas-local-build-setup. The caller owns the checkout.
 
 inputs:
   platform:
     description: Mobile platform this runner builds for (ios or android).
     required: true
-  eas-cli-version:
-    description: EAS CLI version to install globally.
-    required: true
+  save-caches:
+    description: >-
+      Whether to write the Bun and Ruby gem caches. Only jobs on main should: a cache written by a
+      pull_request run lands in that PR's own scope, where no other pull request can read it.
+    required: false
+    default: 'false'
 
 outputs:
   native-cache-key:
-    description: Primary key of the restored CocoaPods/Gradle cache, for the caller's save step.
+    description: Primary key of the restored CocoaPods/Gradle download cache, for the save step.
     value: ${{ steps.cocoapods-cache.outputs.cache-primary-key }}${{ steps.gradle-cache.outputs.cache-primary-key }}
   native-cache-hit:
-    description: Whether the CocoaPods/Gradle cache was an exact hit.
+    description: Whether the CocoaPods/Gradle download cache was an exact hit.
     value: ${{ steps.cocoapods-cache.outputs.cache-hit }}${{ steps.gradle-cache.outputs.cache-hit }}
+  js-cache-hit:
+    description: Whether the Bun download cache was an exact hit.
+    value: ${{ steps.js-cache.outputs.cache-hit }}
+  gradle-build-cache-key:
+    description: Primary key of the restored Gradle build cache, for the save step.
+    value: ${{ steps.gradle-build-cache.outputs.cache-primary-key }}
+  ccache-hit:
+    description: Whether the ccache was an exact hit (never, by construction; see the step).
+    value: ${{ steps.ccache-ios.outputs.cache-hit }}${{ steps.ccache-android.outputs.cache-hit }}
+  ccache-key:
+    description: Primary key of the restored ccache, for the save step.
+    value: ${{ steps.ccache-ios.outputs.cache-primary-key }}${{ steps.ccache-android.outputs.cache-primary-key }}
+  ccache-path:
+    description: Directory the ccache lives in on this platform.
+    value: ${{ inputs.platform == 'ios' && '~/Library/Caches/ccache' || '~/.cache/ccache' }}
+  metro-cache-hit:
+    description: Whether the Metro transform cache was an exact hit.
+    value: ${{ steps.metro-cache.outputs.cache-hit }}
+  metro-cache-key:
+    description: Primary key of the restored Metro transform cache, for the save step.
+    value: ${{ steps.metro-cache.outputs.cache-primary-key }}
 
 runs:
   using: composite
@@ -36,7 +61,10 @@ runs:
             ;;
         esac
 
-    # A hosted Ubuntu runner has about 20 GB free; an Android build with three ABIs fills it.
+    # A hosted Ubuntu runner has roughly 20 GB free, and an Android build fills it from both ends:
+    # restored caches unpacked, then CMake trees and Gradle intermediates for every ABI. These
+    # toolchains ship on the image and nothing here uses them. Before the restores, so they land on
+    # the space this frees.
     - name: Free disk space for the native build
       if: inputs.platform == 'android' && runner.os == 'Linux'
       shell: bash
@@ -60,7 +88,17 @@ runs:
         bun-version: 1.3.14
 
     - name: Install project dependencies
+      id: js-cache
       uses: ./.github/actions/bun-install
+      with:
+        save: ${{ inputs.save-caches }}
+
+    # fastlane, pinned by Gemfile.lock. setup-ruby's own gem cache is keyed on the lockfile.
+    - name: Install Ruby and fastlane
+      uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+      with:
+        ruby-version: .ruby-version
+        bundler-cache: true
 
     # SDK 58 builds against the iOS 27 SDK. `macos-latest` ships only Xcode 26, so the iOS jobs run
     # on GitHub's `xcode-27` image, pinned to the stable 27.1 rather than any release candidate.
@@ -71,6 +109,11 @@ runs:
         set -euo pipefail
         sudo xcode-select --switch /Applications/Xcode_27.1.app/Contents/Developer
         xcodebuild -version
+
+    - name: Select JDK 17
+      if: inputs.platform == 'android'
+      shell: bash
+      run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
 
     - name: Install the SDK 58 Android NDK
       if: inputs.platform == 'android'
@@ -91,9 +134,9 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/Library/Caches/CocoaPods
-        key: eas-local-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/ios/*.podspec') }}
+        key: native-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/*.podspec') }}
         restore-keys: |
-          eas-local-cocoapods-${{ runner.os }}-
+          native-cocoapods-${{ runner.os }}-
 
     - name: Restore the Gradle dependency caches
       id: gradle-cache
@@ -105,12 +148,144 @@ runs:
           ~/.gradle/caches/jars-*
           ~/.gradle/caches/transforms-*
           ~/.gradle/wrapper
-        key: eas-local-gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/android/build.gradle', 'modules/*/android/CMakeLists.txt') }}
+        key: native-gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/android/build.gradle', 'modules/*/android/CMakeLists.txt') }}
         restore-keys: |
-          eas-local-gradle-${{ runner.os }}-
+          native-gradle-${{ runner.os }}-
 
-    - name: Install EAS CLI
+    # Gradle's build cache is the one entry here that lets a compile task be skipped rather than
+    # repeated, so it is its own entry, saved by every run (the run id ends the key): inside the
+    # dependency entry it would be written once per lockfile and then frozen. It only fills with
+    # org.gradle.caching on (GRADLE_OPTS in the workflows). Gradle prunes its own entries.
+    - name: Restore the Gradle build cache
+      id: gradle-build-cache
+      if: inputs.platform == 'android'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.gradle/caches/build-cache-1
+        key: native-gradle-build-cache-${{ runner.os }}-${{ github.run_id }}
+        restore-keys: |
+          native-gradle-build-cache-${{ runner.os }}-
+
+    # Both platforms compile the same third-party C, C++ and Objective-C on every run: Xcode the
+    # pods, Gradle the React Native libraries' and zxing-cpp's CMake builds (which Gradle's build
+    # cache does not cover).
+    #
+    # iOS: expo-build-properties' `ios.ccacheEnabled` (app.json) makes the Podfile route CC/CXX
+    # through React Native's ccache wrappers, and scripts/ci/pin-ccache-wrappers.sh pins the binary
+    # those wrappers run. Android: CMake reads CMAKE_<LANG>_COMPILER_LAUNCHER from the environment,
+    # through scripts/ci/compile-slot.sh, which caps concurrent compilers.
+    - name: Install ccache
       shell: bash
       env:
-        EAS_CLI_VERSION: ${{ inputs.eas-cli-version }}
-      run: bun add --global "eas-cli@$EAS_CLI_VERSION"
+        CCACHE_VERSION: 4.14.2
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        set -euo pipefail
+        if [[ "$PLATFORM" == ios ]]; then
+          build="darwin"
+          sha256="cf240009630b605b775c7c5c7b7105a3b196c79f31af322c1557969aa28003fc"
+        else
+          build="linux-x86_64-musl-static"
+          sha256="d540ba01f160addbd3dd5e18eda9bd34005591b095c09ac8ae9d0a1b655e7ef5"
+        fi
+        archive="$RUNNER_TEMP/ccache.tar.gz"
+        curl --fail --location --silent --show-error --output "$archive" \
+          "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/ccache-$CCACHE_VERSION-$build.tar.gz"
+        # macOS's BSD sha256sum rejects this line format; shasum accepts it.
+        if [[ "$PLATFORM" == ios ]]; then
+          echo "$sha256  $archive" | shasum -a 256 --check
+        else
+          echo "$sha256  $archive" | sha256sum --check
+        fi
+        tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
+        sudo install -m 0755 "$RUNNER_TEMP/ccache-$CCACHE_VERSION-$build/ccache" /usr/local/bin/ccache
+        rm -rf -- "$archive" "$RUNNER_TEMP/ccache-$CCACHE_VERSION-$build"
+        ccache --version | head -1
+        # base_dir covers both the checkout and RUNNER_TEMP (DerivedData lives there), so every path
+        # is made relative before hashing. The log is for the report, which prints only the
+        # working directories ccache saw.
+        base_dir="$(dirname "$(dirname "$GITHUB_WORKSPACE")")"
+        {
+          echo "CCACHE_BASEDIR=$base_dir"
+          echo "CCACHE_NOHASHDIR=true"
+          echo "CCACHE_LOGFILE=$RUNNER_TEMP/ccache.log"
+          echo "EVERYCODE_DERIVED_DATA=$RUNNER_TEMP/DerivedData"
+        } >> "$GITHUB_ENV"
+        if [[ "$PLATFORM" == android ]]; then
+          {
+            echo "CCACHE_DIR=$HOME/.cache/ccache"
+            # The sloppiness React Native's ccache.conf gives iOS: without pch_defines and
+            # time_macros, half the Android calls were "could not use precompiled header".
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime,system_headers"
+            # sdkmanager installs the NDK afresh every run, so ccache's default mtime check saw a
+            # "new" clang each time. The NDK version (also in the cache key) names the compiler.
+            echo "CCACHE_COMPILERCHECK=string:ndk-27.1.12297006"
+            echo "CMAKE_C_COMPILER_LAUNCHER=/usr/local/bin/everycode-compile-slot"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=/usr/local/bin/everycode-compile-slot"
+            echo "EVERYCODE_COMPILE_SLOTS=$(nproc)"
+            echo "EVERYCODE_COMPILE_SLOT_DIR=$RUNNER_TEMP/compile-slots"
+          } >> "$GITHUB_ENV"
+          sudo install -m 0755 "$GITHUB_WORKSPACE/scripts/ci/compile-slot.sh" /usr/local/bin/everycode-compile-slot
+        fi
+
+    # Every run saves a new entry (the run id ends the key) and restores the newest one for the
+    # same native inputs, falling back to any entry for the toolchain: this PR's previous run, or
+    # main's cache-warm. A fixed key would be saved once and then frozen, since an exact hit skips
+    # the save. The toolchain version is in the key because `system_headers` sloppiness means an
+    # SDK or NDK change alone would not invalidate an entry.
+    - name: Restore the iOS ccache
+      id: ccache-ios
+      if: inputs.platform == 'ios'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/Library/Caches/ccache
+        key: native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-${{ hashFiles('bun.lock', 'app.json', 'modules/*/ios/**', 'modules/*/cpp/**') }}-${{ github.run_id }}
+        restore-keys: |
+          native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-${{ hashFiles('bun.lock', 'app.json', 'modules/*/ios/**', 'modules/*/cpp/**') }}-
+          native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-
+
+    - name: Restore the Android ccache
+      id: ccache-android
+      if: inputs.platform == 'android'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ccache
+        key: native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-${{ hashFiles('bun.lock', 'app.json', 'modules/*/android/**', 'modules/*/cpp/**') }}-${{ github.run_id }}
+        restore-keys: |
+          native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-${{ hashFiles('bun.lock', 'app.json', 'modules/*/android/**', 'modules/*/cpp/**') }}-
+          native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-
+
+    # Zeroed after the restore, so the report counts this build, not the ones that filled it.
+    - name: Reset ccache statistics
+      shell: bash
+      run: ccache --zero-stats
+
+    # Expo's Metro config has a build-runner mode: with both variables set it reads entries from
+    # RESTORE and writes every entry the bundle used, hits included, to OUTPUT. Saving OUTPUT stores
+    # exactly this build's working set, so an entry nothing uses any more is dropped instead of
+    # carried forward. Xcode's bundle phase and Gradle's bundle task both inherit the variables.
+    - name: Point Metro at the build cache directories
+      shell: bash
+      run: |
+        set -euo pipefail
+        restore_dir="$RUNNER_TEMP/metro-cache"
+        output_dir="$RUNNER_TEMP/metro-cache-output"
+        rm -rf -- "$output_dir"
+        mkdir -p -- "$restore_dir" "$output_dir"
+        {
+          echo "EXPO_METRO_CACHE_RESTORE_DIR=$restore_dir"
+          echo "EXPO_METRO_CACHE_OUTPUT_DIR=$output_dir"
+        } >> "$GITHUB_ENV"
+
+    # The second hash covers the JS the bundle is built from, so a push that changes only native
+    # code hits exactly and saves nothing; any JS change falls back to the newest entry for the
+    # same dependency set, then to any entry at all.
+    - name: Restore the Metro transform cache
+      id: metro-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/metro-cache
+        key: native-metro-${{ inputs.platform }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'app.json', 'metro.config.js', 'babel.config.js') }}-${{ hashFiles('src/**', 'assets/**', 'modules/*/index.ts', 'modules/*/src/**') }}
+        restore-keys: |
+          native-metro-${{ inputs.platform }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'app.json', 'metro.config.js', 'babel.config.js') }}-
+          native-metro-${{ inputs.platform }}-${{ runner.os }}-${{ runner.arch }}-
