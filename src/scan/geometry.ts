@@ -98,6 +98,22 @@ export function containsPoint(polygon: readonly Point[], p: Point): boolean {
   return inside;
 }
 
+/**
+ * Corners pushed `by` outward from their centre, so an outline sits around a code rather than
+ * on its edge.
+ */
+export function expandCorners(corners: Corners, by: number): Corners {
+  const cx = (corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4;
+  const cy = (corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4;
+  const push = (p: Point): Point => {
+    const dx = p.x - cx;
+    const dy = p.y - cy;
+    const d = Math.hypot(dx, dy);
+    return d === 0 ? p : { x: p.x + (dx / d) * by, y: p.y + (dy / d) * by };
+  };
+  return [push(corners[0]), push(corners[1]), push(corners[2]), push(corners[3])];
+}
+
 /** The SVG `points` attribute for an outline. */
 export function toSvgPoints(corners: readonly Point[]): string {
   return corners.map((p) => `${round(p.x)},${round(p.y)}`).join(' ');
