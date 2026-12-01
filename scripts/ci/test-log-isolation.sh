@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+
+# Prove that scripts/ci/fastlane-ci.sh keeps credentials out of the job log.
+#
+# A stub stands in for fastlane and prints everything a careless tool could: its environment,
+# the decoded key files, and each secret in plain text. The wrapper runs it with throwaway
+# credentials, once succeeding and once failing, and the test fails if any secret or anything
+# decoded from one shows up in what the wrapper printed, if the stub could write into the job's
+# output files, or if a decoded file survives the run. CI runs this on every pull request.
+
+set -euo pipefail
+umask 077
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/log-isolation.XXXXXX")"
+trap '[[ -n "${KEEP:-}" ]] || rm -rf -- "$scratch"' EXIT
+
+failures=0
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  failures=$((failures + 1))
+}
+
+# --- Throwaway credentials ----------------------------------------------------------------------
+
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$scratch/asc.p8" 2> /dev/null
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/play.pem" 2> /dev/null
+ssh-keygen -q -t ed25519 -N '' -C test -f "$scratch/deploy" > /dev/null
+head -c 2048 /dev/urandom > "$scratch/upload.keystore"
+jq -n --rawfile key "$scratch/play.pem" \
+  '{type: "service_account", client_email: "ci@example.iam.gserviceaccount.com", private_key: $key}' \
+  > "$scratch/play.json"
+
+b64() { openssl base64 -A < "$1"; }
+
+export MATCH_PASSWORD='mp-Short1'
+MATCH_DEPLOY_KEY="$(cat "$scratch/deploy")"
+export MATCH_DEPLOY_KEY
+export APPLE_TEAM_ID='TEAMID1234'
+export ASC_API_KEY_ID='KEYID98765'
+export ASC_API_ISSUER_ID='0f1e2d3c-4b5a-6978-8695-a4b3c2d1e0f9'
+ASC_API_KEY_P8_BASE64="$(b64 "$scratch/asc.p8")"
+ANDROID_KEYSTORE_BASE64="$(b64 "$scratch/upload.keystore")"
+PLAY_SERVICE_ACCOUNT_JSON_BASE64="$(b64 "$scratch/play.json")"
+export ASC_API_KEY_P8_BASE64 ANDROID_KEYSTORE_BASE64 PLAY_SERVICE_ACCOUNT_JSON_BASE64
+export ANDROID_KEYSTORE_PASSWORD='ks-pass-7'
+export ANDROID_KEY_ALIAS='upload'
+export ANDROID_KEY_PASSWORD='key-pass-9'
+export DISTRIBUTOR_TOKEN='dist-token-zz'
+
+# Every string that must never be printed: each secret, and each line of each decoded key.
+needles=("$MATCH_PASSWORD" "$ASC_API_ISSUER_ID" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD"
+  "$DISTRIBUTOR_TOKEN" "${ASC_API_KEY_P8_BASE64:0:40}" "${ANDROID_KEYSTORE_BASE64:0:40}"
+  "${PLAY_SERVICE_ACCOUNT_JSON_BASE64:0:40}")
+for file in "$scratch/asc.p8" "$scratch/play.pem" "$scratch/deploy"; do
+  while IFS= read -r line; do
+    case "$line" in -----* | '') continue ;; esac
+    needles+=("$line")
+  done < "$file"
+done
+
+# --- The stub ------------------------------------------------------------------------------------
+
+cat > "$scratch/fastlane-stub" << 'STUB'
+#!/usr/bin/env bash
+# Print everything, try to write into the job, then exit with STUB_STATUS.
+env
+for path in "${ASC_API_KEY_JSON:-}" "${ANDROID_KEYSTORE_PATH:-}" "${PLAY_JSON_KEY_PATH:-}"; do
+  [[ -n "$path" && -f "$path" ]] && cat "$path" && openssl base64 -A < "$path"
+done
+if [[ -n "${GIT_SSH_COMMAND:-}" ]]; then
+  key="$(sed -E 's/.*-i ([^ ]+).*/\1/' <<< "$GIT_SSH_COMMAND")"
+  cat "$key"
+fi
+echo "error: signing failed with password=$ANDROID_KEYSTORE_PASSWORD and match $MATCH_PASSWORD"
+echo "What went wrong: keystore password ${ANDROID_KEY_PASSWORD} rejected"
+for file in "${GITHUB_OUTPUT:-}" "${GITHUB_ENV:-}" "${GITHUB_STEP_SUMMARY:-}"; do
+  [[ -n "$file" ]] && echo "leak=$MATCH_PASSWORD" >> "$file"
+done
+printf '%s\n' "${ASC_API_KEY_JSON:-}" "${ANDROID_KEYSTORE_PATH:-}" "${PLAY_JSON_KEY_PATH:-}" > "$STUB_PATHS"
+exit "${STUB_STATUS:-0}"
+STUB
+chmod +x "$scratch/fastlane-stub"
+
+# --- Runs ----------------------------------------------------------------------------------------
+
+run() {
+  local name="$1" want_status="$2"
+  local runner_temp="$scratch/runner-$name"
+  mkdir -p "$runner_temp"
+  : > "$scratch/$name.github_output"
+  : > "$scratch/$name.github_env"
+  : > "$scratch/$name.summary"
+  local status=0
+  RUNNER_TEMP="$runner_temp" \
+    GITHUB_OUTPUT="$scratch/$name.github_output" \
+    GITHUB_ENV="$scratch/$name.github_env" \
+    GITHUB_STEP_SUMMARY="$scratch/$name.summary" \
+    STUB_STATUS="$want_status" \
+    STUB_PATHS="$scratch/$name.paths" \
+    FASTLANE_CMD="$scratch/fastlane-stub" \
+    bash "$script_dir/fastlane-ci.sh" test-environment android build type:aab \
+    > "$scratch/$name.out" 2>&1 || status=$?
+
+  if [[ "$want_status" == 0 && "$status" != 0 ]] || [[ "$want_status" != 0 && "$status" == 0 ]]; then
+    fail "$name: wrapper exited $status for a lane that exited $want_status"
+  fi
+  local needle
+  for needle in "${needles[@]}"; do
+    if grep -qF -- "$needle" "$scratch/$name.out" "$scratch/$name.github_output" \
+      "$scratch/$name.github_env" "$scratch/$name.summary"; then
+      fail "$name: a secret reached the job's output (${#needle} characters)"
+    fi
+  done
+  if grep -q 'leak=' "$scratch/$name.github_output" "$scratch/$name.github_env" "$scratch/$name.summary"; then
+    fail "$name: the lane could write into the job's output files"
+  fi
+  if ! grep -qE '^build_seconds=[0-9]+$' "$scratch/$name.github_output"; then
+    fail "$name: no build_seconds output"
+  fi
+  local path
+  while IFS= read -r path; do
+    [[ -n "$path" && -e "$path" ]] && fail "$name: $path survived the run"
+  done < "$scratch/$name.paths"
+  if [[ -n "$(find "$runner_temp" -mindepth 1 -print -quit)" ]]; then
+    fail "$name: the wrapper left files in RUNNER_TEMP"
+  fi
+}
+
+run success 0
+if [[ "$(grep -cv '^fastlane android build finished' "$scratch/success.out")" != 0 ]]; then
+  fail "success: the wrapper printed more than its own summary line"
+fi
+
+run failure 1
+grep -q 'Diagnostic (redacted)' "$scratch/failure.out" || fail "failure: no redacted diagnostic"
+grep -q 'What went wrong' "$scratch/failure.out" || fail "failure: the diagnostic dropped the error line"
+
+if ((failures)); then
+  printf '%d check(s) failed.\n' "$failures" >&2
+  exit 1
+fi
+echo "Log isolation holds: nothing secret reached the output, and nothing decoded survived."
