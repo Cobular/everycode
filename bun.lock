@@ -11,6 +11,7 @@
         "expo-audio": "~58.0.12",
         "expo-blur": "~58.0.6",
         "expo-brightness": "~58.0.3",
+        "expo-build-properties": "~58.0.12",
         "expo-calendar": "~58.0.8",
         "expo-clipboard": "~58.0.4",
         "expo-constants": "~58.0.14",
@@ -1034,6 +1035,8 @@
     "expo-blur": ["expo-blur@58.0.6", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-gjcw+pBi/15Qy9L0vD6n+KbEbutz6owvrjbYr+74kSaNgj0DEf2qJ7cEU3EJ8/f8KcZss0/7sUWWO9FtBEg+Wg=="],
 
     "expo-brightness": ["expo-brightness@58.0.3", "", { "peerDependencies": { "expo": "*", "react-native": "*" } }, "sha512-IV9Qj92nSOumcNSEG+3SpxpdKE7RkyvurnDzcRWs0lGDX3c+mpRYCkORIZ3H9IoRmsEqQToZL622ZOXOf2izhQ=="],
+
+    "expo-build-properties": ["expo-build-properties@58.0.12", "", { "dependencies": { "@expo/schema-utils": "^58.0.3", "resolve-from": "^5.0.0", "semver": "^7.7.4" }, "peerDependencies": { "expo": "*" } }, "sha512-Wrs1X1iz0kigrBBDs3qILxvXmANccvbsjpR937KqX0Qq7ON6ISk2uJyfz7Tb7/GFhDuJ6MAfW0jR+oryYdOhcg=="],
 
     "expo-calendar": ["expo-calendar@58.0.8", "", { "peerDependencies": { "expo": "*", "react-native": "*" } }, "sha512-Ook/xp9V1m82pmOVNBnszpqoAigtCdRd5LER5isiYkRQxHqKOvXrqGS39Jw+sB3KJdC24FqPU6taJpYGC0qVKg=="],
 

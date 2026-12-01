@@ -1,0 +1,10 @@
+# fastlane match keeps the iOS distribution certificate and provisioning profiles encrypted
+# (MATCH_PASSWORD) in a private repository shared by crypt-o-graphic's apps. Each Apple team has
+# its own branch, named by team ID, so a move between teams never mixes certificates.
+#
+# CI reads it with a read-only deploy key (scripts/ci/fastlane-ci.sh sets GIT_SSH_COMMAND).
+# Only `fastlane ios certs`, run by hand, ever writes to it.
+git_url("git@github.com:crypt-o-graphic/signing.git")
+storage_mode("git")
+git_branch("team-#{ENV.fetch('APPLE_TEAM_ID', 'unset')}")
+platform("ios")
