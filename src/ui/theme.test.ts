@@ -1,4 +1,12 @@
-import { accent, darkColors, glow, lightColors, mixTowardWhite, withAlpha } from './theme';
+import {
+  accent,
+  darkColors,
+  glow,
+  lightColors,
+  mixTowardWhite,
+  resolveScheme,
+  withAlpha,
+} from './theme';
 
 describe('theme', () => {
   it('derives glow as the accent mixed 38% toward white', () => {
@@ -16,6 +24,14 @@ describe('theme', () => {
     expect(lightColors.accentText).toBe(accent);
     expect(darkColors.accentText).toBe(glow);
     expect(lightColors.accentTint).toBe(withAlpha(accent, 0.12));
+  });
+
+  it('follows the Settings theme, then the system', () => {
+    expect(resolveScheme('light', 'dark')).toBe('light');
+    expect(resolveScheme('dark', 'light')).toBe('dark');
+    expect(resolveScheme('system', 'dark')).toBe('dark');
+    expect(resolveScheme('system', 'light')).toBe('light');
+    expect(resolveScheme('system', null)).toBe('light');
   });
 
   it('keeps codes on a white tile in both themes', () => {

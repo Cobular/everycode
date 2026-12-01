@@ -58,7 +58,21 @@
       "expo-asset",
       "./modules/zxing/app.plugin.js",
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock your library with Face ID."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

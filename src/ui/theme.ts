@@ -3,6 +3,9 @@
  */
 import { Platform, useColorScheme, type TextStyle } from 'react-native';
 
+import type { ThemePreference } from '@/settings/model';
+import { useSetting } from '@/settings/SettingsProvider';
+
 import { colors, type ThemeColors } from './palette';
 
 export * from './palette';
@@ -58,8 +61,21 @@ export interface Theme {
   colors: ThemeColors;
 }
 
-/** The theme for the system appearance. The Settings override arrives with the Settings screen. */
+/** The scheme to use: the Settings theme unless it is System, then the system appearance. */
+export function resolveScheme(
+  preference: ThemePreference,
+  system: string | null | undefined
+): ColorSchemeName {
+  if (preference !== 'system') return preference;
+  return system === 'dark' ? 'dark' : 'light';
+}
+
+/** The current theme: Settings → Appearance → Theme, following the system when set to System. */
 export function useTheme(): Theme {
-  const scheme: ColorSchemeName = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const preference = useSetting('theme');
+  const scheme = resolveScheme(preference, useColorScheme());
   return { scheme, colors: colors[scheme] };
 }
+
+/** The camera screen's look: dark in both modes (DESIGN.md, "Dark mode"). */
+export const scanTheme: Theme = { scheme: 'dark', colors: colors.dark };

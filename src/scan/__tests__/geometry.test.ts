@@ -3,6 +3,7 @@ import type { ScanResult } from '@/core/scan-result';
 import {
   boundsOf,
   containsPoint,
+  expandCorners,
   frameToView,
   mapCorners,
   mapPoint,
@@ -94,6 +95,20 @@ describe('outline helpers', () => {
     ];
     expect(containsPoint(diamond, { x: 150, y: 150 })).toBe(true);
     expect(containsPoint(diamond, { x: 60, y: 60 })).toBe(false);
+  });
+
+  it('expandCorners pushes corners away from the centre', () => {
+    const square = [
+      { x: 10, y: 10 },
+      { x: 20, y: 10 },
+      { x: 20, y: 20 },
+      { x: 10, y: 20 },
+    ] as const;
+    const out = expandCorners([square[0], square[1], square[2], square[3]], Math.SQRT2);
+    expect(out[0].x).toBeCloseTo(9);
+    expect(out[0].y).toBeCloseTo(9);
+    expect(out[2].x).toBeCloseTo(21);
+    expect(out[2].y).toBeCloseTo(21);
   });
 
   it('toSvgPoints', () => {

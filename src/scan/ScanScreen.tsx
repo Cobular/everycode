@@ -1,0 +1,526 @@
+// Scan (DESIGN.md, "Scan"): the camera full screen, outlines on every code, the top bar
+// (torch, format filter, scan from a photo), Batch and zoom above the result card, and the
+// card, the several-codes list or the batch tray. Every scan saves to the library unless
+// Settings say otherwise. Dark in both modes.
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AppState,
+  type GestureResponderEvent,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import type { DecodeOptions, ScanResult } from '@/core/scan-result';
+import type { ScanSource } from '@/core/model';
+import { notifyLibraryChanged, useCodeStore } from '@/data/StoreProvider';
+import { acceptsResult, formatFilterLabel, readerFormats } from '@/settings/model';
+import { SCAN_FORMATS_HREF } from '@/settings/navigation';
+import { useSettings } from '@/settings/SettingsProvider';
+import { GlassButton, GlassSurface } from '@/ui/GlassButton';
+import { Icon } from '@/ui/Icon';
+import { accent, glass } from '@/ui/theme';
+
+import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
+import { type Corners, containsPoint, expandCorners, type Size } from './geometry';
+import { performCardAction } from './performAction';
+import { pickAndDecodeImage } from './pickImage';
+import { ScannerView } from './ScannerView';
+import {
+  createDescriber,
+  createSession,
+  dismissCard,
+  finishBatch,
+  isSelected,
+  outlineNumber,
+  receive,
+  type ScanSession,
+  type SeenCode,
+  selectCode,
+  selectKey,
+  setBatch,
+} from './session';
+import type { CameraInfo, DecodedImage } from './types';
+import { useCameraPermission } from './useCameraPermission';
+import { useImagePasteAndDrop } from './useImagePasteAndDrop';
+import { useScanFeedback } from './useScanFeedback';
+import { Outlines } from './ui/Outlines';
+import { PermissionView } from './ui/PermissionView';
+import { BatchTray, MultiCard, NoticeCard, SingleCard } from './ui/ResultCard';
+
+/** Room for the floating tab bar under the card (DESIGN.md, "Glass"). */
+const BOTTOM_CLEARANCE = Platform.select({
+  ios: glass.tabBar.height + glass.tabBar.bottomOffset + 12,
+  default: 12,
+});
+
+const ZOOM_STEPS = [0.5, 1, 2] as const;
+
+interface Outline {
+  key: string;
+  corners: Corners;
+  /** `<format> · <type>` for the chip. */
+  label: string;
+}
+
+function useAppActive(): boolean {
+  const [active, setActive] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'));
+    return () => sub.remove();
+  }, []);
+  return active;
+}
+
+export function ScanScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { settings } = useSettings();
+  const store = useCodeStore();
+  const permission = useCameraPermission();
+  const tick = useScanFeedback();
+  const appActive = useAppActive();
+
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, [])
+  );
+
+  const [session, setSession] = useState<ScanSession>(() =>
+    createSession(settings.startInBatchMode)
+  );
+  const sessionRef = useRef(session);
+  const apply = (next: ScanSession) => {
+    sessionRef.current = next;
+    setSession(next);
+  };
+
+  const describer = useRef<ReturnType<typeof createDescriber> | null>(null);
+  const describe = (result: ScanResult): SeenCode => {
+    describer.current ??= createDescriber();
+    return describer.current(result);
+  };
+
+  const [outlines, setOutlines] = useState<Outline[]>([]);
+  const [torch, setTorch] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [cameraInfo, setCameraInfo] = useState<CameraInfo | null>(null);
+  const [cameraProblem, setCameraProblem] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+
+  // Library ids of codes saved from this screen, and labels added on the card.
+  const [savedIds, setSavedIds] = useState<Record<string, string>>({});
+  const savedRef = useRef<Record<string, string>>({});
+  const [labels, setLabels] = useState<Record<string, string>>({});
+
+  // A short message in the card's footer ("Copied") or in place of the card ("No code found").
+  const [notice, setNotice] = useState<{ text: string; inCard: boolean } | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = (text: string, inCard = true) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice({ text, inCard });
+    noticeTimer.current = setTimeout(() => setNotice(null), 2200);
+  };
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    []
+  );
+
+  const formats = readerFormats(settings);
+  const decodeOptions: DecodeOptions | undefined = formats ? { formats } : undefined;
+
+  // Saving ------------------------------------------------------------------------------------
+
+  const saveCodes = async (codes: readonly SeenCode[], source: ScanSource): Promise<string[]> => {
+    if (!store || codes.length === 0) return [];
+    const ids: string[] = [];
+    try {
+      for (const code of codes) {
+        const outcome = await store.insertScan(
+          { result: code.result, source },
+          { merge: settings.mergeRepeatScans }
+        );
+        savedRef.current = { ...savedRef.current, [code.key]: outcome.code.id };
+        ids.push(outcome.code.id);
+      }
+    } catch {
+      showNotice('Not saved');
+    }
+    setSavedIds(savedRef.current);
+    if (ids.length) notifyLibraryChanged();
+    return ids;
+  };
+
+  /** The library id for a code, saving it first if needed (Details, Open, Add label). */
+  const ensureSaved = async (code: SeenCode, source: ScanSource): Promise<string | null> => {
+    const known = savedRef.current[code.key];
+    if (known) return known;
+    const [id] = await saveCodes([code], source);
+    return id ?? null;
+  };
+
+  const openDetails = async (code: SeenCode, source: ScanSource) => {
+    const id = await ensureSaved(code, source);
+    if (id) router.push({ pathname: '/code/[id]', params: { id } });
+  };
+
+  // Reading -----------------------------------------------------------------------------------
+
+  const handleCodes = (codes: SeenCode[], source: ScanSource) => {
+    const before = sessionRef.current;
+    const r = receive(before, codes, source);
+    const changed =
+      r.session.card !== before.card ||
+      r.session.tray !== before.tray ||
+      r.session.visible.join() !== before.visible.join();
+    if (changed) apply(r.session);
+    if (r.fresh.length) tick();
+    if (r.save.length && settings.saveEveryScan) void saveCodes(r.save, source);
+    if (settings.openLinksStraightAway && !before.batch && r.save.length === 1) {
+      const target = autoOpenTarget(r.save[0]!.parsed);
+      if (target) void Linking.openURL(target).catch(() => {});
+    }
+  };
+
+  const onResults = (results: ScanResult[], _frame: Size, inView: Corners[]) => {
+    const kept: { result: ScanResult; corners: Corners }[] = [];
+    results.forEach((result, i) => {
+      const corners = inView[i];
+      if (corners && acceptsResult(settings, result)) kept.push({ result, corners });
+    });
+    const codes = kept.map((k) => describe(k.result));
+    const next = codes.map((c, i) => ({
+      key: c.key,
+      corners: kept[i]!.corners,
+      label: c.secondary,
+    }));
+    setOutlines((prev) => (next.length === 0 && prev.length === 0 ? prev : next));
+    handleCodes(codes, 'camera');
+  };
+
+  const handleImage = (image: DecodedImage, source: ScanSource) => {
+    const codes = image.results.filter((r) => acceptsResult(settings, r)).map(describe);
+    if (codes.length === 0) {
+      showNotice('No code found', false);
+      return;
+    }
+    handleCodes(codes, source);
+  };
+
+  const scanPhoto = async () => {
+    if (picking) return;
+    setPicking(true);
+    try {
+      const image = await pickAndDecodeImage(decodeOptions);
+      if (image) handleImage(image, 'photo');
+    } catch {
+      showNotice('No code found', false);
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const { dragging } = useImagePasteAndDrop({
+    onDecoded: (image) => handleImage(image, 'paste'),
+    onError: () => showNotice('No code found', false),
+    options: decodeOptions,
+    enabled: focused,
+  });
+
+  // Controls ----------------------------------------------------------------------------------
+
+  const toggleBatch = () => apply(setBatch(sessionRef.current, !sessionRef.current.batch));
+
+  const finish = async () => {
+    const tray = sessionRef.current.tray;
+    if (!settings.saveEveryScan) {
+      await saveCodes(
+        tray.map((e) => e.code).filter((c) => !savedRef.current[c.key]),
+        'camera'
+      );
+    }
+    apply(finishBatch(sessionRef.current));
+  };
+
+  const tapFrame = (e: GestureResponderEvent) => {
+    if (sessionRef.current.card?.kind !== 'multi') return;
+    const p = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY };
+    const hit = outlines.find((o) => containsPoint(expandCorners(o.corners, 16), p));
+    if (hit) apply(selectKey(sessionRef.current, hit.key));
+  };
+
+  const onCardAction = async (code: SeenCode, action: CardAction, actions: CardAction[]) => {
+    const copy = actions.find((a) => a.id === 'copy');
+    const outcome = await performCardAction(
+      action,
+      copy?.id === 'copy' && code.parsedType === 'wifi' && copy.label === 'Copy password'
+        ? copy.value
+        : ''
+    );
+    if (outcome.kind === 'details')
+      await openDetails(code, sessionRef.current.card?.source ?? 'camera');
+    else if (outcome.notice) showNotice(outcome.notice);
+  };
+
+  const rename = async (code: SeenCode, source: ScanSource, name: string) => {
+    const id = await ensureSaved(code, source);
+    if (!id || !store) return;
+    await store.rename(id, name || null);
+    setLabels((prev) => ({ ...prev, [code.key]: name }));
+    notifyLibraryChanged();
+  };
+
+  // Render ------------------------------------------------------------------------------------
+
+  const granted = permission.status === 'granted' && !cameraProblem;
+  const cameraActive = focused && appActive && granted && !picking;
+  const zoomSteps = ZOOM_STEPS.filter(
+    (z) => cameraInfo?.zoom && z >= cameraInfo.zoom.min - 0.01 && z <= cameraInfo.zoom.max + 0.01
+  );
+
+  const outlineItems = outlines.map((o) => ({
+    ...o,
+    number: outlineNumber(session, o.key),
+    selected: isSelected(session, o.key),
+  }));
+
+  const card = session.card;
+  let bottom: ReactNode = null;
+  if (notice && !notice.inCard) {
+    bottom = <NoticeCard text={notice.text} />;
+  } else if (session.batch) {
+    if (session.tray.length > 0)
+      bottom = <BatchTray entries={session.tray} onDone={() => void finish()} />;
+  } else if (card?.kind === 'single') {
+    const code = card.code;
+    const actions = cardActions(code.parsed, code.result.text);
+    bottom = (
+      <SingleCard
+        key={code.key}
+        code={code}
+        label={labels[code.key] ?? null}
+        actions={actions}
+        saved={!!savedIds[code.key]}
+        notice={notice?.inCard ? notice.text : null}
+        onAction={(a) => void onCardAction(code, a, actions)}
+        onDetails={() => void openDetails(code, card.source)}
+        onSave={() => void saveCodes([code], card.source)}
+        onRename={(name) => void rename(code, card.source, name)}
+      />
+    );
+  } else if (card?.kind === 'multi') {
+    bottom = (
+      <MultiCard
+        codes={card.codes}
+        selected={card.selected}
+        savedAll={card.codes.every((c) => savedIds[c.key])}
+        onSelect={(i) => apply(selectCode(sessionRef.current, i))}
+        onOpen={() => {
+          const code = card.codes[card.selected];
+          if (code) void openDetails(code, card.source);
+        }}
+        onSaveAll={() =>
+          void saveCodes(
+            card.codes.filter((c) => !savedRef.current[c.key]),
+            card.source
+          )
+        }
+      />
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      {granted ? (
+        <>
+          <ScannerView
+            style={StyleSheet.absoluteFill}
+            active={cameraActive}
+            torch={torch}
+            zoom={zoom}
+            formats={formats}
+            onResults={onResults}
+            onCameraInfo={(info) => {
+              setCameraInfo(info);
+              setCameraProblem(null);
+            }}
+            onError={(message) => {
+              if (!cameraInfo && /camera/i.test(message)) setCameraProblem(message);
+            }}
+          />
+          <Pressable
+            accessible={false}
+            style={StyleSheet.absoluteFill}
+            onPress={tapFrame}
+            onLongPress={() => apply(dismissCard(sessionRef.current))}
+          />
+          <Outlines items={outlineItems} />
+        </>
+      ) : (
+        <PermissionView
+          denied={permission.status === 'denied'}
+          canOpenSettings={permission.canOpenSettings}
+          problem={cameraProblem}
+          onAllow={() => void permission.request()}
+          onOpenSettings={() => void permission.openSettings()}
+          onScanPhoto={() => void scanPhoto()}
+        />
+      )}
+
+      {granted && (
+        <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
+          <GlassButton
+            accessibilityLabel="Torch"
+            selected={torch}
+            disabled={!cameraInfo?.hasTorch}
+            onPress={() => setTorch((t) => !t)}
+          >
+            <Icon
+              name={torch ? 'torch-on' : 'torch'}
+              size={18}
+              color={torch ? '#FFD60A' : '#FFFFFF'}
+            />
+          </GlassButton>
+          {session.card?.kind === 'multi' && !session.batch ? (
+            <GlassSurface style={styles.capsule}>
+              <Text style={styles.capsuleText}>{`${session.card.codes.length} codes in view`}</Text>
+            </GlassSurface>
+          ) : (
+            <GlassButton
+              capsule
+              accessibilityLabel="Formats to look for"
+              onPress={() => router.push(SCAN_FORMATS_HREF)}
+            >
+              <Text style={styles.capsuleText}>{formatFilterLabel(settings)}</Text>
+              <Icon name="chevron-down" size={14} color="#FFFFFF" weight={2.2} />
+            </GlassButton>
+          )}
+          <GlassButton
+            accessibilityLabel="Scan from a photo"
+            disabled={picking}
+            onPress={() => void scanPhoto()}
+          >
+            <Icon name="photo" size={18} color="#FFFFFF" />
+          </GlassButton>
+        </View>
+      )}
+
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[StyleSheet.absoluteFill, styles.bottomArea]}
+        pointerEvents="box-none"
+      >
+        <View style={[styles.bottom, { paddingBottom: BOTTOM_CLEARANCE }]} pointerEvents="box-none">
+          {granted && (
+            <View style={styles.controls} pointerEvents="box-none">
+              <GlassButton
+                capsule
+                accessibilityLabel="Batch"
+                selected={session.batch}
+                onPress={toggleBatch}
+              >
+                <Icon name="stack" size={18} color="#FFFFFF" />
+                <Text style={styles.capsuleText}>Batch</Text>
+                <View
+                  style={[
+                    styles.miniTrack,
+                    { backgroundColor: session.batch ? '#34C759' : 'rgba(255,255,255,0.28)' },
+                  ]}
+                >
+                  <View style={[styles.miniKnob, { left: session.batch ? 14 : 2 }]} />
+                </View>
+              </GlassButton>
+              {zoomSteps.length > 1 && (
+                <GlassSurface style={styles.zoom}>
+                  {zoomSteps.map((z) => {
+                    const on = Math.abs(zoom - z) < 0.01;
+                    const text = z === 0.5 ? '.5' : String(z);
+                    return (
+                      <Pressable
+                        key={z}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Zoom ${z}×`}
+                        accessibilityState={{ selected: on }}
+                        onPress={() => setZoom(z)}
+                        style={[styles.zoomStep, on && styles.zoomOn]}
+                      >
+                        <Text style={[styles.zoomText, on && styles.zoomTextOn]}>
+                          {on ? `${text}×` : text}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </GlassSurface>
+              )}
+            </View>
+          )}
+          {bottom}
+        </View>
+      </KeyboardAvoidingView>
+
+      {dragging && <View pointerEvents="none" style={styles.dropTarget} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#000000' },
+  topBar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  capsule: { height: glass.topBarButton, paddingHorizontal: 14 },
+  capsuleText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  bottomArea: { justifyContent: 'flex-end' },
+  bottom: { paddingHorizontal: 10, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 6,
+  },
+  miniTrack: { width: 30, height: 18, borderRadius: 9 },
+  miniKnob: {
+    position: 'absolute',
+    top: 2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FFFFFF',
+  },
+  zoom: { height: glass.topBarButton, paddingHorizontal: 4, gap: 2 },
+  zoomStep: {
+    minWidth: 30,
+    height: 28,
+    borderRadius: 14,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  zoomText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  zoomTextOn: { color: '#FFD60A', fontWeight: '700' },
+  dropTarget: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: 4,
+    borderColor: accent,
+    borderRadius: 24,
+    margin: 8,
+    backgroundColor: 'rgba(47,91,234,0.12)',
+  },
+});
