@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#000000">
+  <!-- Everycode mark, simple drawing (use at 40 px and below: favicons, small Android/web icons). Recolour the fill as needed. -->
+  <path fill-rule="evenodd" d="M23 18h18a5 5 0 0 1 5 5v18a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5V23a5 5 0 0 1 5-5zM24.5 24.5v15h15v-15zM29 29h6v6h-6z"/>
+  <rect x="54" y="18" width="6" height="28" rx="1.5"/>
+  <rect x="63" y="18" width="3" height="28" rx="1.2"/>
+  <rect x="69" y="18" width="6" height="28" rx="1.5"/>
+  <rect x="78" y="18" width="4" height="28" rx="1.2"/>
+  <circle cx="25" cy="61" r="4.6"/>
+  <circle cx="39" cy="61" r="4.6"/>
+  <circle cx="25" cy="75" r="4.6"/>
+  <circle cx="39" cy="75" r="4.6"/>
+  <rect x="54" y="54" width="5" height="7" rx="1.2"/>
+  <rect x="62" y="54" width="9" height="7" rx="1.2"/>
+  <rect x="74" y="54" width="8" height="7" rx="1.2"/>
+  <rect x="54" y="64.5" width="5" height="7" rx="1.2"/>
+  <rect x="62" y="64.5" width="4" height="7" rx="1.2"/>
+  <rect x="69" y="64.5" width="13" height="7" rx="1.2"/>
+  <rect x="54" y="75" width="5" height="7" rx="1.2"/>
+  <rect x="62" y="75" width="11" height="7" rx="1.2"/>
+  <rect x="76" y="75" width="6" height="7" rx="1.2"/>
+</svg>

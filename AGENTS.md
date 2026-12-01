@@ -1,0 +1,36 @@
+# Working on Everycode
+
+Read [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) before changing anything. The
+design is locked: build what they say. If something there is wrong or impossible, say so
+in the PR description instead of quietly diverging.
+
+## Conventions
+
+- **Package manager:** bun (`bun install`, `bun run <script>`). Commit `bun.lock`.
+- **Stack:** Expo (SDK 58 line, matching `../streetCryptid`), expo-router, TypeScript
+  strict, Hermes. React Native for every screen; the only native code is the zxing
+  module under `modules/zxing`.
+- **Layout:**
+  - `src/app/`: expo-router routes
+  - `src/core/`: pure TypeScript library, with no React and no Expo imports
+  - `src/ui/`: shared components and theme
+  - `modules/`: local Expo modules
+  - `assets/brand/`: the icon mark SVGs (full drawing, and a simple drawing for 40 px
+    and below).
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`,
+  `test:`, `refactor:`). The release pipeline derives versions from them. End commit
+  messages with the `Co-Authored-By` trailer your harness gives you.
+- **Tests:** every `src/core` module has jest tests. Use real payloads (actual Wi-Fi
+  strings, GS1 strings, boarding passes), not toy strings.
+- **Checks before a PR:** `bun run lint`, `bun run format:check`, `bun run typecheck`,
+  `bun run test`, and the web export.
+- **Privacy:** no network calls, analytics or telemetry. Everything stays on the
+  device.
+- **Codes are sacred:** always render a code dark on light, on a white tile, in every
+  theme. Never invert or recolour a code to match the theme.
+- **Copy:** minimal. No explanatory footnotes. A code's secondary line is
+  `<format> · <type>`.
+- **Secrets:** `.env` holds `EXPO_TOKEN` for local EAS commands. Never print, log or
+  commit it. Load it with `set -a; . ./.env; set +a` when an `eas` command needs it.
+- **License:** AGPL-3.0-or-later. Record third-party licences (zxing-cpp Apache-2.0,
+  zint BSD-3, bwip-js MIT/OFL fonts) in `THIRD_PARTY_NOTICES.md` when you add them.
