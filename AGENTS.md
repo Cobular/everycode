@@ -4,6 +4,12 @@ Read [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) before changing anythin
 design is locked: build what they say. If something there is wrong or impossible, say so
 in the PR description instead of quietly diverging.
 
+**Pending work lives in [GitHub issues](https://github.com/Cobular/everycode/issues).**
+Pick one up there, say so on the issue, and close it from the PR (`Fixes #n`). File new
+work as an issue rather than a list in a doc. Labels: `area: app`, `area: pipelines`,
+`area: web`, `design`, `polish`, `testing`, `needs owner` (needs Julie or June: accounts,
+decisions or hardware) and `later` (after v1).
+
 ## Conventions
 
 - **Package manager:** bun (`bun install`, `bun run <script>`). Commit `bun.lock`.

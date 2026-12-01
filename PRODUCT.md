@@ -70,6 +70,8 @@ a postal barcode really contains.
 
 ## Later
 
+Tracked as issues labelled [`later`](https://github.com/Cobular/everycode/issues?q=is%3Aissue+label%3Alater).
+
 - Accounts and sync across devices.
 - Add to Apple Wallet, through the owner's own pass-signing service once it is public.
 - Our own reader for 4-state postal codes (USPS Intelligent Mail, Royal Mail,
