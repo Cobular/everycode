@@ -129,9 +129,9 @@ Repository variables (Settings > Secrets and variables > Actions > Variables): `
 
 ### Required check
 
-Once the `main` ruleset is updated, require `Mobile builds`, a job that always runs and fails only
-when an iOS or Android build ran and did not succeed. It passes with the builds skipped: a fork, a
-platform switched off, or a PR that touches only `**.md`, `docs/**`, `web/**`, `ci.yml` or
+The `main` ruleset requires `Mobile builds`, a job that always runs and fails only when an iOS or
+Android build ran and did not succeed. It passes with the builds skipped: a fork, a platform
+switched off, or a PR that touches only `**.md`, `docs/**`, `web/**`, `ci.yml` or
 `release-web.yml` (the `changes` job decides that; a workflow-level `paths-ignore` would leave the
 check unreported). Require it, not `iOS / Build and upload`: a skipped caller reports as plain
 `iOS`, so that context never appears and the PR would wait on it forever. To unblock merges while
