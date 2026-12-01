@@ -32,7 +32,20 @@ export type IconName =
   | 'lock'
   | 'camera'
   | 'copy'
-  | 'xmark';
+  | 'xmark'
+  | 'star'
+  | 'star-fill'
+  | 'share'
+  | 'pencil'
+  | 'gear'
+  | 'ellipsis'
+  | 'search'
+  | 'eye'
+  | 'eye-slash'
+  | 'chevron-left'
+  | 'trash'
+  | 'rotate'
+  | 'circle';
 
 const SF: Record<IconName, SFSymbol> = {
   torch: 'flashlight.off.fill',
@@ -60,10 +73,25 @@ const SF: Record<IconName, SFSymbol> = {
   camera: 'camera',
   copy: 'doc.on.doc',
   xmark: 'xmark',
+  star: 'star',
+  'star-fill': 'star.fill',
+  share: 'square.and.arrow.up',
+  pencil: 'pencil',
+  gear: 'gearshape',
+  ellipsis: 'ellipsis',
+  search: 'magnifyingglass',
+  eye: 'eye',
+  'eye-slash': 'eye.slash',
+  'chevron-left': 'chevron.left',
+  trash: 'trash',
+  rotate: 'rotate.right',
+  circle: 'circle',
 };
 
+const STAR = 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z';
+
 /** Outline drawings for Android and web. */
-function Outline({ name }: { name: IconName }) {
+function Outline({ name, color }: { name: IconName; color: string }) {
   switch (name) {
     case 'torch':
     case 'torch-on':
@@ -205,6 +233,54 @@ function Outline({ name }: { name: IconName }) {
       );
     case 'xmark':
       return <Path d="M6 6l12 12M18 6L6 18" />;
+    case 'star':
+      return <Path d={STAR} />;
+    case 'star-fill':
+      return <Path d={STAR} fill={color} />;
+    case 'share':
+      return (
+        <Path d="M12 3v12M8 7l4-4 4 4M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1" />
+      );
+    case 'pencil':
+      return <Path d="M4 20h4L19.5 8.5a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />;
+    case 'gear':
+      return (
+        <>
+          <Circle cx={12} cy={12} r={3} />
+          <Path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </>
+      );
+    case 'ellipsis':
+      return (
+        <>
+          <Circle cx={6} cy={12} r={1.4} fill={color} />
+          <Circle cx={12} cy={12} r={1.4} fill={color} />
+          <Circle cx={18} cy={12} r={1.4} fill={color} />
+        </>
+      );
+    case 'search':
+      return <Path d="M11 4.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13zM20 20l-4.2-4.2" />;
+    case 'eye':
+      return (
+        <Path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 1 0 5.6a2.8 2.8 0 1 1 0-5.6z" />
+      );
+    case 'eye-slash':
+      return (
+        <>
+          <Path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 1 0 5.6a2.8 2.8 0 1 1 0-5.6z" />
+          <Path d="M4 4l16 16" />
+        </>
+      );
+    case 'chevron-left':
+      return <Path d="M15 6l-6 6 6 6" />;
+    case 'trash':
+      return (
+        <Path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-13M10 10.5v6M14 10.5v6" />
+      );
+    case 'rotate':
+      return <Path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4" />;
+    case 'circle':
+      return <Circle cx={12} cy={12} r={9.5} />;
   }
 }
 
@@ -240,7 +316,7 @@ export function Icon({ name, size = 22, color, weight = 1.8, style }: IconProps)
       strokeLinejoin="round"
       style={style}
     >
-      <Outline name={name} />
+      <Outline name={name} color={color} />
     </Svg>
   );
 }

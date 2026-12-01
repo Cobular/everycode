@@ -127,6 +127,7 @@ describe('labels', () => {
     expect(versionLabel(qr, '40')).toBe('40 · 177 × 177 modules');
     expect(versionLabel({ format: 'microqr', symbol: {} }, 'M2')).toBe('M2 · 13 × 13 modules');
     expect(versionLabel({ format: 'rmqr', symbol: {} }, 'R11x43')).toBe('R11x43 · 11 × 43 modules');
+    expect(versionLabel({ format: 'gs1-datamatrix', symbol: {} }, '20x20')).toBe('20 × 20 modules');
     expect(versionLabel({ format: 'aztec', symbol: {} }, '5')).toBe('5');
   });
 

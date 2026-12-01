@@ -165,42 +165,69 @@ export function SegmentedRow<T extends string>({
   value: T;
   onChange(value: T): void;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   return (
     <View style={styles.segmentRow}>
       <Text style={[typography.body, { color: colors.text }]}>{label}</Text>
-      <View
-        accessibilityRole="radiogroup"
+      <SegmentedControl
+        options={options}
+        value={value}
+        onChange={onChange}
         accessibilityLabel={label}
-        style={[styles.segments, { backgroundColor: colors.controlFill }]}
-      >
-        {options.map((o) => {
-          const on = o.value === value;
-          return (
-            <Pressable
-              key={o.value}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              onPress={() => onChange(o.value)}
-              style={[
-                styles.segment,
-                on && { backgroundColor: colors.selectedSegment },
-                on && scheme === 'light' && styles.segmentShadow,
-              ]}
+      />
+    </View>
+  );
+}
+
+/** A segmented control: one of a few options. */
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  accessibilityLabel,
+  compact = false,
+}: {
+  options: readonly SegmentOption<T>[];
+  value: T;
+  onChange(value: T): void;
+  accessibilityLabel?: string;
+  /** 30 pt segments with 13 pt labels (Detail's Bytes switch). */
+  compact?: boolean;
+}) {
+  const { colors, scheme } = useTheme();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.segments, { backgroundColor: colors.controlFill }]}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            onPress={() => onChange(o.value)}
+            style={[
+              styles.segment,
+              compact && styles.segmentCompact,
+              on && { backgroundColor: colors.selectedSegment },
+              on && scheme === 'light' && styles.segmentShadow,
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: compact ? 13 : 14,
+                fontWeight: on ? '600' : '500',
+                color: on ? colors.text : colors.value,
+              }}
             >
-              <Text
-                style={{
-                  fontSize: 14,
-                  fontWeight: on ? '600' : '500',
-                  color: on ? colors.text : colors.value,
-                }}
-              >
-                {o.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -234,6 +261,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentCompact: { height: 30 },
   segmentShadow: {
     boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
   },

@@ -105,8 +105,9 @@ export function versionLabel(
     const n = 9 + 2 * Number(v.replace(/\D/g, ''));
     return `${v.toUpperCase().startsWith('M') ? v.toUpperCase() : `M${v}`} · ${n} × ${n} modules`;
   }
-  const grid = /^R?(\d+)x(\d+)$/i.exec(v);
-  if (grid) return `${v} · ${grid[1]} × ${grid[2]} modules`;
+  // Data Matrix and the like report their size ("20x20"); rMQR names its version by it.
+  const grid = /^(R?)(\d+)x(\d+)$/i.exec(v);
+  if (grid) return `${grid[1] ? `${v} · ` : ''}${grid[2]} × ${grid[3]} modules`;
   return v;
 }
 
@@ -342,7 +343,6 @@ export function codeJson(code: Code, scans: readonly Scan[], now = new Date()): 
 export function showCodeLine(code: Pick<Code, 'format' | 'parsedType' | 'text'>, max = 40): string {
   let data = TYPE_NAMES[code.parsedType] ?? '';
   if (code.parsedType === 'text' || code.parsedType === 'isbn') {
-    // eslint-disable-next-line no-control-regex
     const flat = code.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
     data = flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
   }

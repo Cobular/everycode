@@ -407,13 +407,24 @@ export class CodeStore {
 
   // Backup ---------------------------------------------------------------------------------
 
-  async exportBackup(now = new Date(this.now())): Promise<BackupFile> {
-    const codes = (await this.db.all<CodeRow>('SELECT * FROM codes ORDER BY created_at, id')).map(
-      fromRow
-    );
-    const scans = (await this.db.all<ScanRow>('SELECT * FROM scans ORDER BY at, id')).map(
-      scanFromRow
-    );
+  /** The whole library as a backup, or only the codes in `ids` (Library, Select → Export). */
+  async exportBackup(now = new Date(this.now()), ids?: readonly string[]): Promise<BackupFile> {
+    const only = ids
+      ? ` WHERE ${ids.length ? `id IN (${ids.map(() => '?').join(', ')})` : '0'}`
+      : '';
+    const onlyScans = ids
+      ? ` WHERE ${ids.length ? `code_id IN (${ids.map(() => '?').join(', ')})` : '0'}`
+      : '';
+    const codes = (
+      await this.db.all<CodeRow>(`SELECT * FROM codes${only} ORDER BY created_at, id`, [
+        ...(ids ?? []),
+      ])
+    ).map(fromRow);
+    const scans = (
+      await this.db.all<ScanRow>(`SELECT * FROM scans${onlyScans} ORDER BY at, id`, [
+        ...(ids ?? []),
+      ])
+    ).map(scanFromRow);
     return toBackup(codes, scans, now);
   }
 

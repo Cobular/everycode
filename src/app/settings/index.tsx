@@ -4,8 +4,8 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking, ScrollView } from 'react-native';
 
-import { backupFileName, BackupError, FORMATS, serializeBackup } from '@/core';
-import { pickBackupText, shareBackupFile } from '@/data/backupFiles';
+import { BackupError, FORMATS } from '@/core';
+import { exportLibraryFile, importLibraryFile, importSummary } from '@/data/backupActions';
 import { notifyLibraryChanged, useCodeStore } from '@/data/StoreProvider';
 import { useLibraryLock } from '@/lock/LibraryLock';
 import { formatFilterSummary, type ThemePreference } from '@/settings/model';
@@ -21,8 +21,6 @@ const THEME_OPTIONS = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ] as const satisfies readonly { value: ThemePreference; label: string }[];
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -50,21 +48,16 @@ export default function SettingsScreen() {
   const exportLibrary = () =>
     run(async () => {
       if (!store) return;
-      const now = new Date();
-      await shareBackupFile(backupFileName(now), serializeBackup(await store.exportBackup(now)));
+      await exportLibraryFile(store);
     });
 
   const importLibrary = () =>
     run(async () => {
       if (!store) return;
-      const text = await pickBackupText();
-      if (text === null) return;
-      const r = await store.importBackup(text, 'merge');
+      const r = await importLibraryFile(store);
+      if (!r) return;
       notifyLibraryChanged();
-      notify(
-        'Imported',
-        `${plural(r.codesAdded, 'new code')}, ${plural(r.codesUpdated, 'updated code')}, ${plural(r.scansAdded, 'scan')}.`
-      );
+      notify('Imported', importSummary(r));
     });
 
   const deleteAll = () =>

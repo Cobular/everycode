@@ -215,6 +215,10 @@ describe('CodeStore', () => {
     const backup = await a.store.exportBackup();
     expect(backup.codes).toHaveLength(3);
     expect(backup.scans).toHaveLength(3);
+    const selected = await a.store.exportBackup(undefined, [code.id]);
+    expect(selected.codes.map((c) => c.id)).toEqual([code.id]);
+    expect(selected.scans.map((s) => s.source)).toEqual(['camera', 'photo']);
+    expect((await a.store.exportBackup(undefined, [])).codes).toHaveLength(0);
 
     const b = await setup();
     expect(await b.store.importBackup(JSON.stringify(backup))).toEqual({
