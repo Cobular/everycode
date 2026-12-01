@@ -8,7 +8,15 @@ module.exports = defineConfig([
   // Turn off ESLint rules that conflict with Prettier formatting.
   eslintConfigPrettier,
   {
-    ignores: ['dist/*', 'node_modules/*', '.expo/*', 'expo-env.d.ts', 'android/*', 'ios/*'],
+    ignores: [
+      'dist/*',
+      'node_modules/*',
+      '.claude/*',
+      '.expo/*',
+      'expo-env.d.ts',
+      'android/*',
+      'ios/*',
+    ],
   },
   // src/core is pure TypeScript (AGENTS.md): no React, React Native or Expo imports, so it
   // runs and tests anywhere.
