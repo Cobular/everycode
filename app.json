@@ -56,7 +56,8 @@
         }
       ],
       "expo-asset",
-      "./modules/zxing/app.plugin.js"
+      "./modules/zxing/app.plugin.js",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,
