@@ -1,6 +1,7 @@
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ComponentType } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
@@ -17,10 +18,13 @@ const ZxingDevSheet: ComponentType | null = __DEV__
 function RootStack() {
   const { scheme, colors } = useTheme();
   // Scan is dark in both modes, so its status bar is always light.
-  const onScan = usePathname() === '/';
+  // Show code is white in both modes, so its status bar is always dark.
+  const pathname = usePathname();
+  const onScan = pathname === '/';
+  const onShow = pathname.startsWith('/show/');
   return (
     <>
-      <StatusBar style={onScan || scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={onShow ? 'dark' : onScan || scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -37,9 +41,13 @@ function RootStack() {
             sheetCornerRadius: 34,
           }}
         />
+        <Stack.Screen name="code/[id]" />
         <Stack.Screen
-          name="code/[id]"
-          options={{ headerShown: true, title: '', headerBackButtonDisplayMode: 'minimal' }}
+          name="show/[id]"
+          options={{
+            presentation: 'fullScreenModal',
+            contentStyle: { backgroundColor: '#FFFFFF' },
+          }}
         />
       </Stack>
       {ZxingDevSheet && <ZxingDevSheet />}
@@ -49,12 +57,14 @@ function RootStack() {
 
 export default function RootLayout() {
   return (
-    <SettingsProvider>
-      <StoreProvider>
-        <LibraryLockProvider>
-          <RootStack />
-        </LibraryLockProvider>
-      </StoreProvider>
-    </SettingsProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SettingsProvider>
+        <StoreProvider>
+          <LibraryLockProvider>
+            <RootStack />
+          </LibraryLockProvider>
+        </StoreProvider>
+      </SettingsProvider>
+    </GestureHandlerRootView>
   );
 }
