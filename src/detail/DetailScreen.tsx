@@ -24,6 +24,7 @@ import {
   type Code,
   codeJson,
   type DetailRow,
+  displayName,
   formatName,
   getFormat,
   parseCode,
@@ -34,6 +35,7 @@ import {
   SCAN_SOURCE_LABELS,
   scanTimeLabel,
   symbolRows,
+  wrapDetailName,
 } from '@/core';
 import { notifyLibraryChanged, useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
 import { exportSourceFromCode, shareCode, StoredCodeImage } from '@/render';
@@ -320,32 +322,47 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
   );
 
   // 2. Name and type
+  const name = displayName(code);
   const nameBlock = (
     <View style={[styles.nameBlock, twoColumns && styles.nameBlockWide]}>
-      <TextInput
-        accessibilityLabel="Name"
-        value={nameDraft ?? code.name ?? ''}
-        placeholder={code.autoName}
-        placeholderTextColor={colors.text}
-        // Multiline so a long name wraps instead of running off the screen; Return still
-        // finishes editing, and pasted line breaks become spaces.
-        multiline
-        scrollEnabled={false}
-        submitBehavior="blurAndSubmit"
-        // react-native-web 0.21 reads only the older prop.
-        {...(Platform.OS === 'web' ? { blurOnSubmit: true } : null)}
-        onChangeText={(t) => setNameDraft(t.replace(/[\r\n]+/g, ' '))}
-        onContentSizeChange={(e) => setNameHeight(Math.ceil(e.nativeEvent.contentSize.height))}
-        onBlur={() => void commitName()}
-        onSubmitEditing={() => void commitName()}
-        returnKeyType="done"
-        style={[
-          typography.detailTitle,
-          styles.nameInput,
-          nameHeight ? { height: nameHeight } : null,
-          { color: colors.text },
-        ]}
-      />
+      {nameDraft === null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Rename ${name}`}
+          onPress={() => {
+            setNameHeight(0);
+            setNameDraft(code.name ?? '');
+          }}
+        >
+          <Text style={[typography.detailTitle, { color: colors.text }]}>
+            {wrapDetailName(name, code.name === null && code.parsedType === 'url')}
+          </Text>
+        </Pressable>
+      ) : (
+        <TextInput
+          accessibilityLabel="Name"
+          autoFocus
+          value={nameDraft}
+          placeholder={code.autoName}
+          placeholderTextColor={colors.text}
+          multiline
+          scrollEnabled={false}
+          submitBehavior="blurAndSubmit"
+          // react-native-web 0.21 reads only the older prop.
+          {...(Platform.OS === 'web' ? { blurOnSubmit: true } : null)}
+          onChangeText={(t) => setNameDraft(t.replace(/[\r\n]+/g, ' '))}
+          onContentSizeChange={(e) => setNameHeight(Math.ceil(e.nativeEvent.contentSize.height))}
+          onBlur={() => void commitName()}
+          onSubmitEditing={() => void commitName()}
+          returnKeyType="done"
+          style={[
+            typography.detailTitle,
+            styles.nameInput,
+            nameHeight ? { height: nameHeight } : null,
+            { color: colors.text },
+          ]}
+        />
+      )}
       <Text style={[styles.typeLabel, { color: colors.secondaryText }]}>{parsed.label}</Text>
     </View>
   );
