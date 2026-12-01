@@ -25,6 +25,8 @@ export interface UseZxingFrameOutputProps {
   options?: DecodeOptions;
   /** Frame buffer size. 720p by default: plenty for zxing and cheap to scan every frame. */
   targetResolution?: Size;
+  /** When false, frames are dropped without decoding (the preview keeps running). */
+  enabled?: boolean;
   /** Called on the React thread with every frame that contained at least one symbol. */
   onResults: (results: ScanResult[], frame: FrameSize) => void;
   onError?: (message: string) => void;
@@ -60,6 +62,7 @@ export function uprightRotation(orientation: CameraOrientation): number {
 export function useZxingFrameOutput({
   options,
   targetResolution = CommonResolutions.HD_16_9,
+  enabled = true,
   onResults,
   onError,
 }: UseZxingFrameOutputProps): CameraFrameOutput {
@@ -87,6 +90,10 @@ export function useZxingFrameOutput({
   const onFrame = useCallback(
     (frame: Frame) => {
       'worklet';
+      if (!enabled) {
+        frame.dispose();
+        return;
+      }
       try {
         const luma = frame.getPlanes()[0];
         if (luma === undefined) return;
@@ -114,7 +121,7 @@ export function useZxingFrameOutput({
         frame.dispose();
       }
     },
-    [reader, nativeOptions, deliver, reportError]
+    [enabled, reader, nativeOptions, deliver, reportError]
   );
 
   return useFrameOutput({

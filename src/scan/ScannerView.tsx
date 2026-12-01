@@ -1,0 +1,116 @@
+// Live scanner for iOS and Android: VisionCamera preview plus the zxing-cpp frame output.
+// The web build uses ScannerView.web.tsx with the same props.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import {
+  Camera,
+  useCameraDevice,
+  useCameraPermission as useVisionCameraPermission,
+  type CameraDevice,
+} from 'react-native-vision-camera';
+
+import { useZxingFrameOutput } from '../../modules/zxing';
+import { resultsToView, type Size } from './geometry';
+import { createResultGate } from './resultGate';
+import type { ScannerViewProps } from './types';
+
+/**
+ * Device zoom factor of the main (1×) lens. On a virtual device that includes an
+ * ultra-wide, zoom 1 is the ultra-wide and the main lens starts at the first switch-over.
+ */
+export function neutralZoom(device: CameraDevice): number {
+  const hasUltraWide = device.physicalDevices.some((d) => d.type === 'ultra-wide-angle');
+  return hasUltraWide ? (device.zoomLensSwitchFactors[0] ?? 1) : 1;
+}
+
+export function ScannerView({
+  onResults,
+  paused = false,
+  active = true,
+  torch = false,
+  zoom = 1,
+  formats,
+  style,
+  onCameraInfo,
+  onError,
+}: ScannerViewProps) {
+  const device = useCameraDevice('back', {
+    physicalDevices: ['ultra-wide-angle', 'wide-angle', 'telephoto'],
+  });
+  const { hasPermission } = useVisionCameraPermission();
+  const [view, setView] = useState<Size>({ width: 0, height: 0 });
+
+  const latest = useRef({ onResults, onError, view });
+  useEffect(() => {
+    latest.current = { onResults, onError, view };
+  });
+
+  // Created in an effect: the gate's callback reads the latest props.
+  const gate = useRef<ReturnType<typeof createResultGate> | null>(null);
+  useEffect(() => {
+    const g = createResultGate((results, frame) => {
+      const { onResults: emit, view: size } = latest.current;
+      emit(results, frame, resultsToView(results, frame, size, 'cover'));
+    });
+    gate.current = g;
+    return g.cancel;
+  }, []);
+  useEffect(() => {
+    if (paused || !active) gate.current?.cancel();
+  }, [paused, active]);
+
+  const formatsKey = (formats ?? []).join(',');
+  const options = useMemo(
+    () => (formatsKey ? { formats: formatsKey.split(',') } : undefined),
+    [formatsKey]
+  );
+  const output = useZxingFrameOutput({
+    options,
+    enabled: !paused && active,
+    onResults: (results, frame) => gate.current?.push(results, frame),
+    onError: (message) => latest.current.onError?.(message),
+  });
+
+  const neutral = device ? neutralZoom(device) : 1;
+  useEffect(() => {
+    if (!device) return;
+    onCameraInfo?.({
+      hasTorch: device.hasTorch,
+      zoom:
+        device.maxZoom > device.minZoom
+          ? { min: device.minZoom / neutral, max: device.maxZoom / neutral }
+          : null,
+    });
+    // Report once per device.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device]);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setView({ width, height });
+  };
+
+  const deviceZoom = device
+    ? Math.min(device.maxZoom, Math.max(device.minZoom, zoom * neutral))
+    : undefined;
+
+  return (
+    <View style={[styles.container, style]} onLayout={onLayout}>
+      {device !== undefined && hasPermission && (
+        <Camera
+          style={StyleSheet.absoluteFill}
+          device={device}
+          isActive={active}
+          outputs={[output]}
+          torchMode={torch && device.hasTorch ? 'on' : 'off'}
+          zoom={deviceZoom}
+          resizeMode="cover"
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { overflow: 'hidden', backgroundColor: '#000' },
+});
