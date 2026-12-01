@@ -1,10 +1,11 @@
-import { buildCreatedCode } from '@/core';
+import { buildCreatedCode, matchesSearch } from '@/core';
 
 import {
   filterListing,
   isSectionPath,
   type KeyPress,
   neighbourAfterRemoval,
+  searchListing,
   sectionForPath,
   stepSelection,
   wideKeyCommand,
@@ -92,6 +93,35 @@ describe('filterListing', () => {
     expect(filterListing(wifi, 'starred')).toBe('all');
     expect(filterListing(wifi, 'links')).toBe('all');
     expect(filterListing(wifi, 'products')).toBe('all');
+  });
+});
+
+describe('searchListing', () => {
+  const wifi = buildCreatedCode(
+    {
+      format: 'qr',
+      text: 'WIFI:T:WPA;S:Hollow Oak Guest;P:sourdough-starter;H:false;;',
+      name: 'Visitor Wi-Fi',
+      notes: 'Router in the attic',
+    },
+    { id: IDS[0]!, at: Date.UTC(2026, 11, 1) }
+  );
+
+  it('clears a search for the old name when an edited code no longer matches', () => {
+    const search = 'visitor';
+    expect(matchesSearch(wifi, search)).toBe(true);
+    const saved = { ...wifi, name: 'Guest network' };
+    expect(matchesSearch(saved, search)).toBe(false);
+
+    const next = searchListing(saved, search);
+    expect(next).toBe('');
+    expect([saved].filter((code) => matchesSearch(code, next))).toEqual([saved]);
+  });
+
+  it('keeps matching name, automatic name, payload and notes searches unchanged', () => {
+    for (const search of [' VISITOR ', 'Hollow Oak', 'T:WPA;', 'ATTIC', '']) {
+      expect(searchListing(wifi, search)).toBe(search);
+    }
   });
 });
 

@@ -1,6 +1,12 @@
 // The wide layout's state rules, kept free of React so they can be tested: which section a
 // URL opens, how the arrow keys move through the list, and which keys do what.
-import { type Code, type LibraryFilterId, libraryFilter, matchesFilter } from '@/core';
+import {
+  type Code,
+  type LibraryFilterId,
+  libraryFilter,
+  matchesFilter,
+  matchesSearch,
+} from '@/core';
 
 /** What the main area shows: the camera, a code's detail, or Create. */
 export type WideSection = 'scan' | 'library' | 'create';
@@ -47,6 +53,11 @@ export function neighbourAfterRemoval(ids: readonly string[], id: string): strin
 /** The filter that lists `code`: the current one if it does, else All. */
 export function filterListing(code: Code, current: LibraryFilterId): LibraryFilterId {
   return matchesFilter(code, libraryFilter(current)) ? current : 'all';
+}
+
+/** Keep the search unless it would hide the saved code. */
+export function searchListing(code: Code, current: string): string {
+  return matchesSearch(code, current) ? current : '';
 }
 
 export type WideCommand = 'search' | 'next' | 'previous' | 'show';

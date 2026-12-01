@@ -4,7 +4,7 @@
 // scanned, ⌘F searches, the arrow keys move through the list and Enter opens Show code.
 //
 // The section lives in the URL (`/`, `/library`, `/create`, the same routes as the phone's
-// tabs), so a window that narrows lands on the matching tab. The selected code and filter are
+// tabs), so a window that narrows lands on the matching tab. Selection, filter and search are
 // state here: a code's own URL (`/code/[id]`) is the phone's full-screen Detail.
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,6 +32,7 @@ import {
   filterListing,
   isSectionPath,
   neighbourAfterRemoval,
+  searchListing,
   SECTION_PATHS,
   sectionForPath,
   stepSelection,
@@ -61,6 +62,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
   const [restoring, setRestoring] = useState<WideSection | null>(() => sectionForPath(initialPath));
   const section = restoring ?? sectionForPath(pathname);
   const [filter, setFilter] = useState<LibraryFilterId>('all');
+  const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [counts, setCounts] = useState<FilterCounts | null>(null);
   const [listed, setListed] = useState<readonly Code[]>([]);
@@ -88,6 +90,8 @@ export function WideShell({ initialPath }: { initialPath: string }) {
   const goTo = useCallback(
     (next: WideSection) => {
       setRestoring(null);
+      // Create unmounts the list, which previously owned and reset its search.
+      if (next === 'create') setSearch('');
       if (sectionForPath(pathname) !== next) router.navigate(SECTION_PATHS[next]);
     },
     [router, pathname]
@@ -114,6 +118,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
       const code = takeSavedCode();
       if (!code) return;
       setFilter((current) => filterListing(code, current));
+      setSearch((current) => searchListing(code, current));
       select(code.id);
     }, [select])
   );
@@ -224,6 +229,8 @@ export function WideShell({ initialPath }: { initialPath: string }) {
             <LibraryScreen
               pane={{
                 filter,
+                search,
+                onSearch: setSearch,
                 activeId: shownId,
                 onOpen: (code) => select(code.id),
                 onScan: () => goTo('scan'),
