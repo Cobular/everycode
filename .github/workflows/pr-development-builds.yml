@@ -1,0 +1,163 @@
+name: PR builds
+
+# Builds an installable iOS and Android Release of every pull request with `eas build --local`,
+# uploads each to the internal app-distribution server over Tailscale, and posts the install links
+# into the pull request's thread in the Discord build forum. The public pull request only gets a
+# status comment: no install link, host or webhook ever reaches this repository's logs.
+#
+# Each platform runs only once its signing is set up in EAS, switched on with a repository
+# variable (Settings > Secrets and variables > Actions > Variables):
+#   IOS_PR_BUILDS=true      after an ad hoc provisioning profile exists for
+#                           production-internal-ios (`eas credentials -p ios`)
+#   ANDROID_PR_BUILDS=true  after an Android keystore exists (`eas credentials -p android`)
+# Until then the jobs are skipped, not failed.
+#
+# Adapted from crypt-o-graphic/streetCryptid's pr-development-builds.yml.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+    paths-ignore:
+      - '**.md'
+      - docs/**
+      - web/**
+      - .github/workflows/ci.yml
+      - .github/workflows/release-web.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-builds-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build_ios:
+    name: iOS
+    # Never for forks: their code must not run next to these secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.IOS_PR_BUILDS == 'true'
+    uses: ./.github/workflows/pr-build-platform.yml
+    with:
+      platform: ios
+    secrets: inherit
+
+  build_android:
+    name: Android
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.ANDROID_PR_BUILDS == 'true'
+    uses: ./.github/workflows/pr-build-platform.yml
+    with:
+      platform: android
+    secrets: inherit
+
+  notify:
+    name: Notify the build thread
+    needs:
+      - build_ios
+      - build_android
+    # Only when at least one platform was switched on and attempted.
+    if: >-
+      ${{
+        always() &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (vars.IOS_PR_BUILDS == 'true' || vars.ANDROID_PR_BUILDS == 'true')
+      }}
+    runs-on: ubuntu-24.04
+    environment: development-builds
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IOS_RESULT: ${{ needs.build_ios.result }}
+      ANDROID_RESULT: ${{ needs.build_android.result }}
+      IOS_PATH: ${{ needs.build_ios.outputs.install_path }}
+      ANDROID_PATH: ${{ needs.build_android.outputs.install_path }}
+      IOS_SECONDS: ${{ needs.build_ios.outputs.build_seconds }}
+      ANDROID_SECONDS: ${{ needs.build_android.outputs.build_seconds }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+      COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      DISTRIBUTOR_BASE_URL: ${{ secrets.DISTRIBUTOR_BASE_URL }}
+    steps:
+      - name: Check out PR revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      # One combined reply into the PR's Discord forum thread (created on the first build). The PR
+      # comment carries status only, plus a hidden marker holding the thread id for later commits.
+      - name: Notify the PR build thread
+        run: |
+          set -euo pipefail
+
+          marker='<!-- everycode-builds -->'
+          comments="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100")"
+          comment_id="$(jq -r --arg m "$marker" 'map(select(.body | contains($m)))[0].id // empty' <<<"$comments")"
+          existing_thread="$(
+            jq -r --arg m "$marker" 'map(select(.body | contains($m)))[0].body // ""' <<<"$comments" |
+              sed -n 's/.*<!-- disc-thread:\([0-9]\{1,\}\) -->.*/\1/p'
+          )"
+
+          base="${DISTRIBUTOR_BASE_URL%/}"
+          ios_url=""
+          android_url=""
+          [[ -n "${IOS_PATH:-}" ]] && ios_url="${base}${IOS_PATH}"
+          [[ -n "${ANDROID_PATH:-}" ]] && android_url="${base}${ANDROID_PATH}"
+
+          # All output suppressed: no URL, host or webhook may reach the public log. The thread id
+          # comes back in one file and a redacted diagnostic (HTTP status and stage) in another.
+          tid_file="$RUNNER_TEMP/discord-thread-id"
+          diag_file="$RUNNER_TEMP/discord-diag"
+          : > "$tid_file"
+          : > "$diag_file"
+          discord_ok=1
+          if ! DISCORD_THREAD_ID="$existing_thread" DISCORD_THREAD_ID_OUT="$tid_file" \
+                NOTIFY_DIAG_FILE="$diag_file" \
+                IOS_URL="$ios_url" ANDROID_URL="$android_url" \
+                bash scripts/ci/notify-discord-thread.sh >/dev/null 2>&1; then
+            discord_ok=0
+          fi
+          thread_id="$(cat "$tid_file" 2>/dev/null || true)"
+          [[ -z "$thread_id" ]] && thread_id="$existing_thread"
+
+          duration() {
+            if [[ "${1:-}" =~ ^[0-9]{1,9}$ ]]; then
+              printf ' in %dm %02ds' "$(($1 / 60))" "$(($1 % 60))"
+            fi
+          }
+          platform_line() {
+            case "$2" in
+              success) printf -- '- **%s:** ✅ ready%s — install link in the team build thread\n' "$1" "$(duration "${3:-}")" ;;
+              skipped) printf -- '- **%s:** not built (switched off)\n' "$1" ;;
+              *) printf -- '- **%s:** ❌ build failed — [logs](%s)\n' "$1" "$RUN_URL" ;;
+            esac
+          }
+          body="$(
+            printf '%s<!-- disc-thread:%s -->\n' "$marker" "$thread_id"
+            printf '📦 **PR builds**\n\n'
+            platform_line "iOS" "$IOS_RESULT" "$IOS_SECONDS"
+            platform_line "Android" "$ANDROID_RESULT" "$ANDROID_SECONDS"
+            printf '\nInstall links go to the private team thread for this PR, not this public repo.'
+            if [[ "$discord_ok" -ne 1 ]]; then
+              printf '\n\n_⚠️ Could not reach the Discord build thread this run._'
+            fi
+          )"
+
+          if [[ -n "$comment_id" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" --raw-field body="$body" >/dev/null
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --raw-field body="$body" >/dev/null
+          fi
+
+          if [[ "$discord_ok" -ne 1 ]]; then
+            echo "Failed to notify the Discord build thread." >&2
+            [[ -s "$diag_file" ]] && { echo "Diagnostic:" >&2; cat "$diag_file" >&2; }
+            exit 1
+          fi

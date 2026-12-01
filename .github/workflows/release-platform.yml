@@ -1,0 +1,138 @@
+name: Release (one platform)
+
+# Called by release.yml once per platform: build the store archive of the release commit with
+# `eas build --local` (production profile; EAS assigns the build number), then `eas submit` it.
+# The archive never leaves RUNNER_TEMP and is deleted at the end.
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: ios or android.
+        required: true
+        type: string
+      version:
+        description: The version being released.
+        required: true
+        type: string
+      sha:
+        description: The release commit.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+  EAS_CLI_VERSION: 21.0.3
+
+jobs:
+  release:
+    name: Build and submit
+    runs-on: ${{ inputs.platform == 'ios' && 'xcode-27' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    environment: production-release
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      EAS_BUILD_GIT_COMMIT_HASH: ${{ inputs.sha }}
+      EAS_LOCAL_BUILD_SKIP_CLEANUP: '0'
+      EXPO_NO_KEYCHAIN: '1'
+      GRADLE_OPTS: >-
+        -Dorg.gradle.parallel=true
+        -Dorg.gradle.caching=true
+        -Dorg.gradle.workers.max=2
+        -Dorg.gradle.jvmargs=-Xmx5g
+    steps:
+      - name: Configure isolated build paths
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          case "$PLATFORM" in
+            ios) extension=ipa ;;
+            android) extension=aab ;;
+            *)
+              echo "Unsupported platform: $PLATFORM" >&2
+              exit 1
+              ;;
+          esac
+          {
+            echo "BUILD_ARTIFACT=$RUNNER_TEMP/everycode-$VERSION.$extension"
+            echo "EAS_LOCAL_BUILD_ARTIFACTS_DIR=$RUNNER_TEMP/eas-artifacts"
+            echo "EAS_LOCAL_BUILD_WORKINGDIR=$RUNNER_TEMP/eas-local-build"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out the release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Prepare the runner
+        id: setup
+        uses: ./.github/actions/eas-local-build-setup
+        with:
+          platform: ${{ inputs.platform }}
+          eas-cli-version: ${{ env.EAS_CLI_VERSION }}
+
+      # Three ABIs of React Native and zxing-cpp overrun a hosted runner's memory without it.
+      - name: Add swap for the three-ABI native build
+        if: inputs.platform == 'android'
+        run: |
+          set -euo pipefail
+          swap_dir=/
+          if mountpoint -q /mnt; then
+            swap_dir=/mnt
+          fi
+          swap_file="${swap_dir%/}/everycode-build.swap"
+          sudo fallocate -l 12G "$swap_file"
+          sudo chmod 600 "$swap_file"
+          sudo mkswap "$swap_file" > /dev/null
+          sudo swapon "$swap_file"
+          free -m
+
+      - name: Build the store archive locally
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR" "$EAS_LOCAL_BUILD_WORKINGDIR"
+          bash scripts/ci/eas-local-build-ci.sh \
+            "$PLATFORM" production "$BUILD_ARTIFACT" production-release
+
+      - name: Submit to the store
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: bash scripts/ci/submit-store.sh "$PLATFORM" "$BUILD_ARTIFACT"
+
+      - name: Save the CocoaPods or Gradle download cache
+        if: "!cancelled() && steps.setup.outputs.native-cache-hit != 'true'"
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/jars-*
+            ~/.gradle/caches/transforms-*
+            ~/.gradle/wrapper
+          key: ${{ steps.setup.outputs.native-cache-key }}
+
+      - name: Remove local build state
+        if: always()
+        run: |
+          set -euo pipefail
+          for path in "${EAS_LOCAL_BUILD_ARTIFACTS_DIR:-}" "${EAS_LOCAL_BUILD_WORKINGDIR:-}"; do
+            [[ -z "$path" ]] && continue
+            if [[ "$path" != "$RUNNER_TEMP/"* ]]; then
+              echo "Refusing to clean unexpected path: $path" >&2
+              exit 1
+            fi
+            if [[ -d "$path" ]]; then
+              find "$path" -depth -delete
+            fi
+          done
+          if [[ -n "${BUILD_ARTIFACT:-}" ]]; then
+            rm -f -- "$BUILD_ARTIFACT"
+          fi

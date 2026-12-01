@@ -1,0 +1,208 @@
+name: Release
+
+# Cuts a store release after CI passes on main:
+#   1. version: picks the next version from the Conventional Commits since the last `v*` tag
+#      (scripts/ci/next-version.sh), commits `chore(release): vX.Y.Z` and tags it.
+#   2. release_ios / release_android: `eas build --local` with the `production` profile (EAS
+#      assigns build numbers), then `eas submit` to TestFlight and the Play internal track.
+#   3. publish: the GitHub release, with notes from the commits.
+#
+# Off until the stores exist. Switch it on with the repository variable STORE_RELEASES=true once:
+#   - the App Store Connect app exists, its id is in eas.json `submit.production.ios.ascAppId`,
+#     and an App Store Connect API key is set up for it in EAS (`eas credentials -p ios`);
+#   - the Play Console app exists, its first build was uploaded by hand, and a Google service
+#     account is assigned to its submissions in EAS (`eas credentials -p android`);
+#   - the `production-release` environment holds EXPO_TOKEN.
+# A manual run (Actions > Release > Run workflow) works with the variable off, to cut one release.
+#
+# Adapted from crypt-o-graphic/streetCryptid's release.yml.
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump to cut. `auto` follows the Conventional Commits since the last tag.
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+        default: auto
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+  EAS_CLI_VERSION: 21.0.3
+
+jobs:
+  version:
+    name: Resolve the release version
+    if: >-
+      ${{
+        github.event_name == 'workflow_dispatch' ||
+        (vars.STORE_RELEASES == 'true' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push')
+      }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.resolve.outputs.release }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.publish.outputs.sha }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      # CI passed on one commit; if main has moved on since, that newer commit's own CI run
+      # releases it. The bump commit this workflow pushes also passes CI, and must not release again.
+      - name: Check that main still points at the tested commit
+        id: gate
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          head_sha="$(git rev-parse HEAD)"
+          subject="$(git log -1 --format=%s)"
+          proceed=true
+          reason=''
+          if [[ -n "$TESTED_SHA" && "$head_sha" != "$TESTED_SHA" ]]; then
+            proceed=false
+            reason="main moved to $head_sha after CI passed on $TESTED_SHA."
+          elif [[ "$subject" == 'chore(release):'* ]]; then
+            proceed=false
+            reason="HEAD is this workflow's own bump commit."
+          fi
+          printf 'proceed=%s\n' "$proceed" >> "$GITHUB_OUTPUT"
+          if [[ "$proceed" != "true" ]]; then
+            printf 'Skipping the release: %s\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Resolve the next version
+        id: resolve
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          set -euo pipefail
+          bash scripts/ci/next-version.sh --force "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Report the decision
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          RELEASE: ${{ steps.resolve.outputs.release }}
+          BUMP: ${{ steps.resolve.outputs.bump }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.resolve.outputs.previous_tag }}
+        run: |
+          if [[ "$RELEASE" == "true" ]]; then
+            printf 'Releasing %s (%s) from %s.\n' "$TAG" "$BUMP" "${PREVIOUS_TAG:-the initial commit}"
+          else
+            printf 'Only housekeeping commits since %s; no release.\n' "$PREVIOUS_TAG"
+          fi >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit and tag the release
+        id: publish
+        if: steps.resolve.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bash scripts/ci/apply-version.sh "$VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app.json package.json
+          if git diff --cached --quiet; then
+            echo "app.json already declares $VERSION; tagging without a bump commit."
+          else
+            git commit --message "chore(release): $TAG"
+          fi
+          git tag --annotate "$TAG" --message "$TAG"
+          # Main and the tag together, or neither. If main moved meanwhile, the push is refused and
+          # the newer commit's own run releases instead.
+          git push --atomic origin HEAD:main "refs/tags/$TAG"
+          printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  release_ios:
+    name: Build and submit iOS to TestFlight
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    uses: ./.github/workflows/release-platform.yml
+    with:
+      platform: ios
+      version: ${{ needs.version.outputs.version }}
+      sha: ${{ needs.version.outputs.sha }}
+    secrets: inherit
+
+  release_android:
+    name: Build and submit Android to Google Play
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    uses: ./.github/workflows/release-platform.yml
+    with:
+      platform: android
+      version: ${{ needs.version.outputs.version }}
+      sha: ${{ needs.version.outputs.sha }}
+    secrets: inherit
+
+  publish:
+    name: Publish the GitHub release
+    needs:
+      - version
+      - release_ios
+      - release_android
+    # The tag exists whatever the store uploads did, so the release is published regardless and
+    # says which uploads went through.
+    if: always() && needs.version.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+      IOS_RESULT: ${{ needs.release_ios.result }}
+      ANDROID_RESULT: ${{ needs.release_android.result }}
+    steps:
+      - name: Create the GitHub release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG already has a release."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --verify-tag --generate-notes
+          fi
+
+      - name: Summarize the submissions
+        run: |
+          {
+            printf '### %s\n\n' "$TAG"
+            printf -- '- TestFlight: %s\n' "$IOS_RESULT"
+            printf -- '- Play internal track: %s\n' "$ANDROID_RESULT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$IOS_RESULT" != "success" || "$ANDROID_RESULT" != "success" ]]; then
+            echo "::warning::$TAG is tagged, but not every store upload succeeded. Rerun the failed job."
+          fi

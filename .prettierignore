@@ -14,3 +14,6 @@ assets/
 PRODUCT.md
 DESIGN.md
 docs/
+
+# Helm templates are Go templates, not YAML.
+web/chart/templates/

@@ -1,0 +1,11 @@
+apiVersion: v2
+name: everycode
+description: Everycode's web app (everycode.cobular.com), served by Caddy.
+type: application
+# CI stamps both on every publish (.github/workflows/release-web.yml): version 0.1.<run>,
+# appVersion the same, which is also the image tag. These are what a local `helm template` sees.
+version: 0.1.0
+appVersion: '0.1.0'
+home: https://everycode.cobular.com
+sources:
+  - https://github.com/Cobular/everycode/tree/main/web

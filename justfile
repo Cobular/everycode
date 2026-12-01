@@ -77,6 +77,14 @@ check: lint format-check typecheck test export-web
 export-web:
     bun run export:web
 
+# Build the web image (Caddy + the export) and smoke-test it on http://localhost:8080.
+web-image: export-web
+    docker build --build-context site=dist --tag everycode-web:local web
+    docker rm --force everycode-web > /dev/null 2>&1 || true
+    docker run --detach --rm --name everycode-web --read-only --tmpfs /data --tmpfs /config --publish 8080:8080 everycode-web:local
+    sleep 2
+    bash web/smoke.sh http://localhost:8080 dist
+
 # Regenerate every app, splash and web icon from assets/brand/*.svg.
 icons:
     bun run icons
