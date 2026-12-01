@@ -568,7 +568,9 @@ const DEFS: Def[] = [
     category: 'retail',
     shape: 'linear',
     bcid: 'isbn',
-    bwipOptions: { includetext: true, guardwhitespace: true },
+    // OCR-B, not bwip-js's OCR-A, for the top line here and in ISSN and ISMN: OCR-A may not
+    // be distributed for profit (THIRD_PARTY_NOTICES.md).
+    bwipOptions: { includetext: true, guardwhitespace: true, text2font: 'OCR-B' },
     zxing: 'ISBN',
     pills: 'S',
     input: {
@@ -585,7 +587,7 @@ const DEFS: Def[] = [
     category: 'retail',
     shape: 'linear',
     bcid: 'issn',
-    bwipOptions: { includetext: true, guardwhitespace: true },
+    bwipOptions: { includetext: true, guardwhitespace: true, text2font: 'OCR-B' },
     zxing: 'EAN13',
     pills: 'S',
     input: { charset: 'issn', checkDigit: 'issn', example: '0317-8471 00' },
@@ -596,7 +598,7 @@ const DEFS: Def[] = [
     category: 'retail',
     shape: 'linear',
     bcid: 'ismn',
-    bwipOptions: { includetext: true, guardwhitespace: true },
+    bwipOptions: { includetext: true, guardwhitespace: true, text2font: 'OCR-B' },
     zxing: 'EAN13',
     pills: 'S',
     input: { charset: 'ismn', checkDigit: 'ismn', example: '979-0-2605-3211-3' },

@@ -1,6 +1,8 @@
 /**
  * @jest-environment node
  */
+import { drawingSVG, render as bwipRender } from 'bwip-js/generic';
+
 import { latin1Decode, latin1Encode, utf8Encode } from './bytes';
 import { code39Basic, encodedText, expandUpce, FORMATS, getFormat } from './formats';
 import { scannedCodeFields } from './model';
@@ -393,6 +395,41 @@ describe('every scannable format', () => {
       else expect([id, latin1Decode(utf8Encode(redrawn))]).toEqual([id, decoded]);
     }
   );
+});
+
+describe('human-readable text', () => {
+  // OCR-A, which bwip-js embeds, may not be distributed for profit (THIRD_PARTY_NOTICES.md).
+  const fontsUsed = (options: Record<string, unknown>) => {
+    const fonts = new Set<string>();
+    const svg = drawingSVG();
+    const text = svg.text.bind(svg);
+    svg.text = (x, y, str, rgb, font) => {
+      fonts.add(font.name);
+      text(x, y, str, rgb, font);
+    };
+    bwipRender(options as never, svg);
+    return fonts;
+  };
+
+  it.each(['isbn', 'ismn', 'issn'])('%s draws its top line in OCR-B', (id) => {
+    const r = renderCode({ format: id, text: fmt(id).input.example });
+    if (!r.ok) throw new Error(r.message);
+    expect([...fontsUsed(r.bwipOptions)]).toEqual(['OCR-B']);
+  });
+
+  it('no created format draws text in OCR-A', () => {
+    const used = FORMATS.filter((f) => f.creatable).flatMap((f) => {
+      const r = renderCode({
+        format: f.id,
+        text: f.input.example,
+        options: f.id === 'datamatrix-dmre' ? { version: '8x96' } : undefined,
+      });
+      if (!r.ok) throw new Error(`${f.id}: ${r.message}`);
+      return [...fontsUsed(r.bwipOptions)].map((font) => `${f.id}: ${font}`);
+    });
+    expect(used.length).toBeGreaterThan(20);
+    expect(used.filter((u) => !u.endsWith(': OCR-B'))).toEqual([]);
+  });
 });
 
 describe('PDF', () => {
