@@ -16,11 +16,11 @@ end
 `;
 
 describe('zxing config plugin', () => {
-  it('pins the zxing-cpp pod to the official v3.2.0 tag and turns off its header maps', () => {
+  it('pins the zxing-cpp pod to the official v3.2.0 commit and turns off its header maps', () => {
     expect(addZxingPod(podfile)).toBe(`target 'Everycode' do
   use_expo_modules!
   # @everycode/zxing: zxing-cpp pod
-  pod 'zxing-cpp', :git => 'https://github.com/zxing-cpp/zxing-cpp.git', :tag => 'v3.2.0'
+  pod 'zxing-cpp', :git => 'https://github.com/zxing-cpp/zxing-cpp.git', :commit => 'f66b8ab4909e2ce33a1dc68add372e8d2ef99007'
 
   config = use_native_modules!(config_command)
 

@@ -1,9 +1,10 @@
 // Config plugin for the zxing module: camera and photo permissions, and the zxing-cpp pod.
 const { AndroidConfig, withInfoPlist, withPodfile } = require('expo/config-plugins');
 
-const ZXING_CPP_TAG = 'v3.2.0';
+// v3.2.0, pinned by commit so a moved tag can't change what we build.
+const ZXING_CPP_COMMIT = 'f66b8ab4909e2ce33a1dc68add372e8d2ef99007';
 const POD_MARKER = '# @everycode/zxing: zxing-cpp pod';
-const POD_LINE = `pod 'zxing-cpp', :git => 'https://github.com/zxing-cpp/zxing-cpp.git', :tag => '${ZXING_CPP_TAG}'`;
+const POD_LINE = `pod 'zxing-cpp', :git => 'https://github.com/zxing-cpp/zxing-cpp.git', :commit => '${ZXING_CPP_COMMIT}'`;
 const POST_INSTALL_MARKER = '# @everycode/zxing: no header maps for zxing-cpp';
 // zxing-cpp has headers named Point.h, Matrix.h, Range.h…; Xcode's header maps resolve those
 // to React Native's react/renderer/graphics headers (and <float.h> to its Float.h on a
