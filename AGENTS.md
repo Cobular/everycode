@@ -9,7 +9,7 @@ in the PR description instead of quietly diverging.
 - **Package manager:** bun (`bun install`, `bun run <script>`). Commit `bun.lock`.
 - **Stack:** Expo (SDK 58 line, matching `../streetCryptid`), expo-router, TypeScript
   strict, Hermes. React Native for every screen; the only native code is the zxing
-  module under `modules/zxing`.
+  module (`modules/zxing`) and the Wi-Fi join module (`modules/wifi`).
 - **Layout:**
   - `src/app/`: expo-router routes
   - `src/core/`: pure TypeScript library, with no React and no Expo imports
