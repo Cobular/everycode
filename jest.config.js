@@ -10,6 +10,7 @@ module.exports = {
     '<rootDir>/.expo/',
     '<rootDir>/.claude/',
     '<rootDir>/dist/',
+    '<rootDir>/web/e2e/',
   ],
   // bwip-js's generic build (what the app bundles) is ESM-only behind an `import` export
   // condition; Jest runs CommonJS, so tests use the Node build, which has the same encoders and
