@@ -1,0 +1,20 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["everycodezxing"],
+  "ios": {
+    "iosModuleName": "EverycodeZxing"
+  },
+  "android": {
+    "androidNamespace": ["everycodezxing"],
+    "androidCxxLibName": "EverycodeZxing"
+  },
+  "autolinking": {
+    "ZxingFrameReader": {
+      "all": {
+        "language": "c++",
+        "implementationClassName": "HybridZxingFrameReader"
+      }
+    }
+  },
+  "ignorePaths": ["**/node_modules"]
+}

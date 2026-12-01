@@ -54,7 +54,9 @@
             "image": "./assets/images/splash-icon-dark.png"
           }
         }
-      ]
+      ],
+      "expo-asset",
+      "./modules/zxing/app.plugin.js"
     ],
     "experiments": {
       "typedRoutes": true,

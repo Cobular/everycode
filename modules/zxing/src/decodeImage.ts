@@ -1,0 +1,25 @@
+import { NativeModule, requireNativeModule } from 'expo';
+
+import type { DecodeOptions, ScanResult } from '../../../src/core/scan-result';
+import type { NativeReaderOptions } from './specs/ZxingFrameReader.nitro';
+import { resolveOptions, toScanResult, type RawBarcode } from './toScanResult';
+
+declare class ZxingNativeModule extends NativeModule {
+  readonly zxingVersion: string;
+  decodeImage(uri: string, options: NativeReaderOptions): Promise<RawBarcode[]>;
+}
+
+const Zxing = requireNativeModule<ZxingNativeModule>('Zxing');
+
+/** The zxing-cpp version compiled into the app, e.g. "3.2.0". */
+export const zxingVersion: string = Zxing.zxingVersion;
+
+/**
+ * Decodes every symbol in a still image (a `file://` URI on iOS; `file://` or `content://`
+ * on Android). EXIF orientation is applied first, so positions are in the pixels of the
+ * image as displayed. All readable formats and every "try" option are on by default.
+ */
+export async function decodeImage(uri: string, options?: DecodeOptions): Promise<ScanResult[]> {
+  const raw = await Zxing.decodeImage(uri, resolveOptions(options));
+  return raw.map(toScanResult);
+}
