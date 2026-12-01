@@ -1,0 +1,587 @@
+// Detail (DESIGN.md, "Detail"): top bar (back, Edit, Star, Share), then the hero card, the
+// name and type, parsed fields, the raw text, the bytes, the symbol table, scan history, notes,
+// "Copy everything as JSON" and Delete.
+import * as Clipboard from 'expo-clipboard';
+import { type Href, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import {
+  type Code,
+  codeJson,
+  type DetailRow,
+  formatName,
+  getFormat,
+  parseCode,
+  type ParsedField,
+  renderOptionRows,
+  type RenderResult,
+  type Scan,
+  SCAN_SOURCE_LABELS,
+  scanTimeLabel,
+  symbolRows,
+} from '@/core';
+import { notifyLibraryChanged, useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
+import { exportSourceFromCode, shareCode, StoredCodeImage } from '@/render';
+import { confirm } from '@/ui/dialogs';
+import { ActionRow, GroupedSection } from '@/ui/grouped';
+import { hapticSelection, hapticWarning } from '@/ui/haptics';
+import { Icon, iconForType } from '@/ui/Icon';
+import { NoticeView, useNotice } from '@/ui/Notice';
+import { TopBarButton } from '@/ui/TopBarButton';
+import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+
+import { hasMainAction, runMainAction } from './mainAction';
+import { BytesSection, TextSection } from './RawSections';
+
+const MAX_WIDTH = 700;
+const HERO_2D = 206;
+
+function sizePill(code: Code, render: RenderResult | null): string | null {
+  if (code.kind === 'created') return render?.ok ? (render.sizeLabel ?? null) : null;
+  const v = code.symbol.version?.trim();
+  if (!v) return null;
+  const qr = code.symbol.zxingFormat === 'QRCode' || code.format === 'qr';
+  if (qr && /^\d{1,2}$/.test(v)) {
+    const n = 17 + 4 * Number(v);
+    return `v${v} · ${n}×${n}`;
+  }
+  return /^\d+$/.test(v) ? `v${v}` : v.replace(/x/i, '×');
+}
+
+function ecPill(code: Code, render: RenderResult | null): string | null {
+  const ec =
+    code.kind === 'scanned'
+      ? code.symbol.ecLevel
+      : (code.renderOptions?.eclevel ??
+        (render?.ok ? (render.bwipOptions.eclevel as string | undefined) : undefined));
+  return ec ? `EC ${ec}` : null;
+}
+
+export function DetailScreen({ id }: { id: string }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const { colors } = useTheme();
+  const store = useCodeStore();
+  const revision = useLibraryRevision();
+  const { notice, show } = useNotice();
+
+  const [code, setCode] = useState<Code | null | undefined>(undefined);
+  const [scans, setScans] = useState<Scan[]>([]);
+  const [render, setRender] = useState<RenderResult | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [notesDraft, setNotesDraft] = useState<string | null>(null);
+  const pendingNotes = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!store) return;
+    let cancelled = false;
+    void Promise.all([store.getCode(id), store.getScans(id)]).then(([c, s]) => {
+      if (cancelled) return;
+      setCode(c ?? null);
+      setScans(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [store, id, revision]);
+
+  // Notes typed but not yet saved are saved when the screen goes away.
+  useEffect(
+    () => () => {
+      const notes = pendingNotes.current;
+      if (store && notes !== null) {
+        void store.setNotes(id, notes).then(notifyLibraryChanged);
+      }
+    },
+    [store, id]
+  );
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/library');
+  };
+
+  if (!code) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View style={[styles.topBar, { paddingTop: insets.top }]}>
+          <TopBarButton onPress={goBack} accessibilityLabel="Back">
+            <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
+          </TopBarButton>
+        </View>
+        {code === null && (
+          <Text style={[typography.body, styles.missing, { color: colors.secondaryText }]}>
+            Not found
+          </Text>
+        )}
+      </View>
+    );
+  }
+
+  const parsed = parseCode(code);
+  const shape = getFormat(code.format)?.shape ?? 'matrix';
+  const contentWidth = Math.min(windowWidth, MAX_WIDTH);
+  const heroInner = contentWidth - 2 * spacing.screenMargin - 32;
+  const secrets = parsed.fields.some((f) => f.secret);
+
+  const copy = async (value: string, message = 'Copied') => {
+    await Clipboard.setStringAsync(value);
+    show(message);
+  };
+
+  const toggleStar = async () => {
+    if (!store) return;
+    hapticSelection();
+    await store.setStarred(code.id, !code.starred);
+    notifyLibraryChanged();
+  };
+
+  const shareText = async () => {
+    try {
+      await Share.share({ message: code.text });
+    } catch {
+      await copy(code.text);
+    }
+  };
+
+  const shareImage = async () => {
+    try {
+      await shareCode(exportSourceFromCode(code), 'png');
+    } catch {
+      show('Could not share');
+    }
+  };
+
+  const commitName = async () => {
+    if (!store || nameDraft === null) return;
+    const value = nameDraft.trim();
+    setNameDraft(null);
+    if ((code.name ?? '') === value) return;
+    await store.rename(code.id, value === '' ? null : value);
+    notifyLibraryChanged();
+  };
+
+  const commitNotes = async () => {
+    if (!store || notesDraft === null) return;
+    const value = notesDraft;
+    pendingNotes.current = null;
+    setNotesDraft(null);
+    if (value === code.notes) return;
+    await store.setNotes(code.id, value);
+    notifyLibraryChanged();
+  };
+
+  const mainAction = async () => {
+    const message = await runMainAction(parsed, code.text);
+    if (message) show(message);
+  };
+
+  const remove = async () => {
+    if (!store) return;
+    const ok = await confirm({
+      title: 'Delete this code?',
+      message: 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+    hapticWarning();
+    pendingNotes.current = null;
+    await store.deleteCode(code.id);
+    notifyLibraryChanged();
+    goBack();
+  };
+
+  const pills = [formatName(code.format), sizePill(code, render), ecPill(code, render)].filter(
+    (p): p is string => Boolean(p)
+  );
+  const symbol = symbolRows(
+    code,
+    render?.ok ? { version: render.version, modules: render.modules } : undefined
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.topBar, { paddingTop: insets.top }]}>
+        <TopBarButton onPress={goBack} accessibilityLabel="Back">
+          <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
+        </TopBarButton>
+        <View style={styles.spacer} />
+        <TopBarButton
+          onPress={() => router.push(`/editor?id=${encodeURIComponent(code.id)}` as Href)}
+          accessibilityLabel="Edit"
+        >
+          <Icon name="pencil" size={18} color={colors.text} />
+        </TopBarButton>
+        <TopBarButton
+          onPress={() => void toggleStar()}
+          accessibilityLabel={code.starred ? 'Unstar' : 'Star'}
+          selected={code.starred}
+        >
+          <Icon name={code.starred ? 'star-fill' : 'star'} size={19} color={colors.accentText} />
+        </TopBarButton>
+        <TopBarButton onPress={() => void shareText()} accessibilityLabel="Share">
+          <Icon name="share" size={19} color={colors.text} />
+        </TopBarButton>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {/* 1. Hero card */}
+        <View style={[styles.hero, { backgroundColor: colors.card }]}>
+          <View style={styles.heroCode}>
+            {shape === 'matrix' ? (
+              <StoredCodeImage
+                code={code}
+                width={HERO_2D}
+                height={HERO_2D}
+                onRender={setRender}
+                accessibilityLabel={`${formatName(code.format)} code`}
+              />
+            ) : (
+              <StoredCodeImage
+                code={code}
+                width={Math.min(heroInner, 340)}
+                onRender={setRender}
+                accessibilityLabel={`${formatName(code.format)} code`}
+              />
+            )}
+          </View>
+          <View style={styles.pills}>
+            {pills.map((p) => (
+              <Text
+                key={p}
+                style={[styles.pill, { backgroundColor: colors.controlFill, color: colors.value }]}
+              >
+                {p}
+              </Text>
+            ))}
+          </View>
+          <View style={styles.heroButtons}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/show/[id]', params: { id: code.id } })}
+              style={({ pressed }) => [
+                styles.heroButton,
+                { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              <Text style={[styles.heroButtonText, { color: colors.onAccent }]}>Show code</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void shareImage()}
+              style={({ pressed }) => [
+                styles.heroButton,
+                { backgroundColor: colors.controlFill, opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              <Text style={[styles.heroButtonText, { color: colors.text }]}>Share image</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* 2. Name and type */}
+        <View style={styles.nameBlock}>
+          <TextInput
+            accessibilityLabel="Name"
+            value={nameDraft ?? code.name ?? ''}
+            placeholder={code.autoName}
+            placeholderTextColor={colors.text}
+            onChangeText={setNameDraft}
+            onBlur={() => void commitName()}
+            onSubmitEditing={() => void commitName()}
+            returnKeyType="done"
+            style={[typography.detailTitle, styles.nameInput, { color: colors.text }]}
+          />
+          <Text style={[styles.typeLabel, { color: colors.secondaryText }]}>{parsed.label}</Text>
+        </View>
+
+        {/* 3. Parsed fields and the main action */}
+        {(parsed.fields.length > 0 || hasMainAction(parsed)) && (
+          <GroupedSection title={parsed.type === 'text' ? undefined : typeTitle(parsed.label)}>
+            {[
+              ...parsed.fields.map((f) => (
+                <FieldRow
+                  key={f.key}
+                  field={f}
+                  revealed={revealed}
+                  onReveal={() => setRevealed((r) => !r)}
+                  onCopy={() => void copy(f.value)}
+                />
+              )),
+              ...(hasMainAction(parsed)
+                ? [
+                    <Pressable
+                      key="main-action"
+                      accessibilityRole="button"
+                      onPress={() => void mainAction()}
+                      style={({ pressed }) => [
+                        styles.mainAction,
+                        pressed && { backgroundColor: colors.controlFill },
+                      ]}
+                    >
+                      <Icon name={iconForType(parsed.type)} size={19} color={colors.accentText} />
+                      <Text style={[styles.mainActionText, { color: colors.accentText }]}>
+                        {parsed.primaryAction?.label}
+                      </Text>
+                    </Pressable>,
+                  ]
+                : []),
+            ]}
+          </GroupedSection>
+        )}
+
+        {/* 4. Text */}
+        <TextSection
+          text={code.text}
+          spans={parsed.spans}
+          revealed={revealed || !secrets}
+          onCopy={() => void copy(code.text)}
+        />
+
+        {/* 5. Bytes */}
+        <BytesSection bytes={code.bytes} />
+
+        {/* 6. Symbol */}
+        <GroupedSection title="Symbol">
+          {symbol.map((r) => (
+            <KeyValueRow key={r.label} row={r} />
+          ))}
+        </GroupedSection>
+
+        {code.kind === 'created' && (
+          <GroupedSection title="Options">
+            {renderOptionRows(code.renderOptions).map((r) => (
+              <KeyValueRow key={r.label} row={r} />
+            ))}
+          </GroupedSection>
+        )}
+
+        {/* 7. Scan history */}
+        {scans.length > 0 && (
+          <GroupedSection title="Scan history">
+            {scans.map((s) => (
+              <KeyValueRow
+                key={s.id}
+                row={{
+                  label: scanTimeLabel(s.at, new Date()),
+                  value: SCAN_SOURCE_LABELS[s.source],
+                }}
+                secondary
+              />
+            ))}
+          </GroupedSection>
+        )}
+
+        {/* 8. Notes */}
+        <GroupedSection title="Notes">
+          <TextInput
+            accessibilityLabel="Notes"
+            value={notesDraft ?? code.notes}
+            onChangeText={(t) => {
+              pendingNotes.current = t;
+              setNotesDraft(t);
+            }}
+            onBlur={() => void commitNotes()}
+            placeholder="Add a note"
+            placeholderTextColor={colors.secondaryText}
+            multiline
+            style={[typography.body, styles.notes, { color: colors.text }]}
+          />
+        </GroupedSection>
+
+        {/* 9. JSON and Delete */}
+        <GroupedSection>
+          <ActionRow
+            label="Copy everything as JSON"
+            onPress={() => void copy(codeJson(code, scans))}
+          />
+          <ActionRow label="Delete" destructive onPress={() => void remove()} />
+        </GroupedSection>
+      </ScrollView>
+      <NoticeView notice={notice} bottom={insets.bottom + 24} />
+    </View>
+  );
+}
+
+/** "Wi-Fi network" → "Wi-Fi": the section header names the type, not the noun phrase. */
+function typeTitle(label: string): string {
+  return label.replace(/ network$/, '');
+}
+
+function KeyValueRow({ row, secondary = false }: { row: DetailRow; secondary?: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.kvRow} accessible>
+      <Text style={[styles.kvLabel, { color: colors.text }]}>{row.label}</Text>
+      <Text
+        selectable
+        style={[styles.kvValue, { color: secondary ? colors.secondaryText : colors.value }]}
+      >
+        {row.value}
+      </Text>
+    </View>
+  );
+}
+
+function FieldRow({
+  field,
+  revealed,
+  onReveal,
+  onCopy,
+}: {
+  field: ParsedField;
+  revealed: boolean;
+  onReveal(): void;
+  onCopy(): void;
+}) {
+  const { colors } = useTheme();
+  const masked = field.secret && !revealed;
+  return (
+    <View style={styles.fieldRow}>
+      <Text style={[typography.body, styles.fieldLabel, { color: colors.text }]}>
+        {field.label}
+      </Text>
+      <Text
+        selectable={!masked}
+        style={[
+          typography.body,
+          styles.fieldValue,
+          { color: colors.value },
+          field.secret && { fontFamily: monoFontFamily },
+        ]}
+      >
+        {masked ? '•'.repeat(Math.min(Math.max(field.value.length, 6), 12)) : field.value}
+        {field.note ? (
+          <Text style={{ color: colors.secondaryText }}>{` (${field.note})`}</Text>
+        ) : null}
+      </Text>
+      {field.secret ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={revealed ? `Hide ${field.label}` : `Show ${field.label}`}
+          onPress={onReveal}
+          hitSlop={4}
+          style={styles.iconButton}
+        >
+          <Icon name={revealed ? 'eye-slash' : 'eye'} size={19} color={colors.secondaryText} />
+        </Pressable>
+      ) : null}
+      {field.copyable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Copy ${field.label}`}
+          onPress={onCopy}
+          hitSlop={4}
+          style={styles.iconButton}
+        >
+          <Icon name="copy" size={17} color={colors.accentText} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: spacing.screenMargin,
+    minHeight: 44,
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
+  },
+  spacer: { flex: 1 },
+  missing: { textAlign: 'center', marginTop: 80 },
+  content: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
+  hero: {
+    marginTop: 12,
+    marginHorizontal: spacing.screenMargin,
+    borderRadius: radii.heroCard,
+    paddingTop: 22,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    alignItems: 'center',
+    gap: 14,
+  },
+  heroCode: { alignItems: 'center', justifyContent: 'center' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+  pill: {
+    fontSize: 12,
+    fontWeight: '600',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
+  heroButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
+  heroButton: {
+    flex: 1,
+    height: 46,
+    borderRadius: radii.capsule,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroButtonText: { fontSize: 15, fontWeight: '600' },
+  nameBlock: { paddingTop: 20, paddingHorizontal: 20, gap: 3 },
+  nameInput: { padding: 0, margin: 0, outlineColor: 'transparent', outlineWidth: 0 },
+  typeLabel: { fontSize: 15 },
+  fieldRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 16,
+    paddingRight: 8,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  fieldLabel: { flexShrink: 0, marginRight: 8 },
+  fieldValue: { flex: 1, textAlign: 'right', paddingRight: 8 },
+  iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  mainAction: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  mainActionText: { fontSize: 16, fontWeight: '600' },
+  kvRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 12,
+  },
+  kvLabel: { fontSize: 15, flexShrink: 0 },
+  kvValue: { fontSize: 15, flex: 1, textAlign: 'right' },
+  notes: {
+    minHeight: 76,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    textAlignVertical: 'top',
+    outlineColor: 'transparent',
+    outlineWidth: 0,
+  },
+});
