@@ -23,6 +23,7 @@ import { useLibraryLock } from '@/lock/LibraryLock';
 import { CodeImage, StoredCodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { useIsWide } from '@/wide/useIsWide';
 
 const START_FORMATS = startFormats();
 
@@ -62,12 +63,14 @@ export default function CreateScreen() {
   const insets = useSafeAreaInsets();
   const lock = useLibraryLock();
   const recent = useRecentCreated();
+  // In the wide layout Create sits beside the sidebar, with no tab bar above it.
+  const wide = useIsWide();
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{
-        paddingTop: insets.top + TOP_CLEARANCE,
+        paddingTop: insets.top + (wide ? 20 : TOP_CLEARANCE),
         paddingBottom: insets.bottom + BOTTOM_CLEARANCE,
       }}
       contentInsetAdjustmentBehavior="never"
