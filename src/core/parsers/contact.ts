@@ -5,18 +5,35 @@ import { latin1Decode, utf8Decode } from '../bytes';
 import type { ParsedContent } from './types';
 import { Fields, formatDate, linesWithOffsets, Spans } from './util';
 
+/** An address's components, in vCard ADR order (MECARD ADR uses the same order). */
+export interface AddressParts {
+  poBox: string;
+  extended: string;
+  street: string;
+  city: string;
+  region: string;
+  postcode: string;
+  country: string;
+}
+
 export interface ContactData {
   /** Display name: FN, or assembled from the structured name. */
   name: string;
   familyName: string;
   givenName: string;
+  /** The rest of a vCard N value, when present. */
+  middleName?: string;
+  prefix?: string;
+  suffix?: string;
   org: string;
   title: string;
   phones: { value: string; type: string }[];
   emails: { value: string; type: string }[];
-  addresses: { value: string; type: string }[];
+  addresses: { value: string; type: string; parts?: AddressParts }[];
   urls: string[];
   birthday: string;
+  /** The birthday as numbers, when it is a date (year absent for "--0415"). */
+  birthdayDate?: { year?: number; month: number; day: number };
   note: string;
   /** vCard version ("2.1", "3.0", "4.0"), or "MECARD". */
   version: string;
@@ -103,6 +120,27 @@ function formatBirthday(v: string): string {
   return v;
 }
 
+function birthdayDate(v: string): ContactData['birthdayDate'] {
+  const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v);
+  if (m) return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
+  const noYear = /^--(\d{2})-?(\d{2})$/.exec(v);
+  if (noYear) return { month: Number(noYear[1]), day: Number(noYear[2]) };
+  return undefined;
+}
+
+function addressParts(components: string[]): AddressParts {
+  const [
+    poBox = '',
+    extended = '',
+    street = '',
+    city = '',
+    region = '',
+    postcode = '',
+    country = '',
+  ] = components;
+  return { poBox, extended, street, city, region, postcode, country };
+}
+
 function joinName(
   given: string,
   family: string,
@@ -184,6 +222,9 @@ export function parseVCard(text: string): { data: ContactData; spans: Spans } | 
         ).map((s) => unescapeText(s).trim());
         data.familyName = family;
         data.givenName = given;
+        if (additional) data.middleName = additional;
+        if (prefix) data.prefix = prefix;
+        if (suffix) data.suffix = suffix;
         if (!data.name) data.name = joinName(given, family, prefix, additional, suffix);
         break;
       }
@@ -202,21 +243,24 @@ export function parseVCard(text: string): { data: ContactData; spans: Spans } | 
       case 'EMAIL':
         data.emails.push({ value: unescapeText(p.value).trim(), type });
         break;
-      case 'ADR':
+      case 'ADR': {
+        const components = splitEscaped(p.value, ';').map((s) => unescapeText(s).trim());
         data.addresses.push({
-          value: splitEscaped(p.value, ';')
-            .map((s) => unescapeText(s).trim())
-            .filter((s) => s !== '')
-            .join(', '),
+          value: components.filter((s) => s !== '').join(', '),
           type,
+          parts: addressParts(components),
         });
         break;
+      }
       case 'URL':
         data.urls.push(unescapeText(p.value).trim());
         break;
-      case 'BDAY':
+      case 'BDAY': {
         data.birthday = formatBirthday(p.value.trim());
+        const date = birthdayDate(p.value.trim());
+        if (date) data.birthdayDate = date;
         break;
+      }
       case 'NOTE':
         data.note = unescapeText(p.value);
         break;
@@ -265,21 +309,24 @@ export function parseMecard(text: string): { data: ContactData; spans: Spans } |
       case 'EMAIL':
         data.emails.push({ value, type: '' });
         break;
-      case 'ADR':
+      case 'ADR': {
+        const components = splitEscaped(raw, ',').map((s) => s.replace(/\\(.)/g, '$1').trim());
         data.addresses.push({
-          value: splitEscaped(raw, ',')
-            .map((s) => s.replace(/\\(.)/g, '$1').trim())
-            .filter((s) => s !== '')
-            .join(', '),
+          value: components.filter((s) => s !== '').join(', '),
           type: '',
+          parts: addressParts(components),
         });
         break;
+      }
       case 'URL':
         data.urls.push(value);
         break;
-      case 'BDAY':
+      case 'BDAY': {
         data.birthday = formatBirthday(value);
+        const date = birthdayDate(value);
+        if (date) data.birthdayDate = date;
         break;
+      }
       case 'NOTE':
         data.note = value;
         break;

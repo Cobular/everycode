@@ -264,7 +264,8 @@ Top bar: back, then **Edit** (pencil), **Star**, **Share**. Then, in order:
     paste or drop.
   - **iOS and Android:** a local Expo module wrapping zxing-cpp's official iOS and
     Android libraries. It is fed by VisionCamera frame processors for live scanning
-    and called directly for photos. This module is the app's only native code.
+    and called directly for photos. This module and a small Wi-Fi join module
+    (`modules/wifi`) are the app's only native code.
   - A spike on 30 Nov 2026 confirmed the fields: version, ecLevel, mask (via `extra`),
     symbology identifier, content type, bytes and ECI.
 - **Writing:** `bwip-js` `toSVG`, rendered with react-native-svg on native and inline
