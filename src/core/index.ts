@@ -11,3 +11,7 @@ export * from './model';
 export * from './identity';
 export * from './library';
 export * from './backup';
+export * from './render';
+export * from './vector';
+export * from './png';
+export * from './pdf';

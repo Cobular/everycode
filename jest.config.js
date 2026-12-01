@@ -11,6 +11,12 @@ module.exports = {
     '<rootDir>/.claude/',
     '<rootDir>/dist/',
   ],
+  // bwip-js's generic build (what the app bundles) is ESM-only behind an `import` export
+  // condition; Jest runs CommonJS, so tests use the Node build, which has the same encoders and
+  // the same `toSVG`.
+  moduleNameMapper: {
+    '^bwip-js/generic$': '<rootDir>/node_modules/bwip-js/dist/bwip-js-node.js',
+  },
   modulePathIgnorePatterns: ['<rootDir>/.claude/', '<rootDir>/dist/'],
   transformIgnorePatterns: [
     'node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|react-navigation|@react-navigation))',
