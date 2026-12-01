@@ -113,7 +113,7 @@ function useLoadEditor(): 'loading' | 'ready' | 'missing' {
       setState(newEditorForFormat(route.format, { quietZone }));
       return;
     }
-    if (storeState.status === 'opening') return;
+    if (storeState.status === 'opening' || storeState.status === 'waiting') return;
     const store = storeState.store;
     let cancelled = false;
     if (route.kind === 'type') {

@@ -9,23 +9,36 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { StyleSheet, Text, View } from 'react-native';
+
+import { typography, useTheme } from '@/ui/theme';
+
+import { acquireDatabaseLock } from './dbLock';
 import { openExpoDriver } from './expo-driver';
+import { retryWhileLocked } from './retry';
 import { CodeStore } from './store';
 
 export type StoreState =
   | { status: 'opening'; store: null; error: null }
+  /** Web only: another tab has the library open; this one opens it once that tab closes. */
+  | { status: 'waiting'; store: null; error: null }
   | { status: 'ready'; store: CodeStore; error: null }
   | { status: 'failed'; store: null; error: string };
 
 const OPENING: StoreState = { status: 'opening', store: null, error: null };
+const WAITING: StoreState = { status: 'waiting', store: null, error: null };
 
 const StoreContext = createContext<StoreState>(OPENING);
 
 let opened: Promise<CodeStore> | null = null;
 
+const waitingListeners = new Set<() => void>();
+
 /** Opens the library once per app run; later calls share the same store. */
 export function openLibraryStore(): Promise<CodeStore> {
-  opened ??= openExpoDriver().then((driver) => CodeStore.open(driver));
+  opened ??= acquireDatabaseLock(() => waitingListeners.forEach((l) => l()))
+    .then(() => retryWhileLocked(openExpoDriver))
+    .then((driver) => CodeStore.open(driver));
   opened.catch(() => {
     opened = null;
   });
@@ -36,6 +49,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StoreState>(OPENING);
   useEffect(() => {
     let cancelled = false;
+    const onWaiting = () => !cancelled && setState(WAITING);
+    waitingListeners.add(onWaiting);
     openLibraryStore().then(
       (store) => !cancelled && setState({ status: 'ready', store, error: null }),
       (e: unknown) =>
@@ -48,10 +63,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
     return () => {
       cancelled = true;
+      waitingListeners.delete(onWaiting);
     };
   }, []);
-  return <StoreContext value={state}>{children}</StoreContext>;
+  return (
+    <StoreContext value={state}>
+      {children}
+      {state.status === 'waiting' && <OpenElsewhere />}
+    </StoreContext>
+  );
 }
+
+function OpenElsewhere() {
+  const { colors } = useTheme();
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: colors.background }]}>
+      <Text style={[typography.body, { color: colors.secondaryText }]}>
+        Everycode is open in another tab.
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  cover: { alignItems: 'center', justifyContent: 'center', padding: 32 },
+});
 
 /** The store's state: `store` is null until it has opened (or if it failed to). */
 export function useStoreState(): StoreState {
