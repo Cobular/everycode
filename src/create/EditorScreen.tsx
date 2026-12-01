@@ -65,6 +65,8 @@ import { useSettings } from '@/settings/SettingsProvider';
 import { notify } from '@/ui/dialogs';
 import { Icon } from '@/ui/Icon';
 import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { handOffSavedCode } from '@/wide/savedCode';
+import { useIsWide } from '@/wide/useIsWide';
 
 import {
   BarButton,
@@ -182,6 +184,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const { setState } = useEditorSession();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
   const [busy, setBusy] = useState(false);
 
   const update = (fn: (s: EditorState) => EditorState) => setState((s) => (s ? fn(s) : s));
@@ -216,7 +219,15 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           .catch(() => {});
       }
       notifyLibraryChanged();
-      router.dismissTo({ pathname: '/code/[id]', params: { id: code.id } });
+      if (wide) {
+        // The wide layout has no full-screen Detail: back in the shell, the code opens in the
+        // detail pane, selected in the list.
+        handOffSavedCode(code);
+        if (router.canGoBack()) router.back();
+        else router.replace('/library');
+      } else {
+        router.dismissTo({ pathname: '/code/[id]', params: { id: code.id } });
+      }
     } catch (e) {
       notify('Can’t save this code', e instanceof Error ? e.message : String(e));
       setBusy(false);
