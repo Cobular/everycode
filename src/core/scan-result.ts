@@ -27,7 +27,10 @@ export interface ScanResult {
   symbology: string;
   /** Raw payload bytes, without ECI designators. */
   bytes: Uint8Array;
-  /** Payload bytes including ECI designators (equal to `bytes` when there is no ECI). */
+  /**
+   * zxing's `bytesECI`: the symbology identifier (e.g. "]Q1") followed by the payload with any
+   * ECI designators kept. It always carries that prefix, even when there is no ECI.
+   */
   bytesECI: Uint8Array;
   /** zxing's decoded text (its own charset handling applied). */
   text: string;
