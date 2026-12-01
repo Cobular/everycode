@@ -100,7 +100,12 @@ ci_decode_secret() {
     exit 1
   fi
   chmod 600 "$out"
-  ci_mask_file_lines "$out"
+  # Only text (PEM, JSON) is registered line by line. A binary secret (the keystore) is never
+  # printed, GitHub already masks its base64 form, and its bytes in an ::add-mask:: command could
+  # break the command and echo part of it.
+  if ! LC_ALL=C grep -aq '[^[:print:][:space:]]' "$out"; then
+    ci_mask_file_lines "$out"
+  fi
 }
 
 # Run a credential-handling tool with all of its output in <log>. Strips what would let it write

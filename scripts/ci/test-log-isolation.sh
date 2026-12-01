@@ -101,7 +101,10 @@ run() {
     FASTLANE_CMD="$scratch/fastlane-stub" \
     bash "$script_dir/fastlane-ci.sh" test-environment android build type:aab \
     > "$scratch/$name.raw" 2>&1 || status=$?
-  grep -v '^::add-mask::' "$scratch/$name.raw" > "$scratch/$name.out" || true
+  LC_ALL=C grep -a -v '^::add-mask::' "$scratch/$name.raw" > "$scratch/$name.out" || true
+  if LC_ALL=C grep -aq '^::add-mask::.*[^[:print:][:space:]]' "$scratch/$name.raw"; then
+    fail "$name: a mask command carried binary bytes"
+  fi
 
   if [[ "$want_status" == 0 && "$status" != 0 ]] || [[ "$want_status" != 0 && "$status" == 0 ]]; then
     fail "$name: wrapper exited $status for a lane that exited $want_status"
@@ -131,7 +134,7 @@ run() {
 for actions in true ''; do
   mode="${actions:-local}"
   run "success-$mode" 0 "$actions"
-  if [[ "$(grep -cv '^fastlane android build finished' "$scratch/success-$mode.out")" != 0 ]]; then
+  if [[ "$(LC_ALL=C grep -acv '^fastlane android build finished' "$scratch/success-$mode.out")" != 0 ]]; then
     fail "success-$mode: the wrapper printed more than its own summary line"
   fi
 
