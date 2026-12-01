@@ -8,6 +8,7 @@ import { type Href, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -100,6 +101,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
   const [render, setRender] = useState<RenderResult | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameHeight, setNameHeight] = useState(0);
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const pendingNotes = useRef<string | null>(null);
   const [paneWidth, setPaneWidth] = useState(0);
@@ -325,11 +327,24 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
         value={nameDraft ?? code.name ?? ''}
         placeholder={code.autoName}
         placeholderTextColor={colors.text}
-        onChangeText={setNameDraft}
+        // Multiline so a long name wraps instead of running off the screen; Return still
+        // finishes editing, and pasted line breaks become spaces.
+        multiline
+        scrollEnabled={false}
+        submitBehavior="blurAndSubmit"
+        // react-native-web 0.21 reads only the older prop.
+        {...(Platform.OS === 'web' ? { blurOnSubmit: true } : null)}
+        onChangeText={(t) => setNameDraft(t.replace(/[\r\n]+/g, ' '))}
+        onContentSizeChange={(e) => setNameHeight(Math.ceil(e.nativeEvent.contentSize.height))}
         onBlur={() => void commitName()}
         onSubmitEditing={() => void commitName()}
         returnKeyType="done"
-        style={[typography.detailTitle, styles.nameInput, { color: colors.text }]}
+        style={[
+          typography.detailTitle,
+          styles.nameInput,
+          nameHeight ? { height: nameHeight } : null,
+          { color: colors.text },
+        ]}
       />
       <Text style={[styles.typeLabel, { color: colors.secondaryText }]}>{parsed.label}</Text>
     </View>
@@ -634,7 +649,13 @@ const styles = StyleSheet.create({
   heroButtonText: { fontSize: 15, fontWeight: '600' },
   nameBlock: { paddingTop: 20, paddingHorizontal: 20, gap: 3 },
   nameBlockWide: { paddingTop: 4 },
-  nameInput: { padding: 0, margin: 0, outlineColor: 'transparent', outlineWidth: 0 },
+  nameInput: {
+    padding: 0,
+    margin: 0,
+    outlineColor: 'transparent',
+    outlineWidth: 0,
+    textAlignVertical: 'top',
+  },
   typeLabel: { fontSize: 15 },
   fieldRow: {
     minHeight: 48,
