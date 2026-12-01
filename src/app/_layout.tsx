@@ -42,6 +42,7 @@ function RootStack() {
           }}
         />
         <Stack.Screen name="code/[id]" />
+        <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
         <Stack.Screen
           name="show/[id]"
           options={{

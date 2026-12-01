@@ -17,3 +17,4 @@ export * from './png';
 export * from './pdf';
 export * from './editor';
 export * from './detail';
+export * from './create';
