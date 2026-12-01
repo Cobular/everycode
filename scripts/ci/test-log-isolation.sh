@@ -84,15 +84,19 @@ chmod +x "$scratch/fastlane-stub"
 
 # --- Runs ----------------------------------------------------------------------------------------
 
+# Each scenario runs twice: as on a runner (GITHUB_ACTIONS=true, so the wrapper also registers
+# masks) and without, so the scrubbing has to hold on its own. On a runner, `::add-mask::` lines
+# are commands the runner consumes and never displays, so they are not counted as output.
 run() {
-  local name="$1" want_status="$2"
+  local name="$1" want_status="$2" actions="$3"
   local runner_temp="$scratch/runner-$name"
   mkdir -p "$runner_temp"
   : > "$scratch/$name.github_output"
   : > "$scratch/$name.github_env"
   : > "$scratch/$name.summary"
   local status=0
-  RUNNER_TEMP="$runner_temp" \
+  GITHUB_ACTIONS="$actions" \
+    RUNNER_TEMP="$runner_temp" \
     GITHUB_OUTPUT="$scratch/$name.github_output" \
     GITHUB_ENV="$scratch/$name.github_env" \
     GITHUB_STEP_SUMMARY="$scratch/$name.summary" \
@@ -100,7 +104,8 @@ run() {
     STUB_PATHS="$scratch/$name.paths" \
     FASTLANE_CMD="$scratch/fastlane-stub" \
     bash "$script_dir/fastlane-ci.sh" test-environment android build type:aab \
-    > "$scratch/$name.out" 2>&1 || status=$?
+    > "$scratch/$name.raw" 2>&1 || status=$?
+  grep -v '^::add-mask::' "$scratch/$name.raw" > "$scratch/$name.out" || true
 
   if [[ "$want_status" == 0 && "$status" != 0 ]] || [[ "$want_status" != 0 && "$status" == 0 ]]; then
     fail "$name: wrapper exited $status for a lane that exited $want_status"
@@ -127,14 +132,18 @@ run() {
   fi
 }
 
-run success 0
-if [[ "$(grep -cv '^fastlane android build finished' "$scratch/success.out")" != 0 ]]; then
-  fail "success: the wrapper printed more than its own summary line"
-fi
+for actions in true ''; do
+  mode="${actions:-local}"
+  run "success-$mode" 0 "$actions"
+  if [[ "$(grep -cv '^fastlane android build finished' "$scratch/success-$mode.out")" != 0 ]]; then
+    fail "success-$mode: the wrapper printed more than its own summary line"
+  fi
 
-run failure 1
-grep -q 'Diagnostic (redacted)' "$scratch/failure.out" || fail "failure: no redacted diagnostic"
-grep -q 'What went wrong' "$scratch/failure.out" || fail "failure: the diagnostic dropped the error line"
+  run "failure-$mode" 1 "$actions"
+  grep -q 'Diagnostic (redacted)' "$scratch/failure-$mode.out" || fail "failure-$mode: no redacted diagnostic"
+  grep -q 'What went wrong' "$scratch/failure-$mode.out" || fail "failure-$mode: the diagnostic dropped the error line"
+done
+grep -q '^::add-mask::' "$scratch/success-true.raw" || fail "on a runner, the wrapper registered no masks"
 
 if ((failures)); then
   printf '%d check(s) failed.\n' "$failures" >&2
