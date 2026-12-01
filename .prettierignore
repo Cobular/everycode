@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+.claude/
+dist/
+web-build/
+android/
+ios/
+coverage/
+*.log
+bun.lock
+assets/
+
+# The locked spec docs (AGENTS.md): edited by hand, kept byte for byte.
+PRODUCT.md
+DESIGN.md
+docs/
