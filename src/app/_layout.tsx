@@ -37,6 +37,7 @@ function RootStack() {
             sheetCornerRadius: 34,
           }}
         />
+        <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
         <Stack.Screen
           name="code/[id]"
           options={{ headerShown: true, title: '', headerBackButtonDisplayMode: 'minimal' }}
