@@ -169,7 +169,11 @@ export default function SettingsScreen() {
 
       <GroupedSection title="About">
         <InfoRow label="Version" value={version} />
-        <InfoRow label="Supported formats" value={String(FORMATS.length)} />
+        <NavRow
+          label="Supported formats"
+          value={String(FORMATS.length)}
+          onPress={() => router.push('/settings/supported-formats')}
+        />
         <NavRow label="Open-source licences" onPress={() => router.push('/settings/licences')} />
         <NavRow
           label="Source code"
