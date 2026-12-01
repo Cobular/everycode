@@ -1,39 +1,154 @@
 # Pipelines
 
-Everycode ships through four workflows, modelled on streetCryptid's. Every job that needs a
-secret is off, or skips, until that secret and its signing exist, so nothing fails while the
-store accounts are pending.
+Everycode builds and ships without EAS. `bunx expo prebuild` generates the native projects,
+fastlane (`fastlane/Fastfile`) builds, signs and uploads them, and GitHub Actions runs it all on
+hosted runners. This is meant as the template for moving streetCryptid off EAS as well.
 
-| Workflow                                              | When                    | What                                                                          |
-| ----------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------- |
-| `ci.yml`                                              | every PR and push       | lint, format, types, tests, web export, workflow lint, web image smoke test    |
-| `pr-development-builds.yml` (+ `pr-build-platform.yml`) | every PR from this repo | installable iOS and Android builds, links in the PR's Discord thread          |
-| `release-web.yml`                                     | CI green on main        | web image + Helm chart to GHCR; Buttercup's Flux deploys it                   |
-| `release.yml` (+ `release-platform.yml`)              | CI green on main        | version bump + tag, TestFlight, Play internal track, GitHub release           |
+Every job that needs a credential is off, or skips, until that credential exists, so nothing
+fails while signing and store accounts are pending.
+
+| Workflow                                                | When                    | What                                                                                        |
+| ------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
+| `ci.yml`                                                | every PR and push       | lint, format, types, tests, web export, workflow and script lint, log isolation, web image |
+| `pr-development-builds.yml` (+ `pr-build-platform.yml`) | every PR from this repo | installable iOS and Android builds, links in the PR's Discord thread                        |
+| `cache-warm.yml`                                        | native changes on main  | unsigned Release builds that fill the caches every PR reads                                 |
+| `release-web.yml`                                       | CI green on main        | web image + Helm chart to GHCR; Buttercup's Flux deploys it                                 |
+| `release.yml` (+ `release-platform.yml`)                | CI green on main        | version bump + tag, TestFlight, Play internal track, GitHub release                         |
+
+## Lanes
+
+```
+bundle exec fastlane ios build type:adhoc|appstore output:<ipa> [build_number:<n>|testflight]
+bundle exec fastlane ios upload ipa:<ipa> [changelog:<text>]
+bundle exec fastlane ios certs            # by hand only: writes crypt-o-graphic/signing
+bundle exec fastlane android build type:apk|aab output:<file> [version_code:<n>|play]
+bundle exec fastlane android upload aab:<aab>
+bundle exec fastlane ios warm / android warm   # unsigned Release, for the caches
+```
+
+Run `bunx expo prebuild --platform <ios|android> --clean` first. Locally, `bundle install` once
+(Ruby from `.ruby-version`).
+
+## Keeping credentials out of the logs
+
+This repository is public, and so are its Actions logs and job summaries. fastlane prints its
+parameter tables, and its tools print signing identities, so in CI every lane runs through
+`scripts/ci/fastlane-ci.sh` (rules in `scripts/ci/ci-common.sh`, ported from streetCryptid's
+EAS wrapper):
+
+- Credentials are decoded into a mode-600 directory under `RUNNER_TEMP`, everything they decode
+  to is masked, and fastlane only ever sees file paths. The iOS job never gets the Android
+  secrets and the reverse.
+- fastlane's output goes to a file. On failure only a redacted excerpt is printed: key material,
+  long base64 runs, query strings, `password=`-style values and every known secret value are
+  replaced, and lines with binary bytes are dropped.
+- The decoded files, the temporary keychain, the build log and the archive are deleted on every
+  exit.
+- `scripts/ci/test-log-isolation.sh` runs the wrapper against a stub that prints every secret
+  it can reach, and fails if anything leaks or survives. CI runs it on every pull request, and
+  every build job runs it again before it touches a credential.
+
+The job summary shows the build's shape instead: build time, cache hits, ccache statistics and,
+when Xcode prints it, its per-phase timing table, each line shape-checked before it is printed
+(`scripts/ci/build-report.sh`). Xcode 27.2 printed no timing table for an archive in a local
+test, so that section may stay empty.
+
+## Caching
+
+Ported from streetCryptid (`.github/actions/native-build-setup` and `native-build-save-caches`):
+
+- **Bun** downloads and **Ruby gems** (setup-ruby, keyed on `Gemfile.lock`).
+- **CocoaPods** and **Gradle** downloads, keyed on the dependency set.
+- **Gradle build cache** (`org.gradle.caching`), a new entry every run so it never freezes.
+- **ccache** for every C, C++ and Objective-C compile: on iOS through React Native's wrappers
+  (`expo-build-properties` `ios.ccacheEnabled`, pinned by `scripts/ci/pin-ccache-wrappers.sh`
+  because Xcode 27 drops `CCACHE_BINARY`), on Android as the CMake compiler launcher through
+  `scripts/ci/compile-slot.sh`, which also caps concurrent compilers so the runner does not run
+  out of memory.
+- **Metro transforms**, saving exactly the entries the bundle used.
+
+Saves run even when the build fails. `cache-warm.yml` fills the entries on main, which every PR
+can read; each PR keeps only its newest two compiler-cache generations.
+
+## Signing
+
+### iOS: fastlane match
+
+The distribution certificate and the provisioning profiles live encrypted (with `MATCH_PASSWORD`)
+in the private repository [crypt-o-graphic/signing](https://github.com/crypt-o-graphic/signing),
+one branch per Apple team (`team-<TEAM_ID>`). CI reads it with a read-only deploy key and never
+writes. For now the team is June's individual team; it moves to crypt-o-graphic's once the org
+is enrolled.
+
+One-time setup, on a Mac, by someone on the team:
+
+1. Register `com.crypt-o-graphic.everycode` as an App ID with the **Hotspot** capability
+   (`com.apple.developer.networking.HotspotConfiguration`, for Join for Wi-Fi).
+2. Make sure the test iPhones are registered devices on the team.
+3. Import the team's existing Apple Distribution certificate (the one streetCryptid uses) so no
+   new certificate is made: export it with its private key as a `.p12` (Keychain Access, or
+   download it from EAS), then
+   `APPLE_TEAM_ID=<team> bundle exec fastlane match import --type appstore`.
+   match asks for the `.cer`/`.p12` paths and `MATCH_PASSWORD`. The App Store and ad hoc profiles
+   share that one certificate.
+4. `APPLE_TEAM_ID=<team> bundle exec fastlane ios certs` creates the App Store and ad hoc
+   profiles in the signing repo. Run it again whenever a device is added.
+
+### Android: upload key
+
+A keystore made once with `keytool` and kept in the team's password manager. Play App Signing
+holds the real app signing key; this is only the upload key, and PR builds are signed with it
+too.
 
 ## PR builds
 
-`eas build --local` with the `production-internal-ios` / `production-internal-android`
-profiles on GitHub-hosted runners (`xcode-27` for iOS). The archive goes to the app-distribution
-server on Buttercup over an ephemeral Tailscale node, and the install links go only to the PR's
-thread in the Discord build forum. The PR itself gets a status comment with no links. EAS output
-is never printed: it can contain signing credentials.
+Ad hoc `.ipa` (iOS, on `xcode-27`) and arm64 `.apk` (Android), numbered with the workflow's run
+number. The archive goes to the app-distribution server on Buttercup over an ephemeral Tailscale
+node, and the install links go only to the PR's thread in the Discord build forum. The PR itself
+gets a status comment with no links.
 
-Secrets (environment `development-builds`): `EXPO_TOKEN`, `DISTRIBUTOR_BASE_URL`,
-`DISTRIBUTOR_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `TS_TAILNET`,
-`DISCORD_WEBHOOK_URL`.
+Environment `development-builds`:
 
-Each platform is switched on by a repository variable once its signing exists in EAS:
+| Secret                                                                                      | For                    |
+| ------------------------------------------------------------------------------------------- | ---------------------- |
+| `MATCH_PASSWORD`, `MATCH_DEPLOY_KEY` (private half of the signing repo's read-only deploy key) | iOS signing            |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android signing        |
+| `DISTRIBUTOR_BASE_URL`, `DISTRIBUTOR_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `TS_TAILNET` | upload over Tailscale  |
+| `DISCORD_WEBHOOK_URL`                                                                       | install links          |
 
-1. **Android:** run `eas credentials -p android`, pick the `production-internal-android` profile
-   and let EAS generate a keystore. Then set `ANDROID_PR_BUILDS=true`.
-2. **iOS:** register the bundle ID `com.crypt-o-graphic.everycode` (with the Hotspot
-   Configuration capability, which Join for Wi-Fi needs), add the test iPhones to the team's
-   devices (`eas device:create`), then run `eas credentials -p ios` for the
-   `production-internal-ios` profile so EAS makes an ad hoc provisioning profile. Then set
-   `IOS_PR_BUILDS=true`. Re-run `eas credentials` after adding a device.
+Repository variables (Settings > Secrets and variables > Actions > Variables): `APPLE_TEAM_ID`,
+and `IOS_PR_BUILDS=true` / `ANDROID_PR_BUILDS=true` to switch each platform on.
 
-Variables live under Settings > Secrets and variables > Actions > Variables.
+## Store releases
+
+`release.yml` picks the next version from the Conventional Commits since the last `v*` tag
+(`scripts/ci/next-version.sh`: `feat` is minor, `!` or `BREAKING CHANGE` is major, other
+non-housekeeping commits are patches, and docs/chore/ci/test/style/build/refactor alone release
+nothing). It commits `chore(release): vX.Y.Z` and tags it. Then fastlane builds an App Store
+`.ipa` with the next TestFlight build number and uploads it with the commit subjects as "What to
+Test", and builds a Play `.aab` with the next version code and uploads it to the internal track.
+Last, it publishes the GitHub release.
+
+It runs on its own only when the repository variable `STORE_RELEASES=true`. Before setting it,
+create the App Store Connect app and the Play Console app (the first Play upload is by hand), and
+give the `production-release` environment:
+
+| Secret                                                         | For                                            |
+| -------------------------------------------------------------- | ---------------------------------------------- |
+| `MATCH_PASSWORD`, `MATCH_DEPLOY_KEY`                           | iOS signing                                    |
+| `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, `ASC_API_KEY_P8_BASE64` | TestFlight upload and build numbers (App Manager role) |
+| `ANDROID_KEYSTORE_*`, `ANDROID_KEY_*`                          | Android signing                                |
+| `PLAY_SERVICE_ACCOUNT_JSON_BASE64`                             | Play upload and version codes                  |
+| `RELEASE_DEPLOY_KEY`                                           | pushing the version bump to main (see below)   |
+
+A manual run (Actions > Release > Run workflow) works with the variable off, to cut one release.
+
+### The `main` ruleset
+
+`main` needs a pull request and green `Checks`, `Web image` and `Workflows and scripts`, and
+cannot be force-pushed or deleted. The only bypass is deploy keys, so the release job can push
+its `chore(release)` commit and tag: `RELEASE_DEPLOY_KEY` is the private half of a deploy key
+with write access on this repository, and nothing else holds it.
 
 ## Web
 
@@ -45,31 +160,5 @@ cross-origin isolation headers expo-sqlite needs, immutable caching for hashed f
 
 Locally: `just web-image` builds the image and smoke-tests it on <http://localhost:8080>.
 
-One-time setup:
-
-- Make both GHCR packages (`everycode-web` and `charts/everycode`) public after the first
-  publish, so Buttercup can pull them.
-- Point `everycode.cobular.com` at Buttercup's jumpbox with an A record (4.155.111.147). Today
-  the name only matches the `*.cobular.com` wildcard.
-- Merge the Buttercup PR that adds `apps/everycode`, its chart source and the jumpbox's Caddy
-  block (merging there deploys, so its owner merges it).
-
-## Store releases
-
-`release.yml` picks the next version from the Conventional Commits since the last `v*` tag
-(`scripts/ci/next-version.sh`: `feat` is minor, `!` or `BREAKING CHANGE` is major, other
-non-housekeeping commits are patches, and docs/chore/ci/test/style/build/refactor alone release
-nothing). It commits `chore(release): vX.Y.Z`, tags it, builds both store archives with the
-`production` profile (EAS assigns build numbers) and submits them with `eas submit`. The store
-credentials stay in EAS, not in GitHub.
-
-It runs on its own only when the repository variable `STORE_RELEASES=true`. Before setting it:
-
-- App Store Connect: create the app, put its Apple ID in `eas.json` as
-  `submit.production.ios.ascAppId`, and set up an App Store Connect API key in EAS
-  (`eas credentials -p ios`).
-- Google Play: create the app, upload the first build by hand, and assign a Google service
-  account to the app's submissions in EAS (`eas credentials -p android`).
-- Create the `production-release` environment with `EXPO_TOKEN`.
-
-A manual run (Actions > Release > Run workflow) works with the variable off, to cut one release.
+Still to do: an A record for `everycode.cobular.com` → 4.155.111.147 (Buttercup's jumpbox), and
+merging unrealJune/buttercup#69 (its owner merges; merging there deploys).

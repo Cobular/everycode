@@ -30,7 +30,11 @@ in the PR description instead of quietly diverging.
   theme. Never invert or recolour a code to match the theme.
 - **Copy:** minimal. No explanatory footnotes. A code's secondary line is
   `<format> · <type>`.
-- **Secrets:** `.env` holds `EXPO_TOKEN` for local EAS commands. Never print, log or
-  commit it. Load it with `set -a; . ./.env; set +a` when an `eas` command needs it.
+- **Builds:** no EAS. `bunx expo prebuild` generates the native projects and fastlane
+  (`fastlane/Fastfile`, Ruby from `.ruby-version`, `bundle exec fastlane ...`) builds, signs and
+  ships them. See [docs/pipelines.md](docs/pipelines.md).
+- **Secrets:** signing material lives in `crypt-o-graphic/signing` (fastlane match, encrypted)
+  and in GitHub environment secrets. Never print, log or commit a credential, and never run a
+  credential-handling tool in CI except through `scripts/ci/fastlane-ci.sh`.
 - **License:** AGPL-3.0-or-later. Record third-party licences (zxing-cpp Apache-2.0,
   zint BSD-3, bwip-js MIT/OFL fonts) in `THIRD_PARTY_NOTICES.md` when you add them.
