@@ -1,7 +1,8 @@
 // Scan (DESIGN.md, "Scan"): the camera full screen, outlines on every code, the top bar
 // (torch, format filter, scan from a photo), Batch and zoom above the result card, and the
 // card, the several-codes list or the batch tray. Every scan saves to the library unless
-// Settings say otherwise. Dark in both modes.
+// Settings say otherwise. Dark in both modes. In the wide layout it is embedded in the detail
+// pane, where the shell handles pasted and dropped images.
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -78,7 +79,15 @@ function useAppActive(): boolean {
   return active;
 }
 
-export function ScanScreen() {
+export interface ScanScreenProps {
+  /** Wide layout: shown in the detail pane next to the library list. */
+  embedded?: {
+    /** Opens a saved code in the detail pane (Details on the card). */
+    onOpenCode(id: string): void;
+  };
+}
+
+export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings } = useSettings();
@@ -172,7 +181,9 @@ export function ScanScreen() {
 
   const openDetails = async (code: SeenCode, source: ScanSource) => {
     const id = await ensureSaved(code, source);
-    if (id) router.push({ pathname: '/code/[id]', params: { id } });
+    if (!id) return;
+    if (embedded) embedded.onOpenCode(id);
+    else router.push({ pathname: '/code/[id]', params: { id } });
   };
 
   // Reading -----------------------------------------------------------------------------------
@@ -235,7 +246,8 @@ export function ScanScreen() {
     onDecoded: (image) => handleImage(image, 'paste'),
     onError: () => showNotice('No code found', false),
     options: decodeOptions,
-    enabled: focused,
+    // The wide shell listens for pastes and drops across the whole window.
+    enabled: focused && !embedded,
   });
 
   // Controls ----------------------------------------------------------------------------------
@@ -415,7 +427,10 @@ export function ScanScreen() {
         style={[StyleSheet.absoluteFill, styles.bottomArea]}
         pointerEvents="box-none"
       >
-        <View style={[styles.bottom, { paddingBottom: BOTTOM_CLEARANCE }]} pointerEvents="box-none">
+        <View
+          style={[styles.bottom, { paddingBottom: embedded ? 16 : BOTTOM_CLEARANCE }]}
+          pointerEvents="box-none"
+        >
           {granted && (
             <View style={styles.controls} pointerEvents="box-none">
               <GlassButton

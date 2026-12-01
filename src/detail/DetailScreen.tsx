@@ -1,10 +1,13 @@
 // Detail (DESIGN.md, "Detail"): top bar (back, Edit, Star, Share), then the hero card, the
 // name and type, parsed fields, the raw text, the bytes, the symbol table, scan history, notes,
-// "Copy everything as JSON" and Delete.
+// "Copy everything as JSON" and Delete. In the wide layout it is embedded in the detail pane
+// (no back button), with the code card next to the parsed fields and the text and bytes next
+// to the symbol table ("Wide layout extras").
 import * as Clipboard from 'expo-clipboard';
 import { type Href, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   Share,
@@ -46,6 +49,12 @@ import { BytesSection, TextSection } from './RawSections';
 
 const MAX_WIDTH = 700;
 const HERO_2D = 206;
+/** The embedded pane's width from which sections pair up in two columns. */
+const TWO_COLUMN_MIN = 640;
+/** The hero card's column in two-column layout: a 260 card plus the screen margins. */
+const HERO_COLUMN = 260 + 2 * spacing.screenMargin;
+/** A titled grouped section's card starts below its 18 margin, header line and 7 gap. */
+const FIELDS_CARD_TOP = 18 + 16 + 7;
 
 function sizePill(code: Code, render: RenderResult | null): string | null {
   if (code.kind === 'created') return render?.ok ? (render.sizeLabel ?? null) : null;
@@ -68,7 +77,16 @@ function ecPill(code: Code, render: RenderResult | null): string | null {
   return ec ? `EC ${ec}` : null;
 }
 
-export function DetailScreen({ id }: { id: string }) {
+export interface DetailScreenProps {
+  id: string;
+  /** Wide layout: shown in the detail pane, without a back button. */
+  embedded?: {
+    /** The code was deleted; the pane should show something else. */
+    onDeleted(): void;
+  };
+}
+
+export function DetailScreen({ id, embedded }: DetailScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -84,6 +102,7 @@ export function DetailScreen({ id }: { id: string }) {
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const pendingNotes = useRef<string | null>(null);
+  const [paneWidth, setPaneWidth] = useState(0);
 
   useEffect(() => {
     if (!store) return;
@@ -109,19 +128,38 @@ export function DetailScreen({ id }: { id: string }) {
     [store, id]
   );
 
+  // Embedded, a code deleted elsewhere (a swipe in the list) hands the pane back.
+  const onMissing = embedded?.onDeleted;
+  useEffect(() => {
+    if (code === null) onMissing?.();
+  }, [code, onMissing]);
+
   const goBack = () => {
-    if (router.canGoBack()) router.back();
+    if (embedded) embedded.onDeleted();
+    else if (router.canGoBack()) router.back();
     else router.replace('/library');
   };
 
+  const backButton = embedded ? null : (
+    <TopBarButton onPress={goBack} accessibilityLabel="Back">
+      <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
+    </TopBarButton>
+  );
+  // Measured on the loading view too: on web the loaded view reuses its element, whose size
+  // does not change, so it would never report a layout of its own.
+  const onLayout = embedded
+    ? (e: LayoutChangeEvent) => setPaneWidth(e.nativeEvent.layout.width)
+    : undefined;
+  const topBarStyle = [
+    styles.topBar,
+    embedded ? styles.embeddedTopBar : null,
+    { paddingTop: insets.top + (embedded ? 8 : 0) },
+  ];
+
   if (!code) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        <View style={[styles.topBar, { paddingTop: insets.top }]}>
-          <TopBarButton onPress={goBack} accessibilityLabel="Back">
-            <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
-          </TopBarButton>
-        </View>
+      <View style={[styles.screen, { backgroundColor: colors.background }]} onLayout={onLayout}>
+        <View style={topBarStyle}>{backButton}</View>
         {code === null && (
           <Text style={[typography.body, styles.missing, { color: colors.secondaryText }]}>
             Not found
@@ -133,8 +171,9 @@ export function DetailScreen({ id }: { id: string }) {
 
   const parsed = parseCode(code);
   const shape = getFormat(code.format)?.shape ?? 'matrix';
-  const contentWidth = Math.min(windowWidth, MAX_WIDTH);
-  const heroInner = contentWidth - 2 * spacing.screenMargin - 32;
+  const contentWidth = embedded ? paneWidth || windowWidth : Math.min(windowWidth, MAX_WIDTH);
+  const twoColumns = !!embedded && contentWidth >= TWO_COLUMN_MIN;
+  const heroInner = (twoColumns ? HERO_COLUMN : contentWidth) - 2 * spacing.screenMargin - 32;
   const secrets = parsed.fields.some((f) => f.secret);
 
   const copy = async (value: string, message = 'Copied') => {
@@ -213,12 +252,159 @@ export function DetailScreen({ id }: { id: string }) {
     render?.ok ? { version: render.version, modules: render.modules } : undefined
   );
 
+  const fieldsTitle = parsed.type === 'text' ? undefined : typeTitle(parsed.label);
+
+  // 1. Hero card
+  const hero = (
+    <View
+      style={[
+        styles.hero,
+        { backgroundColor: colors.card },
+        // Lines the card up with the parsed fields' card beside it.
+        twoColumns && { marginTop: fieldsTitle ? FIELDS_CARD_TOP : 18 },
+      ]}
+    >
+      <View style={styles.heroCode}>
+        {shape === 'matrix' ? (
+          <StoredCodeImage
+            code={code}
+            width={HERO_2D}
+            height={HERO_2D}
+            onRender={setRender}
+            accessibilityLabel={`${formatName(code.format)} code`}
+          />
+        ) : (
+          <StoredCodeImage
+            code={code}
+            width={Math.min(heroInner, 340)}
+            onRender={setRender}
+            accessibilityLabel={`${formatName(code.format)} code`}
+          />
+        )}
+      </View>
+      <View style={styles.pills}>
+        {pills.map((p) => (
+          <Text
+            key={p}
+            style={[styles.pill, { backgroundColor: colors.controlFill, color: colors.value }]}
+          >
+            {p}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.heroButtons}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/show/[id]', params: { id: code.id } })}
+          style={({ pressed }) => [
+            styles.heroButton,
+            { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Text style={[styles.heroButtonText, { color: colors.onAccent }]}>Show code</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void shareImage()}
+          style={({ pressed }) => [
+            styles.heroButton,
+            { backgroundColor: colors.controlFill, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Text style={[styles.heroButtonText, { color: colors.text }]}>Share image</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  // 2. Name and type
+  const nameBlock = (
+    <View style={[styles.nameBlock, twoColumns && styles.nameBlockWide]}>
+      <TextInput
+        accessibilityLabel="Name"
+        value={nameDraft ?? code.name ?? ''}
+        placeholder={code.autoName}
+        placeholderTextColor={colors.text}
+        onChangeText={setNameDraft}
+        onBlur={() => void commitName()}
+        onSubmitEditing={() => void commitName()}
+        returnKeyType="done"
+        style={[typography.detailTitle, styles.nameInput, { color: colors.text }]}
+      />
+      <Text style={[styles.typeLabel, { color: colors.secondaryText }]}>{parsed.label}</Text>
+    </View>
+  );
+
+  // 3. Parsed fields and the main action
+  const fields = (parsed.fields.length > 0 || hasMainAction(parsed)) && (
+    <GroupedSection title={fieldsTitle}>
+      {[
+        ...parsed.fields.map((f) => (
+          <FieldRow
+            key={f.key}
+            field={f}
+            revealed={revealed}
+            onReveal={() => setRevealed((r) => !r)}
+            onCopy={() => void copy(f.value)}
+          />
+        )),
+        ...(hasMainAction(parsed)
+          ? [
+              <Pressable
+                key="main-action"
+                accessibilityRole="button"
+                onPress={() => void mainAction()}
+                style={({ pressed }) => [
+                  styles.mainAction,
+                  pressed && { backgroundColor: colors.controlFill },
+                ]}
+              >
+                <Icon name={iconForType(parsed.type)} size={19} color={colors.accentText} />
+                <Text style={[styles.mainActionText, { color: colors.accentText }]}>
+                  {parsed.primaryAction?.label}
+                </Text>
+              </Pressable>,
+            ]
+          : []),
+      ]}
+    </GroupedSection>
+  );
+
+  // 4 and 5. Text and bytes
+  const raw = (
+    <>
+      <TextSection
+        text={code.text}
+        spans={parsed.spans}
+        revealed={revealed || !secrets}
+        onCopy={() => void copy(code.text)}
+      />
+      <BytesSection bytes={code.bytes} />
+    </>
+  );
+
+  // 6. Symbol, and a created code's options
+  const symbolSection = (
+    <>
+      <GroupedSection title="Symbol">
+        {symbol.map((r) => (
+          <KeyValueRow key={r.label} row={r} />
+        ))}
+      </GroupedSection>
+      {code.kind === 'created' && (
+        <GroupedSection title="Options">
+          {renderOptionRows(code.renderOptions).map((r) => (
+            <KeyValueRow key={r.label} row={r} />
+          ))}
+        </GroupedSection>
+      )}
+    </>
+  );
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.topBar, { paddingTop: insets.top }]}>
-        <TopBarButton onPress={goBack} accessibilityLabel="Back">
-          <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
-        </TopBarButton>
+    <View style={[styles.screen, { backgroundColor: colors.background }]} onLayout={onLayout}>
+      <View style={topBarStyle}>
+        {backButton}
         <View style={styles.spacer} />
         <TopBarButton
           onPress={() => router.push(`/editor?id=${encodeURIComponent(code.id)}` as Href)}
@@ -239,139 +425,34 @@ export function DetailScreen({ id }: { id: string }) {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
+        contentContainerStyle={[
+          styles.content,
+          embedded && styles.embeddedContent,
+          { paddingBottom: insets.bottom + 48 },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {/* 1. Hero card */}
-        <View style={[styles.hero, { backgroundColor: colors.card }]}>
-          <View style={styles.heroCode}>
-            {shape === 'matrix' ? (
-              <StoredCodeImage
-                code={code}
-                width={HERO_2D}
-                height={HERO_2D}
-                onRender={setRender}
-                accessibilityLabel={`${formatName(code.format)} code`}
-              />
-            ) : (
-              <StoredCodeImage
-                code={code}
-                width={Math.min(heroInner, 340)}
-                onRender={setRender}
-                accessibilityLabel={`${formatName(code.format)} code`}
-              />
-            )}
-          </View>
-          <View style={styles.pills}>
-            {pills.map((p) => (
-              <Text
-                key={p}
-                style={[styles.pill, { backgroundColor: colors.controlFill, color: colors.value }]}
-              >
-                {p}
-              </Text>
-            ))}
-          </View>
-          <View style={styles.heroButtons}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push({ pathname: '/show/[id]', params: { id: code.id } })}
-              style={({ pressed }) => [
-                styles.heroButton,
-                { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
-              ]}
-            >
-              <Text style={[styles.heroButtonText, { color: colors.onAccent }]}>Show code</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void shareImage()}
-              style={({ pressed }) => [
-                styles.heroButton,
-                { backgroundColor: colors.controlFill, opacity: pressed ? 0.8 : 1 },
-              ]}
-            >
-              <Text style={[styles.heroButtonText, { color: colors.text }]}>Share image</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* 2. Name and type */}
-        <View style={styles.nameBlock}>
-          <TextInput
-            accessibilityLabel="Name"
-            value={nameDraft ?? code.name ?? ''}
-            placeholder={code.autoName}
-            placeholderTextColor={colors.text}
-            onChangeText={setNameDraft}
-            onBlur={() => void commitName()}
-            onSubmitEditing={() => void commitName()}
-            returnKeyType="done"
-            style={[typography.detailTitle, styles.nameInput, { color: colors.text }]}
-          />
-          <Text style={[styles.typeLabel, { color: colors.secondaryText }]}>{parsed.label}</Text>
-        </View>
-
-        {/* 3. Parsed fields and the main action */}
-        {(parsed.fields.length > 0 || hasMainAction(parsed)) && (
-          <GroupedSection title={parsed.type === 'text' ? undefined : typeTitle(parsed.label)}>
-            {[
-              ...parsed.fields.map((f) => (
-                <FieldRow
-                  key={f.key}
-                  field={f}
-                  revealed={revealed}
-                  onReveal={() => setRevealed((r) => !r)}
-                  onCopy={() => void copy(f.value)}
-                />
-              )),
-              ...(hasMainAction(parsed)
-                ? [
-                    <Pressable
-                      key="main-action"
-                      accessibilityRole="button"
-                      onPress={() => void mainAction()}
-                      style={({ pressed }) => [
-                        styles.mainAction,
-                        pressed && { backgroundColor: colors.controlFill },
-                      ]}
-                    >
-                      <Icon name={iconForType(parsed.type)} size={19} color={colors.accentText} />
-                      <Text style={[styles.mainActionText, { color: colors.accentText }]}>
-                        {parsed.primaryAction?.label}
-                      </Text>
-                    </Pressable>,
-                  ]
-                : []),
-            ]}
-          </GroupedSection>
-        )}
-
-        {/* 4. Text */}
-        <TextSection
-          text={code.text}
-          spans={parsed.spans}
-          revealed={revealed || !secrets}
-          onCopy={() => void copy(code.text)}
-        />
-
-        {/* 5. Bytes */}
-        <BytesSection bytes={code.bytes} />
-
-        {/* 6. Symbol */}
-        <GroupedSection title="Symbol">
-          {symbol.map((r) => (
-            <KeyValueRow key={r.label} row={r} />
-          ))}
-        </GroupedSection>
-
-        {code.kind === 'created' && (
-          <GroupedSection title="Options">
-            {renderOptionRows(code.renderOptions).map((r) => (
-              <KeyValueRow key={r.label} row={r} />
-            ))}
-          </GroupedSection>
+        {twoColumns ? (
+          <>
+            {nameBlock}
+            <View style={styles.columns}>
+              <View style={styles.heroColumn}>{hero}</View>
+              <View style={[styles.column, styles.secondColumn]}>{fields}</View>
+            </View>
+            <View style={styles.columns}>
+              <View style={[styles.column, styles.rawColumn]}>{raw}</View>
+              <View style={[styles.column, styles.secondColumn]}>{symbolSection}</View>
+            </View>
+          </>
+        ) : (
+          <>
+            {hero}
+            {nameBlock}
+            {fields}
+            {raw}
+            {symbolSection}
+          </>
         )}
 
         {/* 7. Scan history */}
@@ -511,9 +592,17 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH,
     alignSelf: 'center',
   },
+  embeddedTopBar: { maxWidth: '100%', paddingHorizontal: 24 },
   spacer: { flex: 1 },
   missing: { textAlign: 'center', marginTop: 80 },
   content: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
+  embeddedContent: { maxWidth: '100%', paddingHorizontal: 8 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start' },
+  column: { flexBasis: 0, minWidth: 0 },
+  heroColumn: { width: HERO_COLUMN },
+  // Each column's cards keep their own 16 margins; overlapping one margin leaves a 16 gap.
+  secondColumn: { flexGrow: 1, marginLeft: -spacing.screenMargin },
+  rawColumn: { flexGrow: 1.6 },
   hero: {
     marginTop: 12,
     marginHorizontal: spacing.screenMargin,
@@ -544,6 +633,7 @@ const styles = StyleSheet.create({
   },
   heroButtonText: { fontSize: 15, fontWeight: '600' },
   nameBlock: { paddingTop: 20, paddingHorizontal: 20, gap: 3 },
+  nameBlockWide: { paddingTop: 4 },
   nameInput: { padding: 0, margin: 0, outlineColor: 'transparent', outlineWidth: 0 },
   typeLabel: { fontSize: 15 },
   fieldRow: {

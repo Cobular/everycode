@@ -45,7 +45,10 @@ export type IconName =
   | 'chevron-left'
   | 'trash'
   | 'rotate'
-  | 'circle';
+  | 'circle'
+  | 'viewfinder'
+  | 'books'
+  | 'plus-square';
 
 const SF: Record<IconName, SFSymbol> = {
   torch: 'flashlight.off.fill',
@@ -86,6 +89,9 @@ const SF: Record<IconName, SFSymbol> = {
   trash: 'trash',
   rotate: 'rotate.right',
   circle: 'circle',
+  viewfinder: 'barcode.viewfinder',
+  books: 'books.vertical',
+  'plus-square': 'plus.square',
 };
 
 const STAR = 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z';
@@ -281,6 +287,28 @@ function Outline({ name, color }: { name: IconName; color: string }) {
       return <Path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4" />;
     case 'circle':
       return <Circle cx={12} cy={12} r={9.5} />;
+    case 'viewfinder':
+      return (
+        <>
+          <Path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16" />
+          <Path d="M7.5 8v8M10 8v8M13 8v8M16.5 8v8" />
+        </>
+      );
+    case 'books':
+      return (
+        <>
+          <Rect x={3.5} y={4} width={4.5} height={16} rx={1} />
+          <Rect x={8} y={6} width={4.5} height={14} rx={1} />
+          <Path d="M14.2 7.4l3.9-1 3 12.4-3.9 1z" />
+        </>
+      );
+    case 'plus-square':
+      return (
+        <>
+          <Rect x={3.5} y={3.5} width={17} height={17} rx={4} />
+          <Path d="M12 8v8M8 12h8" />
+        </>
+      );
   }
 }
 

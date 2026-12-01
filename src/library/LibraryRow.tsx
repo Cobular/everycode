@@ -15,6 +15,7 @@ import { radii, typography, useTheme } from '@/ui/theme';
 
 const THUMB = 46;
 const ACTION_WIDTH = 78;
+const ACTIVE_SECONDARY = 'rgba(255,255,255,0.85)';
 const NO_QUIET_ZONE = { quietZone: false } as const;
 
 /** A swipe action, hidden until the row moves so its colour never shows at the card's corners. */
@@ -53,6 +54,8 @@ export interface LibraryRowProps {
   last: boolean;
   selecting: boolean;
   selected: boolean;
+  /** Wide layout: this code is open in the detail pane. */
+  active?: boolean;
   onOpen(code: Code): void;
   onShow(code: Code): void;
   onToggleSelect(code: Code): void;
@@ -67,6 +70,7 @@ export const LibraryRow = memo(function LibraryRow({
   last,
   selecting,
   selected,
+  active = false,
   onOpen,
   onShow,
   onToggleSelect,
@@ -76,6 +80,9 @@ export const LibraryRow = memo(function LibraryRow({
   const { colors, scheme } = useTheme();
   const swipe = useRef<SwipeableMethods>(null);
   const name = displayName(code);
+  const background = active ? colors.accent : colors.card;
+  const titleColor = active ? colors.onAccent : colors.text;
+  const secondaryColor = active ? ACTIVE_SECONDARY : colors.secondaryText;
   const corners = {
     borderTopLeftRadius: first ? radii.groupedCard : 0,
     borderTopRightRadius: first ? radii.groupedCard : 0,
@@ -98,7 +105,7 @@ export const LibraryRow = memo(function LibraryRow({
   );
 
   return (
-    <View style={[styles.outer, corners, { backgroundColor: colors.card }]}>
+    <View style={[styles.outer, corners, { backgroundColor: background }]}>
       {!first && <View style={[styles.separator, { backgroundColor: colors.separator }]} />}
       <ReanimatedSwipeable
         ref={swipe}
@@ -114,13 +121,13 @@ export const LibraryRow = memo(function LibraryRow({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${name}, ${codeSecondaryLine(code)}`}
-          accessibilityState={selecting ? { selected } : undefined}
+          accessibilityState={selecting ? { selected } : active ? { selected: true } : undefined}
           onPress={() => (selecting ? onToggleSelect(code) : onOpen(code))}
           onLongPress={selecting ? undefined : () => onShow(code)}
           delayLongPress={400}
           style={({ pressed }) => [
             styles.row,
-            { backgroundColor: pressed ? colors.controlFill : colors.card },
+            { backgroundColor: pressed && !active ? colors.controlFill : background },
           ]}
         >
           {selecting && (
@@ -148,19 +155,23 @@ export const LibraryRow = memo(function LibraryRow({
             />
           </View>
           <View style={styles.text}>
-            <Text numberOfLines={1} style={[typography.rowTitle, { color: colors.text }]}>
+            <Text numberOfLines={1} style={[typography.rowTitle, { color: titleColor }]}>
               {name}
             </Text>
-            <Text numberOfLines={1} style={[typography.secondary, { color: colors.secondaryText }]}>
+            <Text numberOfLines={1} style={[typography.secondary, { color: secondaryColor }]}>
               {codeSecondaryLine(code)}
             </Text>
           </View>
           <View style={styles.meta}>
-            <Text style={[typography.secondary, { color: colors.secondaryText }]}>
+            <Text style={[typography.secondary, { color: secondaryColor }]}>
               {rowTimeLabel(code.lastUsedAt, now)}
             </Text>
             {code.starred ? (
-              <Icon name="star-fill" size={15} color={colors.accentText} />
+              <Icon
+                name="star-fill"
+                size={15}
+                color={active ? colors.onAccent : colors.accentText}
+              />
             ) : code.scanCount > 1 ? (
               <Text
                 accessibilityLabel={`Scanned ${code.scanCount} times`}

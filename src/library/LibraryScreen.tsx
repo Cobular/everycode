@@ -2,7 +2,7 @@
 // and export; a search field and filter chips; rows grouped by Today, Yesterday, This week,
 // then month.
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -36,8 +36,30 @@ import { spacing, typography, useTheme } from '@/ui/theme';
 import { EmptyLibrary } from './EmptyLibrary';
 import { LibraryRow } from './LibraryRow';
 
+/** The library's search field, which the wide layout focuses on ⌘F. */
+export type SearchInput = ComponentRef<typeof TextInput>;
+
+/**
+ * The wide layout's list pane (DESIGN.md, "Layout and navigation"): the sidebar holds the
+ * filters and Settings, and the shell holds which code is open.
+ */
+export interface LibraryPane {
+  filter: LibraryFilterId;
+  /** The code open in the detail pane, highlighted in the list. */
+  activeId: string | null;
+  onOpen(code: Code): void;
+  onScan(): void;
+  onCreate(): void;
+  /** Every code in the list, in display order, after each load (for the arrow keys). */
+  onCodes(codes: readonly Code[]): void;
+  searchRef: RefObject<SearchInput | null>;
+}
+
 // On web the tabs float at the top of the window (expo-router native tabs), above the content.
 const WEB_TAB_BAR = Platform.OS === 'web' ? 64 : 0;
+
+/** The wide layout's list, so keyboard handling can tell a list row from other buttons. */
+export const LIBRARY_LIST_ID = 'library-list';
 
 const SORTS: readonly { value: LibrarySort; label: string }[] = [
   { value: 'recent', label: 'Most recent' },
@@ -52,7 +74,7 @@ interface Loaded {
   now: Date;
 }
 
-export function LibraryScreen() {
+export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
   const router = useRouter();
   const openSettings = useOpenSettings();
   const insets = useSafeAreaInsets();
@@ -61,11 +83,13 @@ export function LibraryScreen() {
   const revision = useLibraryRevision();
 
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<LibraryFilterId>('all');
+  const [ownFilter, setFilter] = useState<LibraryFilterId>('all');
+  const filter = pane?.filter ?? ownFilter;
   const [sort, setSort] = useState<LibrarySort>('recent');
   const [data, setData] = useState<Loaded | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const listRef = useRef<SectionList<Code, { title: string; data: Code[] }>>(null);
 
   useEffect(() => {
     if (!store) return;
@@ -81,6 +105,26 @@ export function LibraryScreen() {
     };
   }, [store, revision, search, filter, sort]);
 
+  const onCodes = pane?.onCodes;
+  useEffect(() => {
+    if (data) onCodes?.(data.groups.flatMap((g) => g.items));
+  }, [data, onCodes]);
+
+  // Keeps the open code in view as the arrow keys move through the list.
+  const activeId = pane?.activeId ?? null;
+  useEffect(() => {
+    if (!activeId || !data) return;
+    const sectionIndex = data.groups.findIndex((g) => g.items.some((c) => c.id === activeId));
+    if (sectionIndex < 0) return;
+    const itemIndex = data.groups[sectionIndex]!.items.findIndex((c) => c.id === activeId);
+    listRef.current?.scrollToLocation({
+      sectionIndex,
+      itemIndex,
+      viewPosition: 0.5,
+      animated: false,
+    });
+  }, [activeId, data]);
+
   const run = async (task: () => Promise<void>) => {
     try {
       await task();
@@ -94,7 +138,8 @@ export function LibraryScreen() {
 
   // Row actions -------------------------------------------------------------------------------
 
-  const open = (code: Code) => router.push({ pathname: '/code/[id]', params: { id: code.id } });
+  const open = (code: Code) =>
+    pane ? pane.onOpen(code) : router.push({ pathname: '/code/[id]', params: { id: code.id } });
   const show = (code: Code) => {
     hapticSelection();
     router.push({ pathname: '/show/[id]', params: { id: code.id } });
@@ -195,7 +240,7 @@ export function LibraryScreen() {
   const empty = data !== null && data.total === 0;
 
   const topBar = (
-    <View style={[styles.topBar, { paddingTop: insets.top + WEB_TAB_BAR }]}>
+    <View style={[styles.topBar, { paddingTop: insets.top + (pane ? 8 : WEB_TAB_BAR) }]}>
       {selecting ? (
         <>
           <TopBarButton
@@ -224,9 +269,19 @@ export function LibraryScreen() {
         </>
       ) : (
         <>
-          <TopBarButton onPress={openSettings} accessibilityLabel="Settings">
-            <Icon name="gear" size={20} color={colors.text} />
-          </TopBarButton>
+          {pane ? (
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={[styles.paneTitle, { color: colors.text }]}
+            >
+              Library
+            </Text>
+          ) : (
+            <TopBarButton onPress={openSettings} accessibilityLabel="Settings">
+              <Icon name="gear" size={20} color={colors.text} />
+            </TopBarButton>
+          )}
           <View style={styles.spacer} />
           {!empty && (
             <>
@@ -245,7 +300,13 @@ export function LibraryScreen() {
     </View>
   );
 
-  const title = (
+  const title = pane ? (
+    selecting && chosen.length > 0 ? (
+      <Text style={[typography.secondary, styles.paneSelected, { color: colors.secondaryText }]}>
+        {`${chosen.length} selected`}
+      </Text>
+    ) : null
+  ) : (
     <Text
       accessibilityRole="header"
       style={[typography.largeTitle, styles.title, { color: colors.text }]}
@@ -260,8 +321,8 @@ export function LibraryScreen() {
         {topBar}
         {title}
         <EmptyLibrary
-          onScan={() => router.navigate('/')}
-          onCreate={() => router.navigate('/create')}
+          onScan={pane ? pane.onScan : () => router.navigate('/')}
+          onCreate={pane ? pane.onCreate : () => router.navigate('/create')}
           onImport={() => void importBackup()}
         />
       </View>
@@ -274,6 +335,7 @@ export function LibraryScreen() {
       <View style={[styles.search, { backgroundColor: colors.searchField }]}>
         <Icon name="search" size={18} color={colors.secondaryText} weight={2} />
         <TextInput
+          ref={pane?.searchRef}
           value={search}
           onChangeText={setSearch}
           placeholder="Search text, names, notes"
@@ -286,42 +348,44 @@ export function LibraryScreen() {
           style={[styles.searchInput, { color: colors.text }]}
         />
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chips}
-        accessibilityRole="tablist"
-      >
-        {LIBRARY_FILTERS.map((f) => {
-          const on = f.id === filter;
-          return (
-            <Pressable
-              key={f.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              onPress={() => setFilter(f.id)}
-              style={[
-                styles.chip,
-                on
-                  ? { backgroundColor: colors.accent, borderColor: colors.accent }
-                  : {
-                      backgroundColor: colors.card,
-                      borderColor: scheme === 'dark' ? colors.separator : '#D1D1D6',
-                    },
-              ]}
-            >
-              <Text
+      {!pane && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          accessibilityRole="tablist"
+        >
+          {LIBRARY_FILTERS.map((f) => {
+            const on = f.id === filter;
+            return (
+              <Pressable
+                key={f.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setFilter(f.id)}
                 style={[
-                  styles.chipText,
-                  { color: on ? colors.onAccent : colors.text, fontWeight: on ? '600' : '500' },
+                  styles.chip,
+                  on
+                    ? { backgroundColor: colors.accent, borderColor: colors.accent }
+                    : {
+                        backgroundColor: colors.card,
+                        borderColor: scheme === 'dark' ? colors.separator : '#D1D1D6',
+                      },
                 ]}
               >
-                {f.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: on ? colors.onAccent : colors.text, fontWeight: on ? '600' : '500' },
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
     </View>
   );
 
@@ -331,13 +395,16 @@ export function LibraryScreen() {
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       {topBar}
       <SectionList
+        ref={listRef}
+        nativeID={pane ? LIBRARY_LIST_ID : undefined}
         sections={sections}
+        onScrollToIndexFailed={() => {}}
         keyExtractor={(c) => c.id}
         ListHeaderComponent={header}
         stickySectionHeadersEnabled={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + (pane ? 24 : 120) }}
         renderSectionHeader={({ section }) =>
           section.title ? (
             <Text
@@ -362,6 +429,7 @@ export function LibraryScreen() {
             last={index === section.data.length - 1}
             selecting={selecting}
             selected={selected.has(item.id)}
+            active={!selecting && item.id === activeId}
             onOpen={open}
             onShow={show}
             onToggleSelect={toggleSelect}
@@ -393,6 +461,8 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   disabled: { opacity: 0.4 },
   title: { marginTop: 2, paddingHorizontal: 20, letterSpacing: 0.2 },
+  paneTitle: { fontSize: 26, fontWeight: '700', flexShrink: 1, paddingLeft: 4 },
+  paneSelected: { paddingHorizontal: 20, paddingTop: 2 },
   search: {
     marginTop: 10,
     marginHorizontal: spacing.screenMargin,
