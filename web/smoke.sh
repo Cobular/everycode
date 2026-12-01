@@ -24,7 +24,7 @@ check() {
   local path="$1" want_status="$2" want_type="$3"
   shift 3
   local headers status type
-  headers="$(curl -sS -o /dev/null -D - "${base}${path}" | tr -d '\r')"
+  headers="$(curl --globoff -sS -o /dev/null -D - "${base}${path}" | tr -d '\r')"
   status="$(awk 'NR == 1 { print $2 }' <<<"$headers")"
   type="$(awk -F': ' 'tolower($1) == "content-type" { print $2 }' <<<"$headers")"
   if [[ "$status" != "$want_status" || "$type" != "$want_type"* ]]; then
