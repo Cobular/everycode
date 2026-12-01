@@ -4,8 +4,8 @@
  */
 import { formatName } from './formats';
 import { type Code, displayName } from './model';
-import { type ParsedType, TYPE_NAMES } from './parsers/types';
-import { secondaryLine } from './secondary-line';
+import type { ParsedType } from './parsers/types';
+import { secondaryLine, typeName } from './secondary-line';
 
 export type LibraryFilterId =
   'all' | 'scanned' | 'created' | 'starred' | 'wifi' | 'links' | 'products';
@@ -35,10 +35,12 @@ export function libraryFilter(id: LibraryFilterId): LibraryFilter {
 export type LibrarySort = 'recent' | 'oldest' | 'name' | 'most-scanned';
 
 /** `<format> · <type>`, plus "created" for created codes (DESIGN.md, "Copy"). */
-export function codeSecondaryLine(code: Pick<Code, 'format' | 'parsedType' | 'kind'>): string {
+export function codeSecondaryLine(
+  code: Pick<Code, 'format' | 'parsedType' | 'kind' | 'text'>
+): string {
   return secondaryLine(
     formatName(code.format),
-    TYPE_NAMES[code.parsedType] ?? '',
+    typeName(code.parsedType, code.text),
     code.kind === 'created' ? 'created' : ''
   );
 }

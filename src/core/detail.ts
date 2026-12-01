@@ -16,6 +16,7 @@ import {
 import { formatName, getFormat } from './formats';
 import { type Code, displayName, parseCode, type Scan, type ScanSource } from './model';
 import { TYPE_NAMES } from './parsers/types';
+import { typeName } from './secondary-line';
 
 export interface DetailRow {
   label: string;
@@ -341,7 +342,7 @@ export function codeJson(code: Code, scans: readonly Scan[], now = new Date()): 
  * secret such as a Wi-Fi password, shows its type instead.
  */
 export function showCodeLine(code: Pick<Code, 'format' | 'parsedType' | 'text'>, max = 40): string {
-  let data = TYPE_NAMES[code.parsedType] ?? '';
+  let data = typeName(code.parsedType, code.text);
   if (code.parsedType === 'text' || code.parsedType === 'isbn') {
     const flat = code.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
     data = flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
