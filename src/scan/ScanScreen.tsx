@@ -260,14 +260,8 @@ export function ScanScreen() {
     if (hit) apply(selectKey(sessionRef.current, hit.key));
   };
 
-  const onCardAction = async (code: SeenCode, action: CardAction, actions: CardAction[]) => {
-    const copy = actions.find((a) => a.id === 'copy');
-    const outcome = await performCardAction(
-      action,
-      copy?.id === 'copy' && code.parsedType === 'wifi' && copy.label === 'Copy password'
-        ? copy.value
-        : ''
-    );
+  const onCardAction = async (code: SeenCode, action: CardAction) => {
+    const outcome = await performCardAction(action, code.result.text);
     if (outcome.kind === 'details')
       await openDetails(code, sessionRef.current.card?.source ?? 'camera');
     else if (outcome.notice) showNotice(outcome.notice);
@@ -313,7 +307,7 @@ export function ScanScreen() {
         actions={actions}
         saved={!!savedIds[code.key]}
         notice={notice?.inCard ? notice.text : null}
-        onAction={(a) => void onCardAction(code, a, actions)}
+        onAction={(a) => void onCardAction(code, a)}
         onDetails={() => void openDetails(code, card.source)}
         onSave={() => void saveCodes([code], card.source)}
         onRename={(name) => void rename(code, card.source, name)}
