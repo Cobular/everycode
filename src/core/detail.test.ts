@@ -10,6 +10,7 @@ import {
   symbolRows,
   textEncodingLabel,
   versionLabel,
+  wrapDetailName,
 } from './detail';
 import { buildCreatedCode, planScan } from './identity';
 import { renderStoredCode } from './render';
@@ -30,6 +31,39 @@ const scanned = (result = WIFI_SCAN) =>
   }).code;
 const rows = (r: { label: string; value: string }[]) =>
   Object.fromEntries(r.map((x) => [x.label, x.value]));
+
+describe('wrapDetailName', () => {
+  it('offers breaks after URL delimiters without splitting the scheme or escaped characters', () => {
+    const url = 'https://docs.expo.dev/router/typed-routes?source=qr_code&path=%2Fdetail';
+    expect(wrapDetailName(url, false).split('\u200b')).toEqual([
+      'https://',
+      'docs.',
+      'expo.',
+      'dev/',
+      'router/',
+      'typed-',
+      'routes?',
+      'source=qr_',
+      'code&',
+      'path=%2Fdetail',
+    ]);
+  });
+
+  it('wraps scheme-less automatic and custom link names', () => {
+    expect(wrapDetailName('localhost/router/typed-routes', true)).toBe(
+      'localhost/\u200brouter/\u200btyped-\u200broutes'
+    );
+    expect(wrapDetailName('docs.expo.dev/router/typed-routes', false)).toBe(
+      'docs.\u200bexpo.\u200bdev/\u200brouter/\u200btyped-\u200broutes'
+    );
+  });
+
+  it('leaves a descriptive name and a plain identifier alone', () => {
+    for (const name of ['Expo Router / Typed routes - reference', 'GYM-0042-7781']) {
+      expect(wrapDetailName(name, false)).toBe(name);
+    }
+  });
+});
 
 describe('symbolRows', () => {
   it('lists a scanned QR code the way the decoder reported it', () => {
