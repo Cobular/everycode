@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { getZxingWebReader } from '../../modules/zxing/src/web/client';
-import { resultsToView, type Size } from './geometry';
-import { createResultGate } from './resultGate';
+import type { Size } from './geometry';
+import { codesInView, createCodeTracker } from './tracker';
 import type { ScannerViewProps } from './types';
 import { reportCameraOutcome, statusFromCameraError } from './useCameraPermission.web';
 import { applyTorchAndZoom, cameraInfo, facesUser, openCamera, stopCamera } from './web/camera';
@@ -28,7 +28,7 @@ export function cameraErrorMessage(error: unknown): string {
 }
 
 export function ScannerView({
-  onResults,
+  onCodes,
   paused = false,
   active = true,
   torch = false,
@@ -43,23 +43,23 @@ export function ScannerView({
   const [view, setView] = useState<Size>({ width: 0, height: 0 });
   const [mirrored, setMirrored] = useState(false);
 
-  const latest = useRef({ onResults, onError, onCameraInfo, view, mirrored, paused });
+  const latest = useRef({ onCodes, onError, onCameraInfo, view, mirrored, paused });
   useEffect(() => {
-    latest.current = { onResults, onError, onCameraInfo, view, mirrored, paused };
+    latest.current = { onCodes, onError, onCameraInfo, view, mirrored, paused };
   });
 
-  // Created in an effect: the gate's callback reads the latest props.
-  const gate = useRef<ReturnType<typeof createResultGate> | null>(null);
+  // Created in an effect: the tracker's callback reads the latest props.
+  const tracker = useRef<ReturnType<typeof createCodeTracker> | null>(null);
   useEffect(() => {
-    const g = createResultGate((results, frame) => {
+    const t = createCodeTracker((codes, frame) => {
       const l = latest.current;
-      l.onResults(results, frame, resultsToView(results, frame, l.view, 'cover', l.mirrored));
+      l.onCodes(codesInView(codes, frame, l.view, l.mirrored), frame);
     });
-    gate.current = g;
-    return g.cancel;
+    tracker.current = t;
+    return t.cancel;
   }, []);
   useEffect(() => {
-    if (paused || !active) gate.current?.cancel();
+    if (paused || !active) tracker.current?.cancel();
   }, [paused, active]);
 
   // Open the camera while active; release it (the webcam light goes off) otherwise.
@@ -125,7 +125,7 @@ export function ScannerView({
           acceptsBitmaps: reader.acceptsBitmaps,
           read: (frame) => reader.readFrame(frame, options),
           isPaused: () => latest.current.paused,
-          onDecoded: (d) => gate.current?.push(d.results, { width: d.width, height: d.height }),
+          onDecoded: (d) => tracker.current?.push(d.results, { width: d.width, height: d.height }),
           onError: (message) => latest.current.onError?.(message),
         });
       },

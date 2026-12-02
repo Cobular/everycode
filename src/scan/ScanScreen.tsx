@@ -29,7 +29,7 @@ import { Icon } from '@/ui/Icon';
 import { accent, font, glass, withAlpha } from '@/ui/theme';
 
 import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
-import { type Corners, containsPoint, expandCorners, type Size } from './geometry';
+import { type Corners, containsPoint, expandCorners } from './geometry';
 import { performCardAction } from './performAction';
 import { pickAndDecodeImage } from './pickImage';
 import { ScannerView } from './ScannerView';
@@ -47,7 +47,7 @@ import {
   selectKey,
   setBatch,
 } from './session';
-import type { CameraInfo, DecodedImage } from './types';
+import type { CameraInfo, CodeInView, DecodedImage } from './types';
 import { useCameraPermission } from './useCameraPermission';
 import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
@@ -65,6 +65,9 @@ const BOTTOM_CLEARANCE = Platform.select({
 const ZOOM_STEPS = [0.5, 1, 2] as const;
 
 interface Outline {
+  /** The code's id in the camera frame (two copies of one code differ). */
+  id: string;
+  /** The code's key (session.resultKey), for its number and selection. */
   key: string;
   corners: Corners;
   /** `<format> · <type>` for the chip. */
@@ -223,17 +226,14 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     }
   };
 
-  const onResults = (results: ScanResult[], _frame: Size, inView: Corners[]) => {
-    const kept: { result: ScanResult; corners: Corners }[] = [];
-    results.forEach((result, i) => {
-      const corners = inView[i];
-      if (corners && acceptsResult(settings, result)) kept.push({ result, corners });
-    });
-    const codes = kept.map((k) => describe(k.result));
-    const next = codes.map((c, i) => ({
-      key: c.key,
-      corners: kept[i]!.corners,
-      label: c.secondary,
+  const onCodes = (inView: CodeInView[]) => {
+    const kept = inView.filter((c) => acceptsResult(settings, c.result));
+    const codes = kept.map((c) => describe(c.result));
+    const next = kept.map((c, i) => ({
+      id: c.id,
+      key: codes[i]!.key,
+      corners: c.corners,
+      label: codes[i]!.secondary,
     }));
     setOutlines((prev) => (next.length === 0 && prev.length === 0 ? prev : next));
     handleCodes(codes, 'camera');
@@ -394,7 +394,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
             torch={torch}
             zoom={zoom}
             formats={formats}
-            onResults={onResults}
+            onCodes={onCodes}
             onCameraInfo={(info) => {
               setCameraInfo(info);
               setCameraProblem(null);

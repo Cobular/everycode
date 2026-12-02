@@ -132,6 +132,14 @@ describe('single mode', () => {
     expect(outlineNumber(next.session, wifi.key)).toBe(2);
   });
 
+  it('keeps listed codes in place when a new code joins', () => {
+    const listed = receive(createSession(false), [book, gs1, url], 'camera').session;
+    // The reader reports codes in no fixed order; the Wi-Fi code is new.
+    const next = receive(listed, [wifi, url, book], 'camera').session;
+    expect(next.card?.kind).toBe('multi');
+    expect([book, url, wifi].map((c) => outlineNumber(next, c.key))).toEqual([1, 2, 3]);
+  });
+
   it('treats every code in a photo as new', () => {
     const s = receive(createSession(false), [wifi], 'camera').session;
     const r = receive(s, [wifi], 'photo');

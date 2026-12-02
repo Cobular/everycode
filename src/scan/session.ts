@@ -121,7 +121,8 @@ const keysOf = (card: ResultCard | null): string[] =>
  * - Single, one code: it becomes the result card and is saved.
  * - Single, several codes: the card lists them, nothing is saved until Open or Save all.
  *   While that list is up, frames that show only codes already on it leave it alone, so a
- *   code briefly lost does not replace the list.
+ *   code briefly lost does not replace the list. When a new code joins, the codes already
+ *   listed keep their place.
  */
 export function receive(
   session: ScanSession,
@@ -166,14 +167,19 @@ export function receive(
     return { session: { ...next, card }, fresh, save: isFresh || !same ? [code] : [] };
   }
 
+  // Codes already on the card keep their place, and so their numbers; new ones follow.
+  const place = new Map([...shown].map((key, i) => [key, i]));
+  const listed = [...unique].sort(
+    (a, b) => (place.get(a.key) ?? place.size) - (place.get(b.key) ?? place.size)
+  );
   const previous =
     session.card?.kind === 'multi' ? session.card.codes[session.card.selected]?.key : undefined;
   const selected = Math.max(
     0,
-    unique.findIndex((c) => c.key === previous)
+    listed.findIndex((c) => c.key === previous)
   );
   return {
-    session: { ...next, card: { kind: 'multi', codes: unique, selected, source } },
+    session: { ...next, card: { kind: 'multi', codes: listed, selected, source } },
     fresh,
     save: [],
   };

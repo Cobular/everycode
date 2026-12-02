@@ -12,6 +12,7 @@ import {
   toSvgPoints,
   useImagePasteAndDrop,
   type CameraInfo,
+  type CodeInView,
   type Corners,
   type DecodedImage,
   type Size,
@@ -56,10 +57,7 @@ function PhotoResult({ image }: { image: DecodedImage }) {
 
 function LiveCheck({ onResults }: { onResults: (r: ScanResult[]) => void }) {
   const { colors } = useTheme();
-  const [inView, setInView] = useState<{ results: ScanResult[]; corners: Corners[] }>({
-    results: [],
-    corners: [],
-  });
+  const [inView, setInView] = useState<CodeInView[]>([]);
   const [status, setStatus] = useState('Starting the camera…');
   const [info, setInfo] = useState<CameraInfo | null>(null);
   const [torch, setTorch] = useState(false);
@@ -74,17 +72,17 @@ function LiveCheck({ onResults }: { onResults: (r: ScanResult[]) => void }) {
             setStatus('Point the camera at a code.');
           }}
           onError={setStatus}
-          onResults={(results, frame: Size, corners) => {
-            setInView({ results, corners });
-            if (results.length > 0) {
-              setStatus(`${results.length} in ${frame.width}×${frame.height}`);
-              onResults(results);
+          onCodes={(codes, frame: Size) => {
+            setInView(codes);
+            if (codes.length > 0) {
+              setStatus(`${codes.length} in ${frame.width}×${frame.height}`);
+              onResults(codes.map((c) => c.result));
             }
           }}
         />
         <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-          {inView.corners.map((c, i) => (
-            <Outline key={i} corners={c} label={`${i + 1} ${inView.results[i]?.format ?? ''}`} />
+          {inView.map((c, i) => (
+            <Outline key={c.id} corners={c.corners} label={`${i + 1} ${c.result.format}`} />
           ))}
         </svg>
       </View>

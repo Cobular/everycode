@@ -23,6 +23,7 @@ export type {
   CameraInfo,
   CameraPermission,
   CameraPermissionStatus,
+  CodeInView,
   DecodedImage,
   ScannerViewProps,
 } from './types';
