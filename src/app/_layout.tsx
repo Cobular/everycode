@@ -1,6 +1,7 @@
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ComponentType } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { StoreProvider } from '@/data/StoreProvider';
@@ -37,12 +38,18 @@ function RootStack() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="settings"
-          options={{
-            presentation: 'formSheet',
-            sheetAllowedDetents: [1],
-            sheetGrabberVisible: true,
-            sheetCornerRadius: 34,
-          }}
+          // iOS: a page sheet. A formSheet sizes its first ScrollView to the whole sheet, ignoring
+          // the nested stack's header, so the bottom of Settings could not be scrolled into view.
+          options={
+            Platform.OS === 'ios'
+              ? { presentation: 'modal' }
+              : {
+                  presentation: 'formSheet',
+                  sheetAllowedDetents: [1],
+                  sheetGrabberVisible: true,
+                  sheetCornerRadius: 34,
+                }
+          }
         />
         <Stack.Screen name="code/[id]" />
         <Stack.Screen name="editor" options={{ presentation: 'modal' }} />

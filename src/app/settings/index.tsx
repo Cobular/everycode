@@ -75,7 +75,10 @@ export default function SettingsScreen() {
       notifyLibraryChanged();
     });
 
-  const version = Constants.expoConfig?.version ?? '';
+  const commit = Constants.expoConfig?.extra?.commit as string | undefined;
+  const version = [Constants.expoConfig?.version, commit && `(${commit})`]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
