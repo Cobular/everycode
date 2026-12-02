@@ -6,7 +6,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { LIBRARY_FILTERS, type LibraryFilterId } from '@/core';
 import type { FilterCounts } from '@/data/store';
 import { Icon, type IconName } from '@/ui/Icon';
-import { useTheme } from '@/ui/theme';
+import { emphasized, font, useTheme } from '@/ui/theme';
 
 import type { WideSection } from './model';
 
@@ -126,7 +126,10 @@ export function Sidebar({
                 <Text
                   style={[
                     styles.navText,
-                    { color: on ? colors.accentText : colors.text, fontWeight: on ? '600' : '500' },
+                    {
+                      color: on ? colors.accentText : colors.text,
+                      fontWeight: on ? emphasized : '400',
+                    },
                   ]}
                 >
                   {s.label}
@@ -164,7 +167,7 @@ export function Sidebar({
                   numberOfLines={1}
                   style={[
                     styles.filterText,
-                    { color: colors.text, fontWeight: on ? '600' : '500' },
+                    { color: colors.text, fontWeight: on ? emphasized : '400' },
                   ]}
                 >
                   {f.label}
@@ -223,7 +226,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   mark: { borderRadius: 7, overflow: 'hidden' },
-  brandText: { fontSize: 17, fontWeight: '700' },
+  brandText: font('headline'),
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 16 },
   group: { gap: 2 },
@@ -235,12 +238,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 10,
   },
-  navText: { fontSize: 15 },
+  navText: font('subheadline'),
   filtersHeader: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
+    ...font('footnote', 'emphasized'),
     paddingTop: 18,
     paddingHorizontal: 10,
     paddingBottom: 6,
@@ -252,8 +252,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 9,
   },
-  filterText: { flex: 1, fontSize: 14 },
-  count: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  filterText: { ...font('subheadline'), flex: 1 },
+  count: { ...font('footnote'), fontVariant: ['tabular-nums'] },
   drop: {
     borderWidth: 1.5,
     borderStyle: 'dashed',
@@ -263,6 +263,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  dropTitle: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  dropTitle: { ...font('footnote', 'emphasized'), textAlign: 'center' },
   settings: { marginTop: 8 },
 });

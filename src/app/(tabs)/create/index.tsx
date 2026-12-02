@@ -1,6 +1,6 @@
 // Create (DESIGN.md, "Create"): start with a data type, start with a format (or browse all of
 // them), and the codes made recently with Duplicate.
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +22,9 @@ import { useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
 import { useLibraryLock } from '@/lock/LibraryLock';
 import { CodeImage, StoredCodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
+import { NATIVE_HEADER } from '@/ui/TabStack';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { Txt } from '@/ui/Txt';
 import { useIsWide } from '@/wide/useIsWide';
 
 const START_FORMATS = startFormats();
@@ -70,22 +72,32 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
   const recent = useRecentCreated();
   // In the wide layout Create sits beside the sidebar, with no tab bar above it.
   const wide = useIsWide();
+  // Phone, iOS and Android: the tab stack's native large-title header.
+  const native = NATIVE_HEADER && !embedded && !wide;
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={{
-        paddingTop: insets.top + (wide ? 20 : TOP_CLEARANCE),
-        paddingBottom: insets.bottom + BOTTOM_CLEARANCE,
-      }}
-      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={
+        native
+          ? { paddingBottom: 24 }
+          : {
+              paddingTop: insets.top + (wide ? 20 : TOP_CLEARANCE),
+              paddingBottom: insets.bottom + BOTTOM_CLEARANCE,
+            }
+      }
+      contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
     >
-      <Text
-        accessibilityRole="header"
-        style={[typography.largeTitle, styles.title, { color: colors.text }]}
-      >
-        Create
-      </Text>
+      {native ? (
+        <Stack.Screen options={{ title: 'Create' }} />
+      ) : (
+        <Text
+          accessibilityRole="header"
+          style={[typography.largeTitle, styles.title, { color: colors.text }]}
+        >
+          Create
+        </Text>
+      )}
 
       <SectionHeader title="Start with a data type" first />
       <View style={styles.grid}>
@@ -107,12 +119,12 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                   { backgroundColor: pressed ? colors.controlFill : colors.card },
                 ]}
               >
-                <View style={[styles.tileIcon, { backgroundColor: colors.accentTint }]}>
+                <View style={styles.tileIcon}>
                   <TypeIcon type={t.id} color={colors.accentText} />
                 </View>
-                <Text style={[styles.tileLabel, { color: colors.text }]} numberOfLines={1}>
+                <Txt variant="subheadline" numberOfLines={1}>
                   {t.label}
-                </Text>
+                </Txt>
               </Pressable>
             ))}
           </View>
@@ -150,9 +162,9 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                 height={52}
               />
             </View>
-            <Text style={[styles.formatLabel, { color: colors.text }]} numberOfLines={1}>
+            <Txt variant="footnote" numberOfLines={1}>
               {f.name}
-            </Text>
+            </Txt>
           </Pressable>
         ))}
       </ScrollView>
@@ -164,10 +176,8 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
           { backgroundColor: pressed ? colors.controlFill : colors.card },
         ]}
       >
-        <Text style={[typography.rowTitle, styles.flex, { color: colors.text }]}>
-          Browse all formats
-        </Text>
-        <Text style={[styles.count, { color: colors.secondaryText }]}>{FORMATS.length}</Text>
+        <Txt style={styles.flex}>Browse all formats</Txt>
+        <Txt color={colors.secondaryText}>{FORMATS.length}</Txt>
         <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
       </Pressable>
 
@@ -203,15 +213,10 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                       />
                     </View>
                     <View style={styles.flex}>
-                      <Text style={[typography.rowTitle, { color: colors.text }]} numberOfLines={1}>
-                        {displayName(code)}
-                      </Text>
-                      <Text
-                        style={[typography.secondary, { color: colors.secondaryText }]}
-                        numberOfLines={1}
-                      >
+                      <Txt numberOfLines={1}>{displayName(code)}</Txt>
+                      <Txt variant="footnote" color={colors.secondaryText} numberOfLines={1}>
                         {codeSecondaryLine(code)}
-                      </Text>
+                      </Txt>
                     </View>
                   </Pressable>
                   <Pressable
@@ -228,7 +233,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                     {({ pressed }) => (
                       <Text
                         style={[
-                          styles.duplicate,
+                          typography.button,
                           { color: colors.accentText, opacity: pressed ? 0.5 : 1 },
                         ]}
                       >
@@ -247,12 +252,13 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
 }
 
 const styles = StyleSheet.create({
-  title: { paddingHorizontal: 20, marginTop: 2 },
+  title: { paddingHorizontal: spacing.screenMargin, marginTop: 2 },
   grid: { paddingHorizontal: spacing.screenMargin, gap: 10 },
   gridRow: { flexDirection: 'row', gap: 10 },
   tile: {
     flex: 1,
-    height: 82,
+    minHeight: 82,
+    gap: 8,
     borderRadius: radii.tile,
     paddingTop: 12,
     paddingHorizontal: 12,
@@ -260,18 +266,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
-  tileIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileLabel: { fontSize: 14, fontWeight: '600' },
+  tileIcon: { height: 28, justifyContent: 'center' },
   strip: { paddingHorizontal: spacing.screenMargin, gap: 10 },
   formatTile: {
     width: 104,
-    height: 112,
+    minHeight: 112,
+    gap: 8,
     borderRadius: radii.tile,
     paddingTop: 10,
     paddingHorizontal: 8,
@@ -287,18 +287,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  formatLabel: { fontSize: 13, fontWeight: '600' },
   browse: {
     marginHorizontal: spacing.screenMargin,
     marginTop: 10,
-    height: 52,
+    minHeight: 52,
     borderRadius: radii.groupedCard,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
     gap: 10,
   },
-  count: { fontSize: 15 },
   flex: { flex: 1, minWidth: 0 },
   card: {
     marginHorizontal: spacing.screenMargin,
@@ -308,7 +306,7 @@ const styles = StyleSheet.create({
   recentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingRight: 14,
+    paddingRight: spacing.rowPadding,
     gap: 12,
   },
   recentMain: {
@@ -317,7 +315,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 10,
-    paddingLeft: 14,
+    paddingLeft: spacing.rowPadding,
   },
   thumb: {
     width: 46,
@@ -328,5 +326,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  duplicate: { fontSize: 15, fontWeight: '600' },
 });

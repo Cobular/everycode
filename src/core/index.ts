@@ -18,3 +18,4 @@ export * from './pdf';
 export * from './editor';
 export * from './detail';
 export * from './create';
+export * from './titleCase';

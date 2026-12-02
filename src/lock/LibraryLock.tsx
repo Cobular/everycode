@@ -15,7 +15,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSettings } from '@/settings/SettingsProvider';
 import { Icon } from '@/ui/Icon';
-import { radii, typography, useTheme } from '@/ui/theme';
+import { font, radii, typography, useTheme } from '@/ui/theme';
 
 export interface LibraryLockValue {
   /** The setting is on. */
@@ -138,7 +138,7 @@ export function LibraryLock({ children }: { children: ReactNode }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <Icon name="lock" size={44} color={colors.secondaryText} />
-      <Text accessibilityRole="header" style={[typography.rowTitle, { color: colors.text }]}>
+      <Text accessibilityRole="header" style={[font('headline'), { color: colors.text }]}>
         Library locked
       </Text>
       <Pressable
@@ -149,7 +149,7 @@ export function LibraryLock({ children }: { children: ReactNode }) {
           { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <Text style={[styles.buttonText, { color: colors.onAccent }]}>Unlock</Text>
+        <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Unlock</Text>
       </Pressable>
     </View>
   );
@@ -164,5 +164,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: { fontSize: 16, fontWeight: '600' },
 });

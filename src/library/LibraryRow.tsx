@@ -1,8 +1,8 @@
 // One Library row (DESIGN.md, "Library"): a white thumbnail tile with the code, the name and
-// `<format> · <type>`, the time, and a star or a repeat counter. Swipe left to delete, right
+// `<format> · <type>`, the time, and a star or a plain repeat counter. Swipe left to delete, right
 // to star; long-press for Show code.
 import { memo, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -11,7 +11,8 @@ import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reani
 import { type Code, codeSecondaryLine, displayName, rowTimeLabel } from '@/core';
 import { StoredCodeImage } from '@/render';
 import { Icon, type IconName } from '@/ui/Icon';
-import { radii, typography, useTheme } from '@/ui/theme';
+import { radii, spacing, useTheme } from '@/ui/theme';
+import { Txt } from '@/ui/Txt';
 
 const THUMB = 46;
 const ACTION_WIDTH = 78;
@@ -155,17 +156,17 @@ export const LibraryRow = memo(function LibraryRow({
             />
           </View>
           <View style={styles.text}>
-            <Text numberOfLines={1} style={[typography.rowTitle, { color: titleColor }]}>
+            <Txt numberOfLines={1} color={titleColor}>
               {name}
-            </Text>
-            <Text numberOfLines={1} style={[typography.secondary, { color: secondaryColor }]}>
+            </Txt>
+            <Txt numberOfLines={1} variant="footnote" color={secondaryColor}>
               {codeSecondaryLine(code)}
-            </Text>
+            </Txt>
           </View>
           <View style={styles.meta}>
-            <Text style={[typography.secondary, { color: secondaryColor }]}>
+            <Txt variant="footnote" color={secondaryColor}>
               {rowTimeLabel(code.lastUsedAt, now)}
-            </Text>
+            </Txt>
             {code.starred ? (
               <Icon
                 name="star-fill"
@@ -173,12 +174,13 @@ export const LibraryRow = memo(function LibraryRow({
                 color={active ? colors.onAccent : colors.accentText}
               />
             ) : code.scanCount > 1 ? (
-              <Text
+              <Txt
+                variant="footnote"
                 accessibilityLabel={`Scanned ${code.scanCount} times`}
-                style={[styles.count, { color: colors.value, backgroundColor: colors.controlFill }]}
+                color={secondaryColor}
               >
                 ×{code.scanCount}
-              </Text>
+              </Txt>
             ) : null}
           </View>
         </Pressable>
@@ -188,13 +190,13 @@ export const LibraryRow = memo(function LibraryRow({
 });
 
 const styles = StyleSheet.create({
-  outer: { marginHorizontal: 16, overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 74 },
+  outer: { marginHorizontal: spacing.screenMargin, overflow: 'hidden' },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.rowPadding + THUMB + 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 10,
     minHeight: 66,
   },
@@ -209,14 +211,6 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, minWidth: 0, gap: 2 },
   meta: { alignItems: 'flex-end', gap: 4 },
-  count: {
-    fontSize: 11,
-    fontWeight: '600',
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    overflow: 'hidden',
-  },
   action: { width: ACTION_WIDTH },
   actionButton: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

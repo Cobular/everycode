@@ -1,10 +1,12 @@
-// The Format picker (DESIGN.md, "Format picker"): a large title with the count, search, the
-// All / Scan & create / Create only switch, Common with thumbnails and its one-line use, then
-// every format by category with SCAN and CREATE pills.
+// The Format picker (DESIGN.md, "Format picker"): the native header with search (web draws its
+// own title and field), the All / Scan & create / Create only switch and the count, Common with
+// thumbnails and its one-line use, then every format by category, each saying whether it can be
+// scanned.
 //
 // Browsing (Create, Settings) lists every format; tapping one that can be created calls
 // `onPick` (Create starts an editor; Settings passes none, so rows only inform). Picking for
 // the Editor passes `allowed` (the formats that can carry its data) and `current`.
+import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -21,9 +23,12 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { type FormatFilter, pickerCount, type PickerRow, pickerSections } from '@/core';
 import { CodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
+import { NATIVE_HEADER } from '@/ui/TabStack';
 import { radii, spacing, typography, useTheme } from '@/ui/theme';
 
-import { AbilityPills, Card, type Choice, SectionHeader, Segmented, Separator } from './controls';
+import { Txt } from '@/ui/Txt';
+
+import { Card, type Choice, SectionHeader, Segmented, Separator } from './controls';
 
 const FILTERS: readonly Choice<FormatFilter>[] = [
   { value: 'all', label: 'All' },
@@ -53,38 +58,54 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
   );
   const count = pickerCount({ filter, allowed: allowedSet });
 
+  const countLine = `${count} ${count === 1 ? 'format' : 'formats'}`;
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingTop: topInset, paddingBottom: insets.bottom + 40 }}
+      contentContainerStyle={{
+        paddingTop: NATIVE_HEADER ? 0 : topInset,
+        paddingBottom: insets.bottom + 40,
+      }}
+      contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
-      <Text
-        accessibilityRole="header"
-        style={[typography.largeTitle, styles.title, { color: colors.text }]}
-      >
-        Formats
-      </Text>
-      <Text style={[styles.count, { color: colors.secondaryText }]}>
-        {count} {count === 1 ? 'format' : 'formats'}
-      </Text>
-
-      <View style={[styles.search, { backgroundColor: colors.searchField }]}>
-        <SearchGlyph color={colors.secondaryText} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search formats"
-          placeholderTextColor={colors.secondaryText}
-          accessibilityLabel="Search formats"
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          returnKeyType="search"
-          style={[styles.searchInput, NO_OUTLINE, { color: colors.text }]}
-        />
-      </View>
+      {NATIVE_HEADER ? (
+        <>
+          <Stack.Screen options={{ title: 'Formats', headerLargeTitle: true }} />
+          <Stack.SearchBar
+            placeholder="Search formats"
+            autoCapitalize="none"
+            hideWhenScrolling={false}
+            onChangeText={(e) => setQuery(e.nativeEvent.text)}
+          />
+        </>
+      ) : (
+        <>
+          <Text
+            accessibilityRole="header"
+            style={[typography.largeTitle, styles.title, { color: colors.text }]}
+          >
+            Formats
+          </Text>
+          <View style={[styles.search, { backgroundColor: colors.searchField }]}>
+            <SearchGlyph color={colors.secondaryText} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search formats"
+              placeholderTextColor={colors.secondaryText}
+              accessibilityLabel="Search formats"
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              returnKeyType="search"
+              style={[typography.body, styles.searchInput, NO_OUTLINE, { color: colors.text }]}
+            />
+          </View>
+        </>
+      )}
 
       <View style={styles.switch}>
         <Segmented<FormatFilter>
@@ -95,6 +116,9 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
           track={colors.searchField}
         />
       </View>
+      <Txt variant="footnote" color={colors.secondaryText} style={styles.count}>
+        {countLine}
+      </Txt>
 
       {sections.map((section) => (
         <View key={section.key}>
@@ -102,7 +126,11 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
           <Card>
             {section.rows.map((row, i) => (
               <View key={row.format.id}>
-                {i > 0 && <Separator inset={section.common ? 84 : 16} />}
+                {i > 0 && (
+                  <Separator
+                    inset={section.common ? spacing.rowPadding + 70 : spacing.rowPadding}
+                  />
+                )}
                 <FormatRow
                   row={row}
                   common={section.common}
@@ -150,22 +178,12 @@ function FormatRow({
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <Text
-          style={[common ? typography.rowTitle : styles.plainName, { color: colors.text }]}
-          numberOfLines={1}
-        >
-          {row.name}
-        </Text>
-        {row.use ? (
-          <Text style={[typography.secondary, { color: colors.secondaryText }]} numberOfLines={2}>
-            {row.use}
-          </Text>
-        ) : null}
+        <Txt numberOfLines={1}>{row.name}</Txt>
+        <Txt variant="footnote" color={colors.secondaryText} numberOfLines={2}>
+          {[row.use, abilityLabel(row)].filter(Boolean).join(' · ')}
+        </Txt>
       </View>
-      {checked ? <Icon name="check" size={20} color={colors.accentText} /> : null}
-      <View style={common ? styles.pillsColumn : styles.pillsRow}>
-        <AbilityPills scan={row.scan} create={row.create} />
-      </View>
+      {checked ? <Icon name="checkmark" size={18} color={colors.accentText} weight={2.2} /> : null}
     </>
   );
   const rowStyle = common ? styles.commonRow : styles.row;
@@ -187,6 +205,12 @@ function FormatRow({
       {body}
     </Pressable>
   );
+}
+
+/** Whether a format can be scanned (DESIGN.md, "Format picker"). */
+function abilityLabel(row: PickerRow): string {
+  if (row.scan && row.create) return 'Scan & create';
+  return row.create ? 'Create only' : 'Scan only';
 }
 
 function rowLabel(row: PickerRow): string {
@@ -215,8 +239,8 @@ function SearchGlyph({ color }: { color: string }) {
 const NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
 
 const styles = StyleSheet.create({
-  title: { paddingHorizontal: 20, marginTop: 2 },
-  count: { paddingHorizontal: 20, paddingTop: 2, fontSize: 15 },
+  title: { paddingHorizontal: spacing.screenMargin, marginTop: 2 },
+  count: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 8 },
   search: {
     marginHorizontal: spacing.screenMargin,
     marginTop: 12,
@@ -227,22 +251,22 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
   },
-  searchInput: { flex: 1, fontSize: 16, minWidth: 0, height: 38 },
+  searchInput: { flex: 1, minWidth: 0, height: 38, paddingVertical: 0 },
   switch: { marginHorizontal: spacing.screenMargin, marginTop: 10 },
   commonRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.rowPadding,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 42,
-    paddingLeft: 16,
-    paddingRight: 14,
+    minHeight: 44,
+    paddingVertical: 8,
+    paddingHorizontal: spacing.rowPadding,
   },
   thumb: {
     width: 58,
@@ -254,7 +278,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
-  plainName: { fontSize: 15 },
-  pillsColumn: { gap: 4, alignItems: 'flex-end' },
-  pillsRow: { flexDirection: 'row', gap: 4 },
 });

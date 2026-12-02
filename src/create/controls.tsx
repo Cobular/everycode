@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import {
   Platform,
   Pressable,
-  ScrollView,
   type StyleProp,
   StyleSheet,
   Text,
@@ -14,23 +13,12 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { SegmentedControl } from '@/ui/grouped';
+import { SectionTitle } from '@/ui/SectionTitle';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
 
 export function SectionHeader({ title, first = false }: { title: string; first?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <Text
-      accessibilityRole="header"
-      style={[
-        typography.sectionHeader,
-        styles.sectionHeader,
-        first && { paddingTop: 18 },
-        { color: colors.secondaryText },
-      ]}
-    >
-      {title}
-    </Text>
-  );
+  return <SectionTitle title={title} style={[styles.sectionHeader, first && { paddingTop: 18 }]} />;
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -50,7 +38,7 @@ export interface Choice<T extends string> {
   label: string;
 }
 
-/** A segmented switch (iOS style). */
+/** A segmented switch: native on iOS and Android, drawn in the iOS style on web. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -68,6 +56,16 @@ export function Segmented<T extends string>({
   fontSize?: number;
 }) {
   const { colors, scheme } = useTheme();
+  if (Platform.OS !== 'web') {
+    return (
+      <SegmentedControl
+        options={options}
+        value={value}
+        onChange={onChange}
+        accessibilityLabel={accessibilityLabel}
+      />
+    );
+  }
   return (
     <View
       accessibilityRole="radiogroup"
@@ -103,87 +101,6 @@ export function Segmented<T extends string>({
         );
       })}
     </View>
-  );
-}
-
-/** Many choices (sizes, error-correction levels past five): a scrolling row of capsules. */
-export function ChoiceChips<T extends string>({
-  options,
-  value,
-  onChange,
-  accessibilityLabel,
-}: {
-  options: readonly Choice<T>[];
-  value: T | null;
-  onChange(value: T): void;
-  accessibilityLabel: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      accessibilityRole="radiogroup"
-      accessibilityLabel={accessibilityLabel}
-      contentContainerStyle={styles.chips}
-    >
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="radio"
-            accessibilityLabel={o.label}
-            accessibilityState={{ checked: on }}
-            onPress={() => onChange(o.value)}
-            style={[styles.chip, { backgroundColor: on ? colors.accent : colors.controlFill }]}
-          >
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: on ? '600' : '500',
-                color: on ? colors.onAccent : colors.value,
-              }}
-            >
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
-}
-
-/** A preview pill: "QR Code", "v4 · 33×33", "EC M". */
-export function Pill({ label }: { label: string }) {
-  const { colors } = useTheme();
-  return (
-    <Text style={[styles.pill, { backgroundColor: colors.controlFill, color: colors.value }]}>
-      {label}
-    </Text>
-  );
-}
-
-/** SCAN and CREATE on the Format picker's rows. */
-export function AbilityPills({ scan, create }: { scan: boolean; create: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <>
-      {scan ? (
-        <Text
-          style={[styles.ability, { color: colors.accentText, backgroundColor: colors.accentTint }]}
-        >
-          SCAN
-        </Text>
-      ) : null}
-      {create ? (
-        <Text
-          style={[styles.ability, { color: colors.value, backgroundColor: colors.controlFill }]}
-        >
-          CREATE
-        </Text>
-      ) : null}
-    </>
   );
 }
 
@@ -223,11 +140,10 @@ export function BarButton({
     >
       {icon}
       <Text
-        style={{
-          fontSize: 15,
-          fontWeight: filled ? '600' : '500',
-          color: filled ? colors.onAccent : colors.text,
-        }}
+        style={[
+          filled ? typography.primaryButton : typography.button,
+          { color: filled ? colors.onAccent : colors.text },
+        ]}
       >
         {label}
       </Text>
@@ -353,11 +269,7 @@ export function BackChevron({ color }: { color: string }) {
 }
 
 const styles = StyleSheet.create({
-  sectionHeader: {
-    paddingHorizontal: spacing.sectionHeaderInset,
-    paddingTop: 20,
-    paddingBottom: 7,
-  },
+  sectionHeader: { paddingTop: 20 },
   card: {
     marginHorizontal: spacing.screenMargin,
     borderRadius: radii.groupedCard,
@@ -374,30 +286,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   segmentShadow: { boxShadow: '0 1px 4px rgba(0,0,0,0.12)' },
-  chips: { gap: 6, paddingHorizontal: 16 },
-  chip: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: radii.capsule,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pill: {
-    fontSize: 12,
-    fontWeight: '600',
-    borderRadius: radii.capsule,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    overflow: 'hidden',
-  },
-  ability: {
-    fontSize: 11,
-    fontWeight: '700',
-    borderRadius: radii.capsule,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
   barButton: {
     height: glass.topBarButton,
     paddingHorizontal: 14,
@@ -422,6 +310,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 8,
   },
-  capsuleText: { fontSize: 15, fontWeight: '600' },
+  capsuleText: typography.button,
   disabled: { opacity: 0.4 },
 });

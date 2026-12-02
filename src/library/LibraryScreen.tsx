@@ -1,18 +1,9 @@
-// Library (DESIGN.md, "Library"): large title, gear (Settings), Select, and a menu for sort
-// and export; a search field and filter chips; rows grouped by Today, Yesterday, This week,
-// then month.
-import { useRouter } from 'expo-router';
+// Library (DESIGN.md, "Library"): the native large-title header with search, gear (Settings),
+// Select, and a menu for filters, sort and export; rows grouped by Today, Yesterday, This week,
+// then month. Web and the wide layout's list pane draw their own bar.
+import { Stack, useRouter } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -30,8 +21,12 @@ import { confirm, notify } from '@/ui/dialogs';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
 import { Icon } from '@/ui/Icon';
 import { MenuButton, type MenuItem } from '@/ui/Menu';
-import { TopBarButton } from '@/ui/TopBarButton';
+import { SectionTitle } from '@/ui/SectionTitle';
+import { NATIVE_HEADER } from '@/ui/TabStack';
 import { spacing, typography, useTheme } from '@/ui/theme';
+import { useToolbarIcons } from '@/ui/toolbarIcon';
+import { TopBarButton } from '@/ui/TopBarButton';
+import { Txt } from '@/ui/Txt';
 
 import { EmptyLibrary } from './EmptyLibrary';
 import { LibraryRow } from './LibraryRow';
@@ -80,7 +75,17 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
   const router = useRouter();
   const openSettings = useOpenSettings();
   const insets = useSafeAreaInsets();
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
+  const icons = useToolbarIcons(
+    {
+      gear: 'gear',
+      filter: 'filter',
+      star: 'star',
+      share: 'share',
+      trash: 'trash',
+    },
+    colors.text
+  );
   const store = useCodeStore();
   const revision = useLibraryRevision();
 
@@ -222,27 +227,127 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
       notify('Imported', importSummary(r));
     });
 
+  const exportAll = () =>
+    void run(async () => {
+      if (store) await exportLibraryFile(store);
+    });
+
+  // Web and the wide layout draw this menu themselves (Menu.tsx). The wide layout's sidebar
+  // holds the filters, so its menu only sorts and exports.
   const menuItems: MenuItem[] = [
-    ...SORTS.map((s) => ({
+    ...(pane
+      ? []
+      : LIBRARY_FILTERS.map((f) => ({
+          label: f.label,
+          checked: filter === f.id,
+          onPress: () => setFilter(f.id),
+        }))),
+    ...SORTS.map((s, i) => ({
       label: s.label,
       checked: sort === s.value,
+      separated: !pane && i === 0,
       onPress: () => setSort(s.value),
     })),
-    {
-      label: 'Export library…',
-      separated: true,
-      onPress: () =>
-        void run(async () => {
-          if (store) await exportLibraryFile(store);
-        }),
-    },
+    { label: 'Export library…', separated: true, onPress: exportAll },
   ];
 
   // Layout ------------------------------------------------------------------------------------
 
   const empty = data !== null && data.total === 0;
+  const native = NATIVE_HEADER && !pane;
+  const filtered = filter !== 'all';
+  const titleText = selecting && chosen.length > 0 ? `${chosen.length} selected` : 'Library';
 
-  const topBar = (
+  // Phone, iOS and Android: the native header (DESIGN.md, "Library").
+  const nativeHeader = native ? (
+    <>
+      <Stack.Screen options={{ title: titleText }} />
+      {!empty && (
+        <Stack.SearchBar
+          placeholder="Search text, names, notes"
+          autoCapitalize="none"
+          hideWhenScrolling={false}
+          onChangeText={(e) => setSearch(e.nativeEvent.text)}
+        />
+      )}
+      {selecting ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon={icons.star}
+            accessibilityLabel="Star selected"
+            disabled={chosen.length === 0}
+            onPress={() => void starSelected()}
+          />
+          <Stack.Toolbar.Button
+            icon={icons.share}
+            accessibilityLabel="Export selected"
+            disabled={chosen.length === 0}
+            onPress={() => void exportSelected()}
+          />
+          <Stack.Toolbar.Button
+            icon={icons.trash}
+            accessibilityLabel="Delete selected"
+            tintColor={colors.destructive}
+            disabled={chosen.length === 0}
+            onPress={() => void deleteSelected()}
+          />
+          <Stack.Toolbar.Button variant="done" tintColor={colors.accent} onPress={endSelecting}>
+            Done
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : (
+        <>
+          <Stack.Toolbar placement="left">
+            <Stack.Toolbar.Button
+              icon={icons.gear}
+              accessibilityLabel="Settings"
+              onPress={openSettings}
+            />
+          </Stack.Toolbar>
+          {!empty && (
+            <Stack.Toolbar placement="right">
+              <Stack.Toolbar.Button onPress={() => setSelecting(true)}>Select</Stack.Toolbar.Button>
+              <Stack.Toolbar.Menu
+                icon={icons.filter}
+                // A filter other than All tints the button.
+                tintColor={filtered ? colors.accentText : undefined}
+                accessibilityLabel="Filter, sort and export"
+              >
+                <Stack.Toolbar.Menu inline title="Show">
+                  {LIBRARY_FILTERS.map((f) => (
+                    <Stack.Toolbar.MenuAction
+                      key={f.id}
+                      isOn={filter === f.id}
+                      onPress={() => setFilter(f.id)}
+                    >
+                      {f.label}
+                    </Stack.Toolbar.MenuAction>
+                  ))}
+                </Stack.Toolbar.Menu>
+                <Stack.Toolbar.Menu inline title="Sort by">
+                  {SORTS.map((s) => (
+                    <Stack.Toolbar.MenuAction
+                      key={s.value}
+                      isOn={sort === s.value}
+                      onPress={() => setSort(s.value)}
+                    >
+                      {s.label}
+                    </Stack.Toolbar.MenuAction>
+                  ))}
+                </Stack.Toolbar.Menu>
+                <Stack.Toolbar.MenuAction icon={icons.share} onPress={exportAll}>
+                  Export library…
+                </Stack.Toolbar.MenuAction>
+              </Stack.Toolbar.Menu>
+            </Stack.Toolbar>
+          )}
+        </>
+      )}
+    </>
+  ) : null;
+
+  // Web and the wide layout's list pane: their own bar.
+  const topBar = native ? null : (
     <View style={[styles.topBar, { paddingTop: insets.top + (pane ? 8 : WEB_TAB_BAR) }]}>
       {selecting ? (
         <>
@@ -273,13 +378,15 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
       ) : (
         <>
           {pane ? (
-            <Text
+            <Txt
               accessibilityRole="header"
               numberOfLines={1}
-              style={[styles.paneTitle, { color: colors.text }]}
+              variant="title2"
+              emphasis="bold"
+              style={styles.paneTitle}
             >
               Library
-            </Text>
+            </Txt>
           ) : (
             <TopBarButton onPress={openSettings} accessibilityLabel="Settings">
               <Icon name="gear" size={20} color={colors.text} />
@@ -291,8 +398,12 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
               <TopBarButton label="Select" onPress={() => setSelecting(true)} />
               <MenuButton items={menuItems}>
                 {(openMenu) => (
-                  <TopBarButton onPress={openMenu} accessibilityLabel="Sort and export">
-                    <Icon name="ellipsis" size={20} color={colors.text} />
+                  <TopBarButton onPress={openMenu} accessibilityLabel="Filter, sort and export">
+                    <Icon
+                      name={filtered ? 'filter-fill' : 'filter'}
+                      size={20}
+                      color={filtered ? colors.accentText : colors.text}
+                    />
                   </TopBarButton>
                 )}
               </MenuButton>
@@ -303,24 +414,25 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
     </View>
   );
 
-  const title = pane ? (
+  const title = native ? null : pane ? (
     selecting && chosen.length > 0 ? (
-      <Text style={[typography.secondary, styles.paneSelected, { color: colors.secondaryText }]}>
+      <Txt variant="footnote" color={colors.secondaryText} style={styles.paneSelected}>
         {`${chosen.length} selected`}
-      </Text>
+      </Txt>
     ) : null
   ) : (
     <Text
       accessibilityRole="header"
       style={[typography.largeTitle, styles.title, { color: colors.text }]}
     >
-      {selecting && chosen.length > 0 ? `${chosen.length} selected` : 'Library'}
+      {titleText}
     </Text>
   );
 
   if (empty) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {nativeHeader}
         {topBar}
         {title}
         <EmptyLibrary
@@ -332,7 +444,8 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
     );
   }
 
-  const header = (
+  // Web and the wide layout: the search field sits under the title.
+  const header = native ? undefined : (
     <View>
       {title}
       <View style={[styles.search, { backgroundColor: colors.searchField }]}>
@@ -348,47 +461,9 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
           autoCapitalize="none"
           clearButtonMode="while-editing"
           returnKeyType="search"
-          style={[styles.searchInput, { color: colors.text }]}
+          style={[typography.body, styles.searchInput, { color: colors.text }]}
         />
       </View>
-      {!pane && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          accessibilityRole="tablist"
-        >
-          {LIBRARY_FILTERS.map((f) => {
-            const on = f.id === filter;
-            return (
-              <Pressable
-                key={f.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                onPress={() => setFilter(f.id)}
-                style={[
-                  styles.chip,
-                  on
-                    ? { backgroundColor: colors.accent, borderColor: colors.accent }
-                    : {
-                        backgroundColor: colors.card,
-                        borderColor: scheme === 'dark' ? colors.separator : '#D1D1D6',
-                      },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: on ? colors.onAccent : colors.text, fontWeight: on ? '600' : '500' },
-                  ]}
-                >
-                  {f.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      )}
     </View>
   );
 
@@ -396,6 +471,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {nativeHeader}
       {topBar}
       <SectionList
         ref={listRef}
@@ -407,19 +483,11 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         stickySectionHeadersEnabled={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: insets.bottom + (pane ? 24 : 120) }}
+        contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
+        contentContainerStyle={{ paddingBottom: native ? 24 : insets.bottom + (pane ? 24 : 120) }}
         renderSectionHeader={({ section }) =>
           section.title ? (
-            <Text
-              accessibilityRole="header"
-              style={[
-                typography.sectionHeader,
-                styles.sectionHeader,
-                { color: colors.secondaryText },
-              ]}
-            >
-              {section.title}
-            </Text>
+            <SectionTitle title={section.title} style={styles.sectionHeader} />
           ) : (
             <View style={styles.untitled} />
           )
@@ -442,9 +510,9 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         )}
         ListEmptyComponent={
           data ? (
-            <Text style={[typography.body, styles.noMatches, { color: colors.secondaryText }]}>
+            <Txt color={colors.secondaryText} style={styles.noMatches}>
               No matches
-            </Text>
+            </Txt>
           ) : undefined
         }
       />
@@ -463,9 +531,9 @@ const styles = StyleSheet.create({
   },
   spacer: { flex: 1 },
   disabled: { opacity: 0.4 },
-  title: { marginTop: 2, paddingHorizontal: 20, letterSpacing: 0.2 },
-  paneTitle: { fontSize: 26, fontWeight: '700', flexShrink: 1, paddingLeft: 4 },
-  paneSelected: { paddingHorizontal: 20, paddingTop: 2 },
+  title: { marginTop: 2, paddingHorizontal: spacing.screenMargin },
+  paneTitle: { flexShrink: 1, paddingLeft: 4 },
+  paneSelected: { paddingHorizontal: spacing.screenMargin, paddingTop: 2 },
   search: {
     marginTop: 10,
     marginHorizontal: spacing.screenMargin,
@@ -479,25 +547,11 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     minWidth: 0,
-    fontSize: 16,
     paddingVertical: 0,
     outlineColor: 'transparent',
     outlineWidth: 0,
   },
-  chips: { gap: 8, paddingHorizontal: spacing.screenMargin, paddingTop: 12, paddingBottom: 4 },
-  chip: {
-    height: 32,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  chipText: { fontSize: 14 },
-  sectionHeader: {
-    paddingHorizontal: spacing.sectionHeaderInset,
-    paddingTop: 18,
-    paddingBottom: 7,
-  },
+  sectionHeader: { paddingTop: 22 },
   untitled: { height: 18 },
   noMatches: { textAlign: 'center', marginTop: 40 },
 });

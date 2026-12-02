@@ -1,17 +1,22 @@
-// The cards at the bottom of Scan (DESIGN.md, "Scan"): the single result card, the list of
-// several codes, and the batch tray. Scan looks the same in both modes, so these always use
-// the light card colours over the dark camera.
-import { type ReactNode, useState } from 'react';
+// What Scan shows about the codes it read (DESIGN.md, "Scan"): the single result, the list of
+// several codes, and the batch tray. On iOS and Android they sit in a native sheet (ResultSheet),
+// which draws the background; on web and in the wide layout they draw their own card. Scan
+// looks the same in both modes, so these always use the light colours.
+import { createContext, type ReactNode, use, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon, iconForType } from '@/ui/Icon';
-import { lightColors as c, radii } from '@/ui/theme';
+import { font, lightColors as c, radii, typography } from '@/ui/theme';
 
 import type { CardAction } from '../cardActions';
 import type { SeenCode, TrayEntry } from '../session';
 
+/** True inside the native result sheet, which draws its own background. */
+export const InSheetContext = createContext(false);
+
 function CardShell({ children, gap = 14 }: { children: ReactNode; gap?: number }) {
-  return <View style={[styles.card, { gap }]}>{children}</View>;
+  const inSheet = use(InSheetContext);
+  return <View style={[inSheet ? styles.sheetBody : styles.card, { gap }]}>{children}</View>;
 }
 
 function PillButton({
@@ -37,7 +42,13 @@ function PillButton({
       ]}
     >
       {icon}
-      <Text numberOfLines={1} style={[styles.pillText, { color: filled ? c.onAccent : c.text }]}>
+      <Text
+        numberOfLines={1}
+        style={[
+          filled ? typography.primaryButton : typography.button,
+          { color: filled ? c.onAccent : c.accent },
+        ]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -84,9 +95,7 @@ export function SingleCard({
         onPress={onDetails}
         style={styles.header}
       >
-        <View style={styles.tile}>
-          <Icon name={iconForType(code.parsedType)} size={24} color={c.accent} weight={1.9} />
-        </View>
+        <Icon name={iconForType(code.parsedType)} size={26} color={c.accent} weight={1.9} />
         <View style={styles.titles}>
           <Text numberOfLines={1} style={styles.name}>
             {label || code.name}
@@ -175,8 +184,9 @@ export function MultiCard({
   onOpen,
   onSaveAll,
 }: MultiCardProps) {
+  const inSheet = use(InSheetContext);
   return (
-    <View style={[styles.card, styles.multi]}>
+    <View style={[inSheet ? styles.sheetBody : styles.card, styles.multi]}>
       <ScrollView style={styles.list} contentContainerStyle={{ gap: 4 }} bounces={false}>
         {codes.map((code, i) => {
           const on = i === selected;
@@ -188,13 +198,11 @@ export function MultiCard({
               onPress={() => onSelect(i)}
               style={[styles.multiRow, on && { backgroundColor: c.accentTint }]}
             >
-              <View style={[styles.number, { backgroundColor: on ? c.accent : c.controlFill }]}>
-                <Text style={[styles.numberText, { color: on ? '#FFFFFF' : c.value }]}>
-                  {i + 1}
-                </Text>
+              <View style={[styles.number, { backgroundColor: c.controlFill }]}>
+                <Text style={[styles.numberText, { color: on ? c.accent : c.value }]}>{i + 1}</Text>
               </View>
               <View style={styles.titles}>
-                <Text numberOfLines={1} style={[styles.name, { fontSize: 16 }]}>
+                <Text numberOfLines={1} style={styles.rowName}>
                   {code.name}
                 </Text>
                 <Text numberOfLines={1} style={styles.secondary}>
@@ -211,7 +219,7 @@ export function MultiCard({
         {savedAll ? (
           <View style={[styles.pill, styles.savedPill]}>
             <Icon name="check" size={16} color={c.success} weight={2.2} />
-            <Text style={[styles.pillText, { color: c.text }]}>Saved</Text>
+            <Text style={[typography.button, { color: c.text }]}>Saved</Text>
           </View>
         ) : (
           <PillButton label={`Save all ${codes.length}`} onPress={onSaveAll} />
@@ -228,7 +236,7 @@ export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; 
       <View style={styles.trayHeader}>
         <Text style={styles.name}>{`Batch · ${n} ${n === 1 ? 'code' : 'codes'}`}</Text>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={onDone}>
-          <Text style={[styles.footerLink, { fontSize: 15 }]}>Done</Text>
+          <Text style={[typography.button, { color: c.accent }]}>Done</Text>
         </Pressable>
       </View>
       <ScrollView style={styles.trayList} bounces={false}>
@@ -238,9 +246,7 @@ export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; 
               {e.code.name}
             </Text>
             <Text style={styles.trayFormat}>{e.code.formatName}</Text>
-            <View style={styles.count}>
-              <Text style={styles.countText}>{`×${e.count}`}</Text>
-            </View>
+            <Text style={styles.trayFormat}>{`×${e.count}`}</Text>
           </View>
         ))}
       </ScrollView>
@@ -252,7 +258,7 @@ export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; 
 export function NoticeCard({ text }: { text: string }) {
   return (
     <CardShell>
-      <Text style={[styles.secondary, { fontSize: 15, textAlign: 'center' }]}>{text}</Text>
+      <Text style={[styles.secondary, font('subheadline'), { textAlign: 'center' }]}>{text}</Text>
     </CardShell>
   );
 }
@@ -264,22 +270,18 @@ const styles = StyleSheet.create({
     padding: 16,
     boxShadow: '0 18px 50px rgba(0,0,0,0.45)',
   },
-  multi: { paddingTop: 10, paddingHorizontal: 10, paddingBottom: 12, gap: 4 },
+  // The native sheet pads to its own corners; the content keeps the card's inner spacing.
+  sheetBody: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 12 },
+  multi: { gap: 4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  tile: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    backgroundColor: c.accentTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   titles: { flex: 1, minWidth: 0, gap: 2 },
-  name: { fontSize: 17, fontWeight: '600', color: c.text },
-  secondary: { fontSize: 13, color: c.secondaryText },
+  name: { ...font('headline'), color: c.text },
+  rowName: { ...font('body'), color: c.text },
+  secondary: { ...font('footnote'), color: c.secondaryText },
   actions: { flexDirection: 'row', gap: 8 },
   pill: {
-    height: 46,
+    minHeight: 46,
+    paddingVertical: 8,
     borderRadius: radii.capsule,
     alignItems: 'center',
     justifyContent: 'center',
@@ -287,18 +289,18 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
   },
-  pillText: { fontSize: 15, fontWeight: '600' },
   savedPill: { flex: 1, backgroundColor: c.controlFill },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 2, minHeight: 18 },
-  footerText: { fontSize: 12, color: c.secondaryText },
-  footerLink: { fontSize: 12, fontWeight: '600', color: c.accent },
-  dot: { fontSize: 12, color: '#C7C7CC' },
+  footerText: { ...font('footnote'), color: c.secondaryText },
+  footerLink: { ...font('footnote'), color: c.accent },
+  dot: { ...font('footnote'), color: '#C7C7CC' },
   input: {
-    height: 36,
+    ...font('body'),
+    height: 40,
     borderRadius: 10,
     backgroundColor: c.controlFill,
     paddingHorizontal: 12,
-    fontSize: 15,
+    paddingVertical: 0,
     color: c.text,
   },
   list: { maxHeight: 3 * 62 },
@@ -316,7 +318,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  numberText: { fontSize: 13, fontWeight: '700' },
+  numberText: { ...font('footnote', 'emphasized') },
   trayHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   trayList: { maxHeight: 4 * 38 },
   trayRow: {
@@ -327,13 +329,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E5EA',
   },
-  trayText: { flex: 1, minWidth: 0, fontSize: 15, color: c.text },
-  trayFormat: { fontSize: 12, color: c.secondaryText },
-  count: {
-    backgroundColor: c.controlFill,
-    borderRadius: radii.capsule,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  countText: { fontSize: 12, fontWeight: '600', color: c.secondaryText },
+  trayText: { ...font('subheadline'), flex: 1, minWidth: 0, color: c.text },
+  trayFormat: { ...font('footnote'), color: c.secondaryText },
 });

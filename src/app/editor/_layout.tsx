@@ -2,10 +2,12 @@
 import { Stack } from 'expo-router';
 
 import { EditorSessionProvider } from '@/create/EditorSession';
+import { useNativeHeaderOptions } from '@/ui/TabStack';
 import { useTheme } from '@/ui/theme';
 
 export default function EditorLayout() {
   const { colors } = useTheme();
+  const header = useNativeHeaderOptions();
   return (
     <EditorSessionProvider>
       <Stack
@@ -15,17 +17,7 @@ export default function EditorLayout() {
         }}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen
-          name="formats"
-          options={{
-            headerShown: true,
-            title: '',
-            headerShadowVisible: false,
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.accentText,
-            headerBackButtonDisplayMode: 'minimal',
-          }}
-        />
+        <Stack.Screen name="formats" options={{ ...header, headerShown: true, title: 'Formats' }} />
       </Stack>
     </EditorSessionProvider>
   );

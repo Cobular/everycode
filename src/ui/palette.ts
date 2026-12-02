@@ -5,19 +5,11 @@
  * Codes are sacred: a code is always drawn dark on `codeTile` (white) in every theme, so no
  * theme token here is ever applied to a code itself.
  */
-/** The one accent colour. */
-export const accent = '#2F5BEA';
+/** The one accent colour: iOS system blue. */
+export const accent = '#007AFF';
 
-/** Mixes a `#RRGGBB` colour toward white by `amount` (0 = unchanged, 1 = white). */
-export function mixTowardWhite(hex: string, amount: number): string {
-  const channel = (offset: number) => {
-    const value = parseInt(hex.slice(offset, offset + 2), 16);
-    return Math.round(value + (255 - value) * amount)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${channel(1)}${channel(3)}${channel(5)}`.toUpperCase();
-}
+/** The accent in dark mode: iOS system blue's dark variant, readable on black. */
+export const accentDark = '#0A84FF';
 
 /** `#RRGGBB` at `alpha` as an `rgba()` string. */
 export function withAlpha(hex: string, alpha: number): string {
@@ -26,9 +18,6 @@ export function withAlpha(hex: string, alpha: number): string {
   const b = parseInt(hex.slice(5, 7), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
-
-/** Accent text and icons in dark mode: the accent mixed 38% toward white (#7E99F2). */
-export const glow = mixTowardWhite(accent, 0.38);
 
 export interface ThemeColors {
   background: string;
@@ -42,10 +31,10 @@ export interface ThemeColors {
   /** Row values. */
   value: string;
   separator: string;
-  /** Filled accent buttons: always the plain accent, with `onAccent` text. */
+  /** Filled accent buttons, with `onAccent` text. */
   accent: string;
   onAccent: string;
-  /** Accent text and icons: the accent in light mode, glow in dark mode. */
+  /** Accent text and icons: system blue, in its dark variant in dark mode. */
   accentText: string;
   /** Accent at 12% alpha. */
   accentTint: string;
@@ -87,10 +76,10 @@ export const darkColors: ThemeColors = {
   secondaryText: '#98989F',
   value: '#C7C7CC',
   separator: '#38383A',
-  accent,
+  accent: accentDark,
   onAccent: '#FFFFFF',
-  accentText: glow,
-  accentTint: withAlpha(accent, 0.12),
+  accentText: accentDark,
+  accentTint: withAlpha(accentDark, 0.16),
   // Not in DESIGN.md: iOS's dark system green, since #1F7A3A is unreadable on black.
   success: '#30D158',
   switchOn: '#34C759',
