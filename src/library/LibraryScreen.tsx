@@ -3,7 +3,7 @@
 // then month. Web and the wide layout's list pane draw their own bar.
 import { Stack, useRouter } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import { Platform, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -51,9 +51,6 @@ export interface LibraryPane {
   onCodes(codes: readonly Code[]): void;
   searchRef: RefObject<SearchInput | null>;
 }
-
-// On web the tabs float at the top of the window (expo-router native tabs), above the content.
-const WEB_TAB_BAR = Platform.OS === 'web' ? 64 : 0;
 
 /** The wide layout's list, so keyboard handling can tell a list row from other buttons. */
 export const LIBRARY_LIST_ID = 'library-list';
@@ -348,7 +345,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
 
   // Web and the wide layout's list pane: their own bar.
   const topBar = native ? null : (
-    <View style={[styles.topBar, { paddingTop: insets.top + (pane ? 8 : WEB_TAB_BAR) }]}>
+    <View style={[styles.topBar, { paddingTop: insets.top + (pane ? 8 : 0) }]}>
       {selecting ? (
         <>
           <TopBarButton
