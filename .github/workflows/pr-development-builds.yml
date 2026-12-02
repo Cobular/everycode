@@ -12,6 +12,13 @@ name: PR builds
 #   ANDROID_PR_BUILDS=true  once the environment has the ANDROID_KEYSTORE_* and ANDROID_KEY_* secrets
 # Until then the jobs are skipped, not failed.
 #
+# The `Mobile builds` job is the one required status check for all of this (see "Required check"
+# in docs/pipelines.md). It always runs and passes when every build that ran succeeded, or when
+# none had to run: a fork, a platform that is switched off, or a pull request that only touches
+# files the app does not build from. Require it, never `iOS / Build and upload` or `Android / Build
+# and upload`: a skipped caller reports as plain `iOS` or `Android`, so those contexts would never
+# appear and the pull request would wait on them forever.
+#
 # Adapted from crypt-o-graphic/streetCryptid's pr-development-builds.yml.
 
 on:
@@ -20,12 +27,6 @@ on:
       - opened
       - reopened
       - synchronize
-    paths-ignore:
-      - '**.md'
-      - docs/**
-      - web/**
-      - .github/workflows/ci.yml
-      - .github/workflows/release-web.yml
 
 permissions:
   contents: read
@@ -35,10 +36,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the app has to be built at all. This replaces a workflow-level `paths-ignore`,
+  # which would leave the required `Mobile builds` check unreported on a pull request that touches
+  # only those paths. A fork's code never gets this far: nothing builds for it.
+  changes:
+    name: Find app changes
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      app: ${{ steps.files.outputs.app }}
+    steps:
+      # The pull request's whole diff, like `paths-ignore` used: build unless every file is one
+      # the app is not built from. The API lists at most 3000 files, so a pull request that big
+      # always builds.
+      - name: List the files the pull request changes
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          [[ "$CHANGED_FILES" =~ ^[0-9]+$ ]]
+          app=false
+          if ((CHANGED_FILES >= 3000)); then
+            app=true
+          else
+            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)')"
+            while IFS= read -r file; do
+              case "$file" in
+                '' | *.md | docs/* | web/* | .github/workflows/ci.yml | .github/workflows/release-web.yml) ;;
+                *)
+                  app=true
+                  break
+                  ;;
+              esac
+            done <<<"$files"
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "Build the app: $app"
+
   build_ios:
     name: iOS
+    needs: changes
     # Never for forks: their code must not run next to these secrets.
-    if: github.event.pull_request.head.repo.full_name == github.repository && vars.IOS_PR_BUILDS == 'true'
+    if: >-
+      needs.changes.outputs.app == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.IOS_PR_BUILDS == 'true'
     uses: ./.github/workflows/pr-build-platform.yml
     with:
       platform: ios
@@ -46,11 +96,46 @@ jobs:
 
   build_android:
     name: Android
-    if: github.event.pull_request.head.repo.full_name == github.repository && vars.ANDROID_PR_BUILDS == 'true'
+    needs: changes
+    if: >-
+      needs.changes.outputs.app == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.ANDROID_PR_BUILDS == 'true'
     uses: ./.github/workflows/pr-build-platform.yml
     with:
       platform: android
     secrets: inherit
+
+  # The single required check. always() keeps it running when a build fails or is cancelled: a job
+  # skipped for want of its needs counts as passing for a required check, so without it a failed
+  # build would let the pull request through.
+  mobile_builds:
+    name: Mobile builds
+    needs:
+      - changes
+      - build_ios
+      - build_android
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      CHANGES_RESULT: ${{ needs.changes.result }}
+      IOS_RESULT: ${{ needs.build_ios.result }}
+      ANDROID_RESULT: ${{ needs.build_android.result }}
+    steps:
+      - name: Pass unless a build ran and did not succeed
+        run: |
+          set -euo pipefail
+          failed=0
+          for entry in "changes:$CHANGES_RESULT" "iOS:$IOS_RESULT" "Android:$ANDROID_RESULT"; do
+            echo "${entry%%:*}: ${entry#*:}"
+            case "${entry#*:}" in
+              success | skipped) ;;
+              *) failed=1 ;;
+            esac
+          done
+          exit "$failed"
 
   # Each run saves a fresh ccache (and Gradle build cache) entry, and a PR's entries can only ever
   # be read by that PR. Keep the newest two per family so a busy PR does not crowd the repository's
@@ -93,6 +178,7 @@ jobs:
   notify:
     name: Notify the build thread
     needs:
+      - changes
       - build_ios
       - build_android
     # Only when at least one platform was switched on and attempted.
@@ -100,6 +186,7 @@ jobs:
       ${{
         always() &&
         github.event.pull_request.head.repo.full_name == github.repository &&
+        needs.changes.outputs.app == 'true' &&
         (vars.IOS_PR_BUILDS == 'true' || vars.ANDROID_PR_BUILDS == 'true')
       }}
     runs-on: ubuntu-24.04
