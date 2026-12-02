@@ -14,6 +14,7 @@ import { confirm, notify } from '@/ui/dialogs';
 import { ActionRow, GroupedSection, InfoRow, NavRow, SegmentedRow, SwitchRow } from '@/ui/grouped';
 import { NATIVE_HEADER } from '@/ui/TabStack';
 import { useTheme } from '@/ui/theme';
+import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 
 const SOURCE_CODE_URL = 'https://github.com/Cobular/everycode';
 
@@ -84,13 +85,9 @@ export default function SettingsScreen() {
     <>
       {NATIVE_HEADER && (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            variant="done"
-            tintColor={colors.accent}
-            onPress={() => router.back()}
-          >
+          <ToolbarTextButton variant="done" tintColor={colors.accent} onPress={() => router.back()}>
             Done
-          </Stack.Toolbar.Button>
+          </ToolbarTextButton>
         </Stack.Toolbar>
       )}
       <ScrollView

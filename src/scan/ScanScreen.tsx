@@ -8,7 +8,6 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   AppState,
   type GestureResponderEvent,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -16,6 +15,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DecodeOptions, ScanResult } from '@/core/scan-result';
@@ -502,8 +502,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         </View>
       )}
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      {/* Rides on top of the keyboard while a label is typed, as the result sheet does, so the
+          controls stay above the sheet and the wide layout's card stays above the keyboard. */}
+      <KeyboardStickyView
         style={[StyleSheet.absoluteFill, styles.bottomArea]}
         pointerEvents="box-none"
       >
@@ -559,7 +560,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
           )}
           {inSheet ? inlineNotice : bottom}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardStickyView>
 
       {inSheet && (
         <ResultSheet open={sheetOpen} onDismiss={onSheetClosed} onHeight={setSheetHeight}>

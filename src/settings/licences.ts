@@ -47,6 +47,11 @@ export const LICENCES: readonly LicenceEntry[] = [
     licence: 'MIT',
     url: 'https://github.com/software-mansion/react-native-svg',
   },
+  {
+    name: 'react-native-keyboard-controller',
+    licence: 'MIT',
+    url: 'https://github.com/kirillzyusko/react-native-keyboard-controller',
+  },
   { name: 'SQLite', licence: 'Public domain', url: 'https://sqlite.org/copyright.html' },
   { name: 'Expo and Expo SDK modules', licence: 'MIT', url: 'https://github.com/expo/expo' },
   { name: 'React Native', licence: 'MIT', url: 'https://github.com/facebook/react-native' },
