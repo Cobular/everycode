@@ -41,10 +41,12 @@ export type SearchInput = ComponentRef<typeof TextInput>;
 
 /**
  * The wide layout's list pane (DESIGN.md, "Layout and navigation"): the sidebar holds the
- * filters and Settings, and the shell holds which code is open.
+ * filters and Settings, and the shell holds the search and which code is open.
  */
 export interface LibraryPane {
   filter: LibraryFilterId;
+  search: string;
+  onSearch(query: string): void;
   /** The code open in the detail pane, highlighted in the list. */
   activeId: string | null;
   onOpen(code: Code): void;
@@ -82,7 +84,8 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
   const store = useCodeStore();
   const revision = useLibraryRevision();
 
-  const [search, setSearch] = useState('');
+  const [ownSearch, setSearch] = useState('');
+  const search = pane?.search ?? ownSearch;
   const [ownFilter, setFilter] = useState<LibraryFilterId>('all');
   const filter = pane?.filter ?? ownFilter;
   const [sort, setSort] = useState<LibrarySort>('recent');
@@ -337,7 +340,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         <TextInput
           ref={pane?.searchRef}
           value={search}
-          onChangeText={setSearch}
+          onChangeText={pane?.onSearch ?? setSearch}
           placeholder="Search text, names, notes"
           placeholderTextColor={colors.secondaryText}
           accessibilityLabel="Search library"

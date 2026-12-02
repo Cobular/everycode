@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "export:web": "expo export --platform web",
+    "export:web": "expo export --platform web && bun scripts/build-service-worker.mjs",
+    "test:web": "playwright test --config web/playwright.config.ts",
     "icons": "bun scripts/make-icons.ts",
     "fixtures:zxing": "bun scripts/make-zxing-fixtures.ts",
     "nitrogen:zxing": "cd modules/zxing && nitrogen"
@@ -67,6 +68,7 @@
     "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@react-native/jest-preset": "^0.88.1",
     "@types/jest": "30.0.0",
     "@types/node": "^26.6.11",
