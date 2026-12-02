@@ -157,3 +157,9 @@ jobs:
             sleep 1
           done
           bash web/smoke.sh http://localhost:8080 dist
+
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Fresh-profile offline launch
+        run: bun run test:web

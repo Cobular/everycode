@@ -16,11 +16,23 @@ import {
 import { formatName, getFormat } from './formats';
 import { type Code, displayName, parseCode, type Scan, type ScanSource } from './model';
 import { TYPE_NAMES } from './parsers/types';
+import { parseUrl } from './parsers/url';
 import { typeName } from './secondary-line';
 
 export interface DetailRow {
   label: string;
   value: string;
+}
+
+/** Display only: automatic link names omit the scheme; custom names need not be links. */
+export function wrapDetailName(name: string, automaticLink: boolean): string {
+  if (!automaticLink) {
+    // A user can also name a code with just the host and path, e.g. "docs.expo.dev/router".
+    const url = /^[^./:?#\s]+\.[^/:?#\s]+[/:?#]/.test(name) ? `https://${name}` : name;
+    if (!parseUrl(url)) return name;
+  }
+  // Keep runs such as "://" together, with an optional line break after the last delimiter.
+  return name.replace(/[/.?&_-](?=[^/.?&_-])/g, '$&\u200b');
 }
 
 // ---------------------------------------------------------------------------------------------

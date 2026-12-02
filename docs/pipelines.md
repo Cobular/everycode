@@ -10,7 +10,7 @@ fails while signing and store accounts are pending.
 | Workflow                                                | When                    | What                                                                                        |
 | ------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
 | `ci.yml`                                                | every PR and push       | lint, format, types, tests, web export, workflow and script lint, log isolation, web image |
-| `pr-development-builds.yml` (+ `pr-build-platform.yml`) | every PR from this repo | installable iOS and Android builds, links in the PR's Discord thread                        |
+| `pr-development-builds.yml` (+ `pr-build-platform.yml`) | every PR                | required gate; builds for same-repo PRs with app changes                                    |
 | `cache-warm.yml`                                        | native changes on main  | unsigned Release builds that fill the caches every PR reads                                 |
 | `release-web.yml`                                       | CI green on main        | web image + Helm chart to GHCR; Buttercup's Flux deploys it                                 |
 | `release.yml` (+ `release-platform.yml`)                | CI green on main        | version bump + tag, TestFlight, Play internal track, GitHub release                         |
@@ -127,6 +127,17 @@ Environment `development-builds`:
 Repository variables (Settings > Secrets and variables > Actions > Variables): `APPLE_TEAM_ID`,
 `SIGNING_APP_CLIENT_ID`, and `IOS_PR_BUILDS=true` / `ANDROID_PR_BUILDS=true` to switch each platform on.
 
+### Required check
+
+The `main` ruleset requires `Mobile builds`, a job that always runs and fails only when an iOS or
+Android build ran and did not succeed. It passes with the builds skipped: a fork, a platform
+switched off, or a PR that touches only `**.md`, `docs/**`, `web/**`, `ci.yml` or
+`release-web.yml` (the `changes` job decides that; a workflow-level `paths-ignore` would leave the
+check unreported). Require it, not `iOS / Build and upload`: a skipped caller reports as plain
+`iOS`, so that context never appears and the PR would wait on it forever. To unblock merges while
+a platform is broken, set its `IOS_PR_BUILDS` / `ANDROID_PR_BUILDS` variable to anything but `true`
+and push again.
+
 ## Store releases
 
 `release.yml` picks the next version from the Conventional Commits since the last `v*` tag
@@ -167,6 +178,18 @@ cross-origin isolation headers expo-sqlite needs, immutable caching for hashed f
 `apps/everycode/helmrelease.yaml` follows the chart by semver range, so publishing is deploying.
 
 Locally: `just web-image` builds the image and smoke-tests it on <http://localhost:8080>.
+
+`bun run export:web` also generates `dist/sw.js` from the exported files: the shell, bundles
+(including SQLite's worker), WASM, fonts and icons are cached before the worker activates.
+Its cache revision includes file contents and worker logic, so each changed export installs
+afresh. A failed precache leaves the previous worker active. Online navigations remain
+network-first, and cached responses retain Caddy's cross-origin isolation headers.
+
+The Web image CI job runs a fresh-profile Chromium regression against that image. Locally,
+with the image running on port 8080, run `bunx playwright install chromium` then
+`bun run test:web`. It uses `everycode.localhost` to exercise production registration (bare
+`localhost` skips the worker for Expo development), clears the HTTP cache, then opens `/`
+and `/library` offline and checks that SQLite starts. `PWA_BASE_URL` overrides the test origin.
 
 Still to do: an A record for `everycode.cobular.com` → 4.155.111.147 (Buttercup's jumpbox), and
 merging unrealJune/buttercup#69 (its owner merges; merging there deploys).
