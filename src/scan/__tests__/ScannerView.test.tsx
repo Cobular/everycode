@@ -9,10 +9,14 @@ import type { CodeInView } from '../types';
 
 type FrameCallback = (results: ScanResult[], frame: { width: number; height: number }) => void;
 
+const mockCamera = jest.fn();
 let mockReadFrame: FrameCallback | null = null;
 
 jest.mock('react-native-vision-camera', () => ({
-  Camera: () => null,
+  Camera: (props: object) => {
+    mockCamera(props);
+    return null;
+  },
   useCameraDevice: () => ({
     hasTorch: false,
     minZoom: 1,
@@ -67,6 +71,15 @@ async function render(onCodes: (codes: CodeInView[]) => void) {
 describe('ScannerView on iOS and Android', () => {
   beforeEach(() => jest.useFakeTimers({ now: 0 }));
   afterEach(() => jest.useRealTimers());
+
+  it('reads frames upright for the screen, the way the preview is drawn', async () => {
+    await render(jest.fn());
+    // VisionCamera's default ('device') follows the phone's tilt, so frames came turned
+    // whenever the phone and the screen disagreed, and every outline with them.
+    expect(mockCamera).toHaveBeenLastCalledWith(
+      expect.objectContaining({ orientationSource: 'interface' })
+    );
+  });
 
   it('reports each code in view coordinates and holds it through a missed frame', async () => {
     const onCodes = jest.fn<void, [CodeInView[]]>();

@@ -102,6 +102,10 @@ export function ScannerView({
           device={device}
           isActive={active}
           outputs={[output]}
+          // Frames are read upright for the screen, as the preview is drawn. VisionCamera's
+          // default follows the phone's tilt, which turns every outline whenever the phone and
+          // the screen disagree: rotation lock on, upside down, or tilted over a table.
+          orientationSource="interface"
           torchMode={torch && device.hasTorch ? 'on' : 'off'}
           zoom={deviceZoom}
           resizeMode="cover"

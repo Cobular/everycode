@@ -58,6 +58,10 @@ export function uprightRotation(orientation: CameraOrientation): number {
 /**
  * A VisionCamera frame output that runs zxing-cpp on the luma plane of every frame, on the
  * camera's frame-processor thread. Pass it to `<Camera outputs={[output]} />`.
+ *
+ * Positions are upright for the Camera's output orientation. To draw them over the preview,
+ * which is always upright for the screen, give the Camera `orientationSource="interface"`:
+ * VisionCamera's default follows the phone's tilt instead.
  */
 export function useZxingFrameOutput({
   options,
