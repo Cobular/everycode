@@ -89,6 +89,13 @@ export interface TrayEntry {
   count: number;
 }
 
+/**
+ * How long a code the camera reads on its own waits before it is saved (single mode). The
+ * codes on a sheet come into focus one by one, so the first one read may turn out to be one
+ * of several.
+ */
+export const SETTLE_MS = 300;
+
 export interface ScanSession {
   batch: boolean;
   /** Keys of the codes in the camera frame right now. */
@@ -96,6 +103,11 @@ export interface ScanSession {
   card: ResultCard | null;
   /** Batch tray, newest first. */
   tray: TrayEntry[];
+  /**
+   * A code the camera read on its own, saved at `at` unless another code joins it first;
+   * saved at once if it leaves sooner.
+   */
+  pending: { code: SeenCode; at: number } | null;
 }
 
 export interface ReceiveResult {
@@ -107,7 +119,7 @@ export interface ReceiveResult {
 }
 
 export function createSession(batch: boolean): ScanSession {
-  return { batch, visible: [], card: null, tray: [] };
+  return { batch, visible: [], card: null, tray: [], pending: null };
 }
 
 const keysOf = (card: ResultCard | null): string[] =>
@@ -118,7 +130,9 @@ const keysOf = (card: ResultCard | null): string[] =>
  * image (each of which counts as newly seen).
  *
  * - Batch: every code that appears is saved and counted in the tray.
- * - Single, one code: it becomes the result card and is saved.
+ * - Single, one code: it becomes the result card and is saved. From the camera it is saved
+ *   once it has been on its own for SETTLE_MS (or has left), so that the first of several
+ *   codes coming into focus is not saved by itself.
  * - Single, several codes: the card lists them, nothing is saved until Open or Save all.
  *   While that list is up, frames that show only codes already on it leave it alone, so a
  *   code briefly lost does not replace the list. When a new code joins, the codes already
@@ -127,16 +141,20 @@ const keysOf = (card: ResultCard | null): string[] =>
 export function receive(
   session: ScanSession,
   codes: readonly SeenCode[],
-  source: ScanSource
+  source: ScanSource,
+  now = Date.now()
 ): ReceiveResult {
   const live = source === 'camera';
   const before = new Set(live ? session.visible : []);
   const unique = dedupeByKey(codes);
   const fresh = unique.filter((c) => !before.has(c.key));
   const visible = live ? unique.map((c) => c.key) : session.visible;
-  const next: ScanSession = { ...session, visible };
+  const { pending, saved } = live
+    ? followPending(session.pending, unique, now)
+    : { pending: session.pending, saved: [] };
+  const next: ScanSession = { ...session, visible, pending };
 
-  if (unique.length === 0) return { session: next, fresh: [], save: [] };
+  if (unique.length === 0) return { session: next, fresh: [], save: saved };
 
   if (session.batch) {
     let tray = session.tray;
@@ -149,22 +167,27 @@ export function receive(
         tray = [{ code, count: 1 }, ...tray];
       }
     }
-    return { session: { ...next, tray }, fresh, save: fresh };
+    return { session: { ...next, tray }, fresh, save: [...saved, ...fresh] };
   }
 
   const shown = new Set(keysOf(session.card));
   const allShown = unique.every((c) => shown.has(c.key));
 
   if (live && session.card?.kind === 'multi' && allShown) {
-    return { session: next, fresh, save: [] };
+    return { session: next, fresh, save: saved };
   }
 
   if (unique.length === 1) {
     const code = unique[0]!;
     const same = session.card?.kind === 'single' && session.card.code.key === code.key;
     const card: ResultCard = { kind: 'single', code, source };
-    const isFresh = fresh.length > 0;
-    return { session: { ...next, card }, fresh, save: isFresh || !same ? [code] : [] };
+    if (fresh.length === 0 && same) return { session: { ...next, card }, fresh, save: saved };
+    if (!live) return { session: { ...next, card }, fresh, save: [...saved, code] };
+    return {
+      session: { ...next, card, pending: { code, at: now + SETTLE_MS } },
+      fresh,
+      save: saved,
+    };
   }
 
   // Codes already on the card keep their place, and so their numbers; new ones follow.
@@ -181,8 +204,43 @@ export function receive(
   return {
     session: { ...next, card: { kind: 'multi', codes: listed, selected, source } },
     fresh,
-    save: [],
+    save: saved,
   };
+}
+
+/** What becomes of the code waiting to be saved, given the codes in a camera frame. */
+function followPending(
+  pending: ScanSession['pending'],
+  unique: readonly SeenCode[],
+  now: number
+): { pending: ScanSession['pending']; saved: SeenCode[] } {
+  if (!pending) return { pending, saved: [] };
+  const here = unique.some((c) => c.key === pending.code.key);
+  // One of several after all: they are listed, and none is saved until asked.
+  if (here && unique.length > 1) return { pending: null, saved: [] };
+  if (here && now < pending.at) return { pending, saved: [] };
+  // On its own long enough, or gone: a scan of its own.
+  return { pending: null, saved: [pending.code] };
+}
+
+/**
+ * Saves the code waiting to be saved once its time has come, though no frame has come since
+ * (the camera stopped). `now` Infinity saves it at once.
+ */
+export function settle(
+  session: ScanSession,
+  now = Date.now()
+): { session: ScanSession; save: SeenCode[] } {
+  const pending = session.pending;
+  if (!pending || now < pending.at) return { session, save: [] };
+  return { session: { ...session, pending: null }, save: [pending.code] };
+}
+
+/** These codes were saved by hand (Save, Details, Add label): none waits to be saved again. */
+export function markSaved(session: ScanSession, keys: readonly string[]): ScanSession {
+  const pending = session.pending;
+  if (!pending || !keys.includes(pending.code.key)) return session;
+  return { ...session, pending: null };
 }
 
 function dedupeByKey(codes: readonly SeenCode[]): SeenCode[] {
@@ -207,10 +265,13 @@ export function selectKey(session: ScanSession, key: string): ScanSession {
   );
 }
 
-/** Turns batch mode on or off. Either way the card and the tray start empty. */
+/**
+ * Turns batch mode on or off. Either way the card and the tray start empty; settle the code
+ * waiting to be saved first.
+ */
 export function setBatch(session: ScanSession, batch: boolean): ScanSession {
   if (session.batch === batch) return session;
-  return { batch, visible: session.visible, card: null, tray: [] };
+  return { batch, visible: session.visible, card: null, tray: [], pending: null };
 }
 
 /** Batch "Done": empties the tray. */

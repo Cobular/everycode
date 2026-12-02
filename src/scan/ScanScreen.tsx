@@ -39,6 +39,7 @@ import {
   dismissCard,
   finishBatch,
   isSelected,
+  markSaved,
   outlineNumber,
   receive,
   type ScanSession,
@@ -46,6 +47,7 @@ import {
   selectCode,
   selectKey,
   setBatch,
+  settle,
 } from './session';
 import type { CameraInfo, CodeInView, DecodedImage } from './types';
 import { useCameraPermission } from './useCameraPermission';
@@ -165,6 +167,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const saveCodes = async (codes: readonly SeenCode[], source: ScanSource): Promise<string[]> => {
     if (!store || codes.length === 0) return [];
+    // Saved now: not again once it would have settled.
+    const marked = markSaved(
+      sessionRef.current,
+      codes.map((c) => c.key)
+    );
+    if (marked !== sessionRef.current) apply(marked);
     const ids: string[] = [];
     try {
       for (const code of codes) {
@@ -210,21 +218,47 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   // Reading -----------------------------------------------------------------------------------
 
+  /** Saves what the session says to, and opens a link scanned on its own if Settings say so. */
+  const commit = (save: readonly SeenCode[], source: ScanSource) => {
+    if (save.length && settings.saveEveryScan) void saveCodes(save, source);
+    const { batch, card } = sessionRef.current;
+    // Only while it is still the code on the card: not once the camera has moved on.
+    const onCard = card?.kind === 'single' && card.code.key === save[0]?.key;
+    if (settings.openLinksStraightAway && !batch && save.length === 1 && onCard) {
+      const target = autoOpenTarget(save[0]!.parsed);
+      if (target) void Linking.openURL(target).catch(() => {});
+    }
+  };
+
   const handleCodes = (codes: SeenCode[], source: ScanSource) => {
     const before = sessionRef.current;
     const r = receive(before, codes, source);
     const changed =
       r.session.card !== before.card ||
       r.session.tray !== before.tray ||
+      r.session.pending !== before.pending ||
       r.session.visible.join() !== before.visible.join();
     if (changed) apply(r.session);
     if (r.fresh.length) tick();
-    if (r.save.length && settings.saveEveryScan) void saveCodes(r.save, source);
-    if (settings.openLinksStraightAway && !before.batch && r.save.length === 1) {
-      const target = autoOpenTarget(r.save[0]!.parsed);
-      if (target) void Linking.openURL(target).catch(() => {});
-    }
+    commit(r.save, source);
   };
+
+  // A code read on its own is saved once SETTLE_MS have passed, even if no frame comes after.
+  const settleRef = useRef((_at: number) => {});
+  useEffect(() => {
+    settleRef.current = (at) => {
+      if (sessionRef.current.pending?.at !== at) return;
+      const r = settle(sessionRef.current, Infinity);
+      apply(r.session);
+      commit(r.save, 'camera');
+    };
+  });
+  const settleAt = session.pending?.at;
+  useEffect(() => {
+    if (settleAt === undefined) return;
+    const timer = setTimeout(() => settleRef.current(settleAt), Math.max(0, settleAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [settleAt]);
 
   const onCodes = (inView: CodeInView[]) => {
     const kept = inView.filter((c) => acceptsResult(settings, c.result));
@@ -271,7 +305,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   // Controls ----------------------------------------------------------------------------------
 
-  const toggleBatch = () => apply(setBatch(sessionRef.current, !sessionRef.current.batch));
+  const toggleBatch = () => {
+    // A code still waiting to be saved is saved first.
+    const r = settle(sessionRef.current, Infinity);
+    apply(setBatch(r.session, !r.session.batch));
+    if (r.save.length && settings.saveEveryScan) void saveCodes(r.save, 'camera');
+  };
 
   const finish = async () => {
     const tray = sessionRef.current.tray;
@@ -337,7 +376,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         code={code}
         label={labels[code.key] ?? null}
         actions={actions}
-        saved={!!savedIds[code.key]}
+        // A code waiting to be saved shows as saved: it will be, unless others join it.
+        saved={
+          !!savedIds[code.key] || (settings.saveEveryScan && session.pending?.code.key === code.key)
+        }
         notice={notice?.inCard ? notice.text : null}
         onAction={(a) => void onCardAction(code, a)}
         onDetails={() => void openDetails(code, card.source)}

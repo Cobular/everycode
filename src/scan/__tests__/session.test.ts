@@ -7,12 +7,16 @@ import {
   describeResult,
   finishBatch,
   isSelected,
+  markSaved,
   outlineNumber,
   receive,
   resultKey,
+  type SeenCode,
   selectCode,
   selectKey,
   setBatch,
+  settle,
+  SETTLE_MS,
 } from '../session';
 
 const URL_SCAN = scanResult({
@@ -75,33 +79,73 @@ describe('describeResult', () => {
 describe('single mode', () => {
   it('shows and saves one code once while it stays in frame', () => {
     let s = createSession(false);
-    let r = receive(s, [wifi], 'camera');
+    let r = receive(s, [wifi], 'camera', 0);
     expect(r.session.card).toMatchObject({ kind: 'single', code: { key: wifi.key } });
     expect(r.fresh).toEqual([wifi]);
+    // Saved once it has been on its own for SETTLE_MS (see below).
+    expect(r.save).toEqual([]);
+    s = r.session;
+
+    r = receive(s, [wifi], 'camera', SETTLE_MS);
+    expect(r.fresh).toEqual([]);
     expect(r.save).toEqual([wifi]);
     s = r.session;
 
-    r = receive(s, [wifi], 'camera');
-    expect(r.fresh).toEqual([]);
+    r = receive(s, [wifi], 'camera', 1000);
     expect(r.save).toEqual([]);
     s = r.session;
 
     // It leaves the frame; the card stays.
-    r = receive(s, [], 'camera');
+    r = receive(s, [], 'camera', 1500);
     expect(r.session.card?.kind).toBe('single');
     expect(r.session.visible).toEqual([]);
     s = r.session;
 
     // Scanning it again is a rescan: saved again (the store merges it).
-    r = receive(s, [wifi], 'camera');
-    expect(r.save).toEqual([wifi]);
+    r = receive(s, [wifi], 'camera', 3000);
+    expect(receive(r.session, [wifi], 'camera', 3000 + SETTLE_MS).save).toEqual([wifi]);
   });
 
   it('replaces the card with a new code', () => {
-    const s = receive(createSession(false), [wifi], 'camera').session;
-    const r = receive(s, [url], 'camera');
+    const s = receive(createSession(false), [wifi], 'camera', 0).session;
+    const r = receive(s, [url], 'camera', 100);
     expect(r.session.card).toMatchObject({ kind: 'single', code: { key: url.key } });
+    // The camera moved on from the Wi-Fi code, read on its own: it is saved now.
+    expect(r.save).toEqual([wifi]);
+    expect(settle(r.session, 100 + SETTLE_MS).save).toEqual([url]);
+  });
+
+  it('does not save the first of several codes coming into focus one by one', () => {
+    // The phone is lifted to a sheet: the link is read 200 ms before the others.
+    let s = createSession(false);
+    const saved: SeenCode[] = [];
+    const frames: [number, SeenCode[]][] = [
+      [0, [url]],
+      [100, [url]],
+      [200, [url, gs1]],
+      [300, [url, gs1, book]],
+      [900, [url, gs1, book]],
+    ];
+    for (const [t, codes] of frames) {
+      const r = receive(s, codes, 'camera', t);
+      saved.push(...r.save);
+      s = r.session;
+    }
+    expect(saved).toEqual([]);
+    expect(s.card).toMatchObject({ kind: 'multi' });
+    expect(settle(s, Infinity).save).toEqual([]);
+  });
+
+  it('saves a code read on its own when it leaves, when time is up, or not twice', () => {
+    const s = receive(createSession(false), [url], 'camera', 0).session;
+    expect(receive(s, [], 'camera', 150).save).toEqual([url]);
+    // No frame comes (the camera stopped): the screen settles it when the time is up.
+    expect(settle(s, SETTLE_MS - 1).save).toEqual([]);
+    const r = settle(s, SETTLE_MS);
     expect(r.save).toEqual([url]);
+    expect(r.session.pending).toBeNull();
+    // Saved by hand first (Save, Details, Add label).
+    expect(settle(markSaved(s, [url.key]), Infinity).save).toEqual([]);
   });
 
   it('lists several codes and saves none until asked', () => {
