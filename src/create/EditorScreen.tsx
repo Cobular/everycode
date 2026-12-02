@@ -4,7 +4,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -261,12 +260,10 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           onPress={() => void save(primary)}
         />
       </View>
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.screen}>
         <ScrollView
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >
@@ -376,7 +373,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
             </View>
           ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </View>
   );
 }
