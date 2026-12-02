@@ -22,13 +22,24 @@ export interface CameraInfo {
   zoom: { min: number; max: number } | null;
 }
 
+/** A code in the camera frame, followed from frame to frame. */
+export interface CodeInView {
+  /** Stable while the code stays in view. Two copies of one code have different ids. */
+  id: string;
+  /** The latest reading. */
+  result: ScanResult;
+  /** Its corners in the ScannerView's own coordinates, ready for an outline. */
+  corners: Corners;
+}
+
 export interface ScannerViewProps {
   /**
-   * Every frame that contained codes, with all of them. Called once with [] when codes
-   * leave the frame. `frame` is the size (px) that positions refer to; `inView` holds each
-   * result's corners mapped into this view's own coordinates, ready for outlines.
+   * The codes in the camera frame, after every frame that had codes in it. A code the reader
+   * misses for a moment stays where it was last read, so each code arrives once and leaves
+   * once; called with [] when the last one has left. `frame` is the size (px) of the frame
+   * that was read.
    */
-  onResults(results: ScanResult[], frame: Size, inView: Corners[]): void;
+  onCodes(codes: CodeInView[], frame: Size): void;
   /** Stop reading codes; the preview keeps running. */
   paused?: boolean;
   /** Turn the camera off entirely (e.g. when the Scan tab is not focused). Default true. */

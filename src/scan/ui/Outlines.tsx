@@ -8,7 +8,8 @@ import { accent, font } from '@/ui/theme';
 import { boundsOf, type Corners, expandCorners, toSvgPoints } from '../geometry';
 
 export interface OutlineItem {
-  key: string;
+  /** Unique among the outlines, even for two copies of one code. */
+  id: string;
   corners: Corners;
   /** `<format> · <type>`. */
   label: string;
@@ -20,17 +21,16 @@ export interface OutlineItem {
 const MARGIN = 10;
 
 export function Outlines({ items }: { items: readonly OutlineItem[] }) {
-  // Keyed by position too: a photo can hold the same code twice.
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {/* Sized explicitly: on web an absolutely placed <svg> keeps its 300×150 default. */}
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-        {items.map((item, i) => {
+        {items.map((item) => {
           const points = toSvgPoints(expandCorners(item.corners, MARGIN));
           const stroke = item.number === null || item.selected ? accent : '#FFFFFF';
           return [
             <Polygon
-              key={`${item.key}-${i}-halo`}
+              key={`${item.id}-halo`}
               points={points}
               fill="none"
               stroke="rgba(255,255,255,0.35)"
@@ -38,7 +38,7 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
               strokeLinejoin="round"
             />,
             <Polygon
-              key={`${item.key}-${i}`}
+              key={item.id}
               points={points}
               fill="none"
               stroke={stroke}
@@ -48,12 +48,12 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
           ];
         })}
       </Svg>
-      {items.map((item, i) => {
+      {items.map((item) => {
         const box = boundsOf(expandCorners(item.corners, MARGIN));
         if (item.number !== null) {
           return (
             <View
-              key={`${item.key}-${i}`}
+              key={item.id}
               style={[
                 styles.badge,
                 {
@@ -71,7 +71,7 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
         }
         return (
           <View
-            key={`${item.key}-${i}`}
+            key={item.id}
             style={[styles.chipRow, { left: box.x - 100, width: box.width + 200, top: box.y - 34 }]}
           >
             <View style={styles.chip}>

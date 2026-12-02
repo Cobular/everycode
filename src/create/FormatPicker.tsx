@@ -8,22 +8,15 @@
 // the Editor passes `allowed` (the formats that can carry its data) and `current`.
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  type TextStyle,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, type TextStyle, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { type FormatFilter, pickerCount, type PickerRow, pickerSections } from '@/core';
 import { CodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
-import { NATIVE_HEADER } from '@/ui/TabStack';
+import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
+import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
 import { radii, spacing, typography, useTheme } from '@/ui/theme';
 
 import { Txt } from '@/ui/Txt';
@@ -48,6 +41,7 @@ export interface FormatPickerProps {
 
 export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatPickerProps) {
   const { colors } = useTheme();
+  const searchBarColors = useNativeSearchBarColors();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FormatFilter>('all');
@@ -61,20 +55,20 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
   const countLine = `${count} ${count === 1 ? 'format' : 'formats'}`;
 
   return (
-    <ScrollView
+    <KeyboardScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{
         paddingTop: NATIVE_HEADER ? 0 : topInset,
         paddingBottom: insets.bottom + 40,
       }}
       contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
-      keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
       {NATIVE_HEADER ? (
         <>
           <Stack.Screen options={{ title: 'Formats', headerLargeTitle: true }} />
           <Stack.SearchBar
+            {...searchBarColors}
             placeholder="Search formats"
             autoCapitalize="none"
             hideWhenScrolling={false}
@@ -142,7 +136,7 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
           </Card>
         </View>
       ))}
-    </ScrollView>
+    </KeyboardScrollView>
   );
 }
 

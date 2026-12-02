@@ -20,11 +20,13 @@ import { useOpenSettings } from '@/settings/navigation';
 import { confirm, notify } from '@/ui/dialogs';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
 import { Icon } from '@/ui/Icon';
+import { renderKeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { MenuButton, type MenuItem } from '@/ui/Menu';
 import { SectionTitle } from '@/ui/SectionTitle';
-import { NATIVE_HEADER } from '@/ui/TabStack';
+import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
 import { spacing, typography, useTheme } from '@/ui/theme';
 import { useToolbarIcons } from '@/ui/toolbarIcon';
+import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 import { TopBarButton } from '@/ui/TopBarButton';
 import { Txt } from '@/ui/Txt';
 
@@ -73,6 +75,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
   const openSettings = useOpenSettings();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const searchBarColors = useNativeSearchBarColors();
   const icons = useToolbarIcons(
     {
       gear: 'gear',
@@ -261,6 +264,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
       <Stack.Screen options={{ title: titleText }} />
       {!empty && (
         <Stack.SearchBar
+          {...searchBarColors}
           placeholder="Search text, names, notes"
           autoCapitalize="none"
           hideWhenScrolling={false}
@@ -288,9 +292,9 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
             disabled={chosen.length === 0}
             onPress={() => void deleteSelected()}
           />
-          <Stack.Toolbar.Button variant="done" tintColor={colors.accent} onPress={endSelecting}>
+          <ToolbarTextButton variant="done" tintColor={colors.accent} onPress={endSelecting}>
             Done
-          </Stack.Toolbar.Button>
+          </ToolbarTextButton>
         </Stack.Toolbar>
       ) : (
         <>
@@ -303,7 +307,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
           </Stack.Toolbar>
           {!empty && (
             <Stack.Toolbar placement="right">
-              <Stack.Toolbar.Button onPress={() => setSelecting(true)}>Select</Stack.Toolbar.Button>
+              <ToolbarTextButton onPress={() => setSelecting(true)}>Select</ToolbarTextButton>
               <Stack.Toolbar.Menu
                 icon={icons.filter}
                 // A filter other than All tints the button.
@@ -478,6 +482,8 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         keyExtractor={(c) => c.id}
         ListHeaderComponent={header}
         stickySectionHeadersEnabled={false}
+        // Search results under the keyboard can still be scrolled up into view.
+        renderScrollComponent={renderKeyboardScrollView}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}

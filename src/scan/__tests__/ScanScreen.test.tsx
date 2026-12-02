@@ -4,10 +4,9 @@ import { createRoot, type TestInstance } from 'test-renderer';
 import type { DecodeOptions, ScanResult } from '@/core/scan-result';
 import { scanResult, WIFI_SCAN } from '@/core/test-fixtures';
 
-import type { Corners, Size } from '../geometry';
+import type { Size } from '../geometry';
 import { ScanScreen } from '../ScanScreen';
-import { resultKey } from '../session';
-import type { DecodedImage, OpenedImage } from '../types';
+import type { CodeInView, DecodedImage, OpenedImage } from '../types';
 import type { ImagePasteAndDropOptions } from '../useImagePasteAndDrop';
 import type { OutlineItem } from '../ui/Outlines';
 
@@ -68,7 +67,7 @@ const mockStore = {
 };
 const mockCamera: {
   active?: boolean;
-  onResults?: (results: ScanResult[], frame: Size, inView: Corners[]) => void;
+  onCodes?: (codes: CodeInView[], frame: Size) => void;
 } = {};
 const mockSheet: { open: boolean[]; onDismiss?: () => void } = { open: [] };
 const mockOutlines: { items: readonly OutlineItem[] } = { items: [] };
@@ -91,7 +90,7 @@ jest.mock('@/data/StoreProvider', () => ({
 jest.mock('../ScannerView', () => ({
   ScannerView: (props: typeof mockCamera) => {
     mockCamera.active = props.active;
-    mockCamera.onResults = props.onResults;
+    mockCamera.onCodes = props.onCodes;
     return null;
   },
 }));
@@ -177,8 +176,10 @@ async function layOutPhoto(root: ReturnType<typeof createRoot>, uri = SHOT.uri) 
 }
 
 describe('Scan from a photo', () => {
+  const roots: ReturnType<typeof createRoot>[] = [];
   async function render() {
     const root = createRoot();
+    roots.push(root);
     await act(async () => root.render(<ScanScreen />));
     return root;
   }
@@ -189,22 +190,27 @@ describe('Scan from a photo', () => {
     mockSheet.open = [];
     mockOutlines.items = [];
   });
+  // Unmounting stops timers still running, such as a camera code waiting to be saved.
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  });
 
   it('shows the photo in the camera’s place, outlines its code, and goes back to the camera', async () => {
     const root = await render();
     expect(mockCamera.active).toBe(true);
 
     // A link on the camera first: its card is up.
-    await act(async () =>
-      mockCamera.onResults!([LINK_SCAN], { width: 720, height: 1280 }, [
-        [
-          { x: 120, y: 300 },
-          { x: 270, y: 300 },
-          { x: 270, y: 450 },
-          { x: 120, y: 450 },
-        ],
-      ])
-    );
+    const link: CodeInView = {
+      id: '1',
+      result: LINK_SCAN,
+      corners: [
+        { x: 120, y: 300 },
+        { x: 270, y: 300 },
+        { x: 270, y: 450 },
+        { x: 120, y: 450 },
+      ],
+    };
+    await act(async () => mockCamera.onCodes!([link], { width: 720, height: 1280 }));
     expect(showsText(root, 'QR Code · Link')).toBe(true);
 
     let finishReading!: () => void;
@@ -234,7 +240,7 @@ describe('Scan from a photo', () => {
     // The outline sits on the code in the photo, fitted whole into its frame.
     const [outline] = mockOutlines.items;
     expect(mockOutlines.items).toHaveLength(1);
-    expect(outline).toMatchObject({ key: resultKey(WIFI_IN_SHOT), label: 'QR Code · Wi-Fi' });
+    expect(outline).toMatchObject({ id: 'photo-0', label: 'QR Code · Wi-Fi' });
     const scale = FRAME.height / SHOT.height;
     const left = FRAME.x + (FRAME.width - SHOT.width * scale) / 2;
     expect(outline!.corners[0].x).toBeCloseTo(left + 285 * scale);
@@ -292,7 +298,10 @@ describe('Scan from a photo', () => {
     await act(async () => frame!.props.onClick({ nativeEvent: click }));
 
     expect(showsText(root, 'Open 2')).toBe(true);
-    expect(mockOutlines.items.find((o) => o.selected)?.key).toBe(resultKey(EAN_ON_DESK));
+    expect(mockOutlines.items.find((o) => o.selected)).toMatchObject({
+      id: 'photo-1',
+      label: 'EAN-13',
+    });
   });
 
   it('reads images pasted several at once as before, without opening them', async () => {

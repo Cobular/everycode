@@ -24,6 +24,7 @@ export type {
   CameraInfo,
   CameraPermission,
   CameraPermissionStatus,
+  CodeInView,
   DecodedImage,
   OpenedImage,
   ScannerViewProps,

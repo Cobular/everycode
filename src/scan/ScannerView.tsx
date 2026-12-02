@@ -10,8 +10,8 @@ import {
 } from 'react-native-vision-camera';
 
 import { useZxingFrameOutput } from '../../modules/zxing';
-import { resultsToView, type Size } from './geometry';
-import { createResultGate } from './resultGate';
+import type { Size } from './geometry';
+import { codesInView, createCodeTracker } from './tracker';
 import type { ScannerViewProps } from './types';
 
 /**
@@ -24,7 +24,7 @@ export function neutralZoom(device: CameraDevice): number {
 }
 
 export function ScannerView({
-  onResults,
+  onCodes,
   paused = false,
   active = true,
   torch = false,
@@ -40,23 +40,23 @@ export function ScannerView({
   const { hasPermission } = useVisionCameraPermission();
   const [view, setView] = useState<Size>({ width: 0, height: 0 });
 
-  const latest = useRef({ onResults, onError, view });
+  const latest = useRef({ onCodes, onError, view });
   useEffect(() => {
-    latest.current = { onResults, onError, view };
+    latest.current = { onCodes, onError, view };
   });
 
-  // Created in an effect: the gate's callback reads the latest props.
-  const gate = useRef<ReturnType<typeof createResultGate> | null>(null);
+  // Created in an effect: the tracker's callback reads the latest props.
+  const tracker = useRef<ReturnType<typeof createCodeTracker> | null>(null);
   useEffect(() => {
-    const g = createResultGate((results, frame) => {
-      const { onResults: emit, view: size } = latest.current;
-      emit(results, frame, resultsToView(results, frame, size, 'cover'));
+    const t = createCodeTracker((codes, frame) => {
+      const { onCodes: emit, view: size } = latest.current;
+      emit(codesInView(codes, frame, size), frame);
     });
-    gate.current = g;
-    return g.cancel;
+    tracker.current = t;
+    return t.cancel;
   }, []);
   useEffect(() => {
-    if (paused || !active) gate.current?.cancel();
+    if (paused || !active) tracker.current?.cancel();
   }, [paused, active]);
 
   const formatsKey = (formats ?? []).join(',');
@@ -67,7 +67,7 @@ export function ScannerView({
   const output = useZxingFrameOutput({
     options,
     enabled: !paused && active,
-    onResults: (results, frame) => gate.current?.push(results, frame),
+    onResults: (results, frame) => tracker.current?.push(results, frame),
     onError: (message) => latest.current.onError?.(message),
   });
 
@@ -102,6 +102,10 @@ export function ScannerView({
           device={device}
           isActive={active}
           outputs={[output]}
+          // Frames are read upright for the screen, as the preview is drawn. VisionCamera's
+          // default follows the phone's tilt, which turns every outline whenever the phone and
+          // the screen disagree: rotation lock on, upside down, or tilted over a table.
+          orientationSource="interface"
           torchMode={torch && device.hasTorch ? 'on' : 'off'}
           zoom={deviceZoom}
           resizeMode="cover"

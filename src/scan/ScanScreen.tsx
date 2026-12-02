@@ -9,7 +9,6 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   AppState,
   type GestureResponderEvent,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -17,6 +16,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DecodeOptions, ScanResult } from '@/core/scan-result';
@@ -30,14 +30,7 @@ import { Icon } from '@/ui/Icon';
 import { accent, font, glass, withAlpha } from '@/ui/theme';
 
 import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
-import {
-  type Corners,
-  containsPoint,
-  expandCorners,
-  type Rect,
-  resultsToBox,
-  type Size,
-} from './geometry';
+import { type Corners, containsPoint, expandCorners, type Rect, resultsToBox } from './geometry';
 import { performCardAction } from './performAction';
 import { pickAndDecodeImage, releaseImage } from './pickImage';
 import { ScannerView } from './ScannerView';
@@ -47,6 +40,7 @@ import {
   dismissCard,
   finishBatch,
   isSelected,
+  markSaved,
   outlineNumber,
   receive,
   type ScanSession,
@@ -54,8 +48,9 @@ import {
   selectCode,
   selectKey,
   setBatch,
+  settle,
 } from './session';
-import type { CameraInfo, DecodedImage, OpenedImage } from './types';
+import type { CameraInfo, CodeInView, DecodedImage, OpenedImage } from './types';
 import { useCameraPermission } from './useCameraPermission';
 import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
@@ -77,6 +72,9 @@ const PHOTO_GAP = 12;
 const ZOOM_STEPS = [0.5, 1, 2] as const;
 
 interface Outline {
+  /** The code's id in the camera frame (two copies of one code differ). */
+  id: string;
+  /** The code's key (session.resultKey), for its number and selection. */
   key: string;
   corners: Corners;
   /** `<format> · <type>` for the chip. */
@@ -99,7 +97,13 @@ function photoOutlines(photo: Photo, frame: Rect | null): Outline[] {
     photo,
     frame
   );
-  return corners.map((at, i) => ({ key: codes[i]!.key, corners: at, label: codes[i]!.secondary }));
+  // Ids by position: a photo can hold two copies of one code.
+  return corners.map((at, i) => ({
+    id: `photo-${i}`,
+    key: codes[i]!.key,
+    corners: at,
+    label: codes[i]!.secondary,
+  }));
 }
 
 function useAppActive(): boolean {
@@ -215,6 +219,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const saveCodes = async (codes: readonly SeenCode[], source: ScanSource): Promise<string[]> => {
     if (!store || codes.length === 0) return [];
+    // Saved now: not again once it would have settled.
+    const marked = markSaved(
+      sessionRef.current,
+      codes.map((c) => c.key)
+    );
+    if (marked !== sessionRef.current) apply(marked);
     const ids: string[] = [];
     try {
       for (const code of codes) {
@@ -263,35 +273,58 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   // Reading -----------------------------------------------------------------------------------
 
+  /** Saves what the session says to, and opens a link scanned on its own if Settings say so. */
+  const commit = (save: readonly SeenCode[], source: ScanSource) => {
+    if (save.length && settings.saveEveryScan) void saveCodes(save, source);
+    const { batch, card } = sessionRef.current;
+    // Only while it is still the code on the card: not once the camera has moved on.
+    const onCard = card?.kind === 'single' && card.code.key === save[0]?.key;
+    if (settings.openLinksStraightAway && !batch && save.length === 1 && onCard) {
+      const target = autoOpenTarget(save[0]!.parsed);
+      if (target) void Linking.openURL(target).catch(() => {});
+    }
+  };
+
   const handleCodes = (codes: SeenCode[], source: ScanSource) => {
     const before = sessionRef.current;
     const r = receive(before, codes, source);
     const changed =
       r.session.card !== before.card ||
       r.session.tray !== before.tray ||
+      r.session.pending !== before.pending ||
       r.session.visible.join() !== before.visible.join();
     if (changed) apply(r.session);
     if (r.fresh.length) tick();
-    if (r.save.length && settings.saveEveryScan) void saveCodes(r.save, source);
-    if (settings.openLinksStraightAway && !before.batch && r.save.length === 1) {
-      const target = autoOpenTarget(r.save[0]!.parsed);
-      if (target) void Linking.openURL(target).catch(() => {});
-    }
+    commit(r.save, source);
   };
 
-  const onResults = (results: ScanResult[], _frame: Size, inView: Corners[]) => {
+  // A code read on its own is saved once SETTLE_MS have passed, even if no frame comes after.
+  const settleRef = useRef((_at: number) => {});
+  useEffect(() => {
+    settleRef.current = (at) => {
+      if (sessionRef.current.pending?.at !== at) return;
+      const r = settle(sessionRef.current, Infinity);
+      apply(r.session);
+      commit(r.save, 'camera');
+    };
+  });
+  const settleAt = session.pending?.at;
+  useEffect(() => {
+    if (settleAt === undefined) return;
+    const timer = setTimeout(() => settleRef.current(settleAt), Math.max(0, settleAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [settleAt]);
+
+  const onCodes = (inView: CodeInView[]) => {
     // The camera is off while a photo is open; a frame already on its way is dropped.
     if (photoRef.current) return;
-    const kept: { result: ScanResult; corners: Corners }[] = [];
-    results.forEach((result, i) => {
-      const corners = inView[i];
-      if (corners && acceptsResult(settings, result)) kept.push({ result, corners });
-    });
-    const codes = kept.map((k) => describe(k.result));
-    const next = codes.map((c, i) => ({
-      key: c.key,
-      corners: kept[i]!.corners,
-      label: c.secondary,
+    const kept = inView.filter((c) => acceptsResult(settings, c.result));
+    const codes = kept.map((c) => describe(c.result));
+    const next = kept.map((c, i) => ({
+      id: c.id,
+      key: codes[i]!.key,
+      corners: c.corners,
+      label: codes[i]!.secondary,
     }));
     setOutlines((prev) => (next.length === 0 && prev.length === 0 ? prev : next));
     handleCodes(codes, 'camera');
@@ -382,7 +415,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   // Controls ----------------------------------------------------------------------------------
 
-  const toggleBatch = () => apply(setBatch(sessionRef.current, !sessionRef.current.batch));
+  const toggleBatch = () => {
+    // A code still waiting to be saved is saved first.
+    const r = settle(sessionRef.current, Infinity);
+    apply(setBatch(r.session, !r.session.batch));
+    if (r.save.length && settings.saveEveryScan) void saveCodes(r.save, 'camera');
+  };
 
   const finish = async () => {
     const tray = sessionRef.current.tray;
@@ -466,7 +504,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         code={code}
         label={labels[code.key] ?? null}
         actions={actions}
-        saved={!!savedIds[code.key]}
+        // A code waiting to be saved shows as saved: it will be, unless others join it.
+        saved={
+          !!savedIds[code.key] || (settings.saveEveryScan && session.pending?.code.key === code.key)
+        }
         notice={notice?.inCard ? notice.text : null}
         onAction={(a) => void onCardAction(code, a)}
         onDetails={() => void openDetails(code, card.source)}
@@ -534,7 +575,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
           torch={torch}
           zoom={zoom}
           formats={formats}
-          onResults={onResults}
+          onCodes={onCodes}
           onCameraInfo={(info) => {
             setCameraInfo(info);
             setCameraProblem(null);
@@ -619,8 +660,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         </View>
       )}
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      {/* Rides on top of the keyboard while a label is typed, as the result sheet does, so the
+          controls stay above the sheet and the wide layout's card stays above the keyboard. */}
+      <KeyboardStickyView
         style={[StyleSheet.absoluteFill, styles.bottomArea]}
         pointerEvents="box-none"
       >
@@ -677,7 +719,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
           )}
           {inSheet ? inlineNotice : bottom}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardStickyView>
 
       {inSheet && (
         <ResultSheet open={sheetOpen} onDismiss={onSheetClosed} onHeight={setSheetHeight}>
