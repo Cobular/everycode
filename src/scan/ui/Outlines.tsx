@@ -8,7 +8,8 @@ import { accent, font } from '@/ui/theme';
 import { boundsOf, type Corners, expandCorners, toSvgPoints } from '../geometry';
 
 export interface OutlineItem {
-  key: string;
+  /** Unique among the outlines, even for two copies of one code. */
+  id: string;
   corners: Corners;
   /** `<format> · <type>`. */
   label: string;
@@ -28,7 +29,7 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
           const stroke = item.number === null || item.selected ? accent : '#FFFFFF';
           return [
             <Polygon
-              key={`${item.key}-halo`}
+              key={`${item.id}-halo`}
               points={points}
               fill="none"
               stroke="rgba(255,255,255,0.35)"
@@ -36,7 +37,7 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
               strokeLinejoin="round"
             />,
             <Polygon
-              key={item.key}
+              key={item.id}
               points={points}
               fill="none"
               stroke={stroke}
@@ -51,7 +52,7 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
         if (item.number !== null) {
           return (
             <View
-              key={item.key}
+              key={item.id}
               style={[
                 styles.badge,
                 {
@@ -69,7 +70,7 @@ export function Outlines({ items }: { items: readonly OutlineItem[] }) {
         }
         return (
           <View
-            key={item.key}
+            key={item.id}
             style={[styles.chipRow, { left: box.x - 100, width: box.width + 200, top: box.y - 34 }]}
           >
             <View style={styles.chip}>
