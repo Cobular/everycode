@@ -20,6 +20,7 @@ import { useOpenSettings } from '@/settings/navigation';
 import { confirm, notify } from '@/ui/dialogs';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
 import { Icon } from '@/ui/Icon';
+import { renderKeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { MenuButton, type MenuItem } from '@/ui/Menu';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { NATIVE_HEADER } from '@/ui/TabStack';
@@ -478,6 +479,8 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         keyExtractor={(c) => c.id}
         ListHeaderComponent={header}
         stickySectionHeadersEnabled={false}
+        // Search results under the keyboard can still be scrolled up into view.
+        renderScrollComponent={renderKeyboardScrollView}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}

@@ -1,6 +1,7 @@
 /** @type {import('jest').Config} */
 module.exports = {
   preset: 'jest-expo',
+  setupFiles: ['<rootDir>/jest.setup.js'],
   // Only CI sets this, to a directory it caches between runs; locally Jest keeps its default.
   ...(process.env.JEST_CACHE_DIRECTORY ? { cacheDirectory: process.env.JEST_CACHE_DIRECTORY } : {}),
   // Anchored to <rootDir>: agent worktrees live under .claude/worktrees/, so a bare '/.claude/'

@@ -8,21 +8,14 @@
 // the Editor passes `allowed` (the formats that can carry its data) and `current`.
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  type TextStyle,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, type TextStyle, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { type FormatFilter, pickerCount, type PickerRow, pickerSections } from '@/core';
 import { CodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
+import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { NATIVE_HEADER } from '@/ui/TabStack';
 import { radii, spacing, typography, useTheme } from '@/ui/theme';
 
@@ -61,14 +54,13 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
   const countLine = `${count} ${count === 1 ? 'format' : 'formats'}`;
 
   return (
-    <ScrollView
+    <KeyboardScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{
         paddingTop: NATIVE_HEADER ? 0 : topInset,
         paddingBottom: insets.bottom + 40,
       }}
       contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
-      keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
       {NATIVE_HEADER ? (
@@ -142,7 +134,7 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
           </Card>
         </View>
       ))}
-    </ScrollView>
+    </KeyboardScrollView>
   );
 }
 

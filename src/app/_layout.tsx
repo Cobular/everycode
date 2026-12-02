@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { ComponentType } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { StoreProvider } from '@/data/StoreProvider';
@@ -70,13 +71,16 @@ function RootStack() {
 export default function RootLayout() {
   const app = (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SettingsProvider>
-        <StoreProvider>
-          <LibraryLockProvider>
-            <RootStack />
-          </LibraryLockProvider>
-        </StoreProvider>
-      </SettingsProvider>
+      {/* Native keyboard tracking for the screens with text fields (KeyboardScrollView). */}
+      <KeyboardProvider>
+        <SettingsProvider>
+          <StoreProvider>
+            <LibraryLockProvider>
+              <RootStack />
+            </LibraryLockProvider>
+          </StoreProvider>
+        </SettingsProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
   // Expo Router's own provider reports zero insets on web, which put content under the notch

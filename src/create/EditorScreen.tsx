@@ -4,10 +4,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -64,6 +62,7 @@ import {
 import { useSettings } from '@/settings/SettingsProvider';
 import { notify } from '@/ui/dialogs';
 import { Icon } from '@/ui/Icon';
+import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { MenuRow } from '@/ui/grouped';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
@@ -309,123 +308,117 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           />
         </View>
       )}
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardScrollView
+        contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        keyboardDismissMode="interactive"
       >
-        <ScrollView
-          contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-        >
-          <Preview state={state} />
-          {state.mode === 'edit-scanned' ? (
-            <Text style={[styles.note, { backgroundColor: colors.accentTint, color: colors.text }]}>
-              The original stays as scanned.
-            </Text>
-          ) : null}
+        <Preview state={state} />
+        {state.mode === 'edit-scanned' ? (
+          <Text style={[styles.note, { backgroundColor: colors.accentTint, color: colors.text }]}>
+            The original stays as scanned.
+          </Text>
+        ) : null}
 
-          <SectionHeader title="Name" />
-          <Card>
-            <TextInput
-              value={state.name}
-              onChangeText={(v) => update((s) => setName(s, v))}
-              placeholder={namePlaceholder(state)}
-              placeholderTextColor={colors.secondaryText}
-              accessibilityLabel="Name"
-              style={[typography.body, styles.nameInput, NO_OUTLINE, { color: colors.text }]}
-            />
-          </Card>
+        <SectionHeader title="Name" />
+        <Card>
+          <TextInput
+            value={state.name}
+            onChangeText={(v) => update((s) => setName(s, v))}
+            placeholder={namePlaceholder(state)}
+            placeholderTextColor={colors.secondaryText}
+            accessibilityLabel="Name"
+            style={[typography.body, styles.nameInput, NO_OUTLINE, { color: colors.text }]}
+          />
+        </Card>
 
-          <SectionHeader title={FIELDS_HEADER[state.type] ?? dataTypeInfo(state.type).title} />
-          <Card style={!state.fieldsInSync && styles.outOfSync}>
-            {FIELD_SPECS[state.type].map((spec, i) => (
-              <View key={spec.key}>
-                {i > 0 && <Separator />}
-                <Field
-                  spec={spec}
-                  state={state}
-                  onChange={(v) => update((s) => setField(s, spec.key, v))}
-                />
+        <SectionHeader title={FIELDS_HEADER[state.type] ?? dataTypeInfo(state.type).title} />
+        <Card style={!state.fieldsInSync && styles.outOfSync}>
+          {FIELD_SPECS[state.type].map((spec, i) => (
+            <View key={spec.key}>
+              {i > 0 && <Separator />}
+              <Field
+                spec={spec}
+                state={state}
+                onChange={(v) => update((s) => setField(s, spec.key, v))}
+              />
+            </View>
+          ))}
+        </Card>
+
+        <SectionHeader title="Symbol" />
+        <SymbolOptions state={state} update={update} />
+
+        <SectionHeader title="Payload" />
+        <Card style={styles.payloadCard}>
+          <TextInput
+            value={state.payload}
+            onChangeText={(v) => update((s) => setPayload(s, v))}
+            multiline
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            accessibilityLabel="Payload"
+            placeholder="Text to encode"
+            placeholderTextColor={colors.secondaryText}
+            style={[styles.payloadInput, NO_OUTLINE, { color: colors.text }]}
+          />
+          <Text style={[typography.secondary, { color: colors.secondaryText }]}>
+            {encodedBytes(state).length} bytes
+            {state.fieldsInSync ? '' : ' · fields can’t follow'}
+          </Text>
+        </Card>
+
+        <View style={styles.actions}>
+          <CapsuleButton
+            disabled={!rendered.ok}
+            onPress={() => run(() => shareCode(source, 'png'))}
+          >
+            Share
+          </CapsuleButton>
+          <CapsuleButton disabled={!rendered.ok} style={styles.exportCapsule}>
+            {(['png', 'svg', 'pdf'] as const).map((kind, i) => (
+              <View key={kind} style={styles.exportPart}>
+                {i > 0 && (
+                  <Text style={[styles.exportText, { color: colors.secondaryText }]}>·</Text>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Export ${kind.toUpperCase()}`}
+                  disabled={!rendered.ok}
+                  hitSlop={{ top: 12, bottom: 12, left: 2, right: 2 }}
+                  onPress={() => exportAs(kind)}
+                >
+                  {({ pressed }) => (
+                    <Text
+                      style={[
+                        styles.exportText,
+                        { color: colors.text, opacity: pressed ? 0.5 : 1 },
+                      ]}
+                    >
+                      {kind.toUpperCase()}
+                    </Text>
+                  )}
+                </Pressable>
               </View>
             ))}
-          </Card>
-
-          <SectionHeader title="Symbol" />
-          <SymbolOptions state={state} update={update} />
-
-          <SectionHeader title="Payload" />
-          <Card style={styles.payloadCard}>
-            <TextInput
-              value={state.payload}
-              onChangeText={(v) => update((s) => setPayload(s, v))}
-              multiline
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              accessibilityLabel="Payload"
-              placeholder="Text to encode"
-              placeholderTextColor={colors.secondaryText}
-              style={[styles.payloadInput, NO_OUTLINE, { color: colors.text }]}
-            />
-            <Text style={[typography.secondary, { color: colors.secondaryText }]}>
-              {encodedBytes(state).length} bytes
-              {state.fieldsInSync ? '' : ' · fields can’t follow'}
-            </Text>
-          </Card>
-
+          </CapsuleButton>
+          <CapsuleButton disabled={!rendered.ok} onPress={() => run(() => printCode(source))}>
+            Print
+          </CapsuleButton>
+        </View>
+        {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
           <View style={styles.actions}>
             <CapsuleButton
-              disabled={!rendered.ok}
-              onPress={() => run(() => shareCode(source, 'png'))}
+              accent
+              disabled={busy || !store || !rendered.ok}
+              onPress={() => void save('save-as-copy')}
             >
-              Share
-            </CapsuleButton>
-            <CapsuleButton disabled={!rendered.ok} style={styles.exportCapsule}>
-              {(['png', 'svg', 'pdf'] as const).map((kind, i) => (
-                <View key={kind} style={styles.exportPart}>
-                  {i > 0 && (
-                    <Text style={[styles.exportText, { color: colors.secondaryText }]}>·</Text>
-                  )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Export ${kind.toUpperCase()}`}
-                    disabled={!rendered.ok}
-                    hitSlop={{ top: 12, bottom: 12, left: 2, right: 2 }}
-                    onPress={() => exportAs(kind)}
-                  >
-                    {({ pressed }) => (
-                      <Text
-                        style={[
-                          styles.exportText,
-                          { color: colors.text, opacity: pressed ? 0.5 : 1 },
-                        ]}
-                      >
-                        {kind.toUpperCase()}
-                      </Text>
-                    )}
-                  </Pressable>
-                </View>
-              ))}
-            </CapsuleButton>
-            <CapsuleButton disabled={!rendered.ok} onPress={() => run(() => printCode(source))}>
-              Print
+              Save as copy
             </CapsuleButton>
           </View>
-          {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
-            <View style={styles.actions}>
-              <CapsuleButton
-                accent
-                disabled={busy || !store || !rendered.ok}
-                onPress={() => void save('save-as-copy')}
-              >
-                Save as copy
-              </CapsuleButton>
-            </View>
-          ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        ) : null}
+      </KeyboardScrollView>
     </View>
   );
 }

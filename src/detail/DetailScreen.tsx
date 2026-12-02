@@ -10,7 +10,6 @@ import {
   type LayoutChangeEvent,
   Platform,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -43,6 +42,7 @@ import { confirm } from '@/ui/dialogs';
 import { ActionRow, GroupedSection } from '@/ui/grouped';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
 import { Icon, iconForType } from '@/ui/Icon';
+import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { NoticeView, useNotice } from '@/ui/Notice';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { useToolbarIcons } from '@/ui/toolbarIcon';
@@ -370,7 +370,13 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
           // react-native-web 0.21 reads only the older prop.
           {...(Platform.OS === 'web' ? { blurOnSubmit: true } : null)}
           onChangeText={(t) => setNameDraft(t.replace(/[\r\n]+/g, ' '))}
-          onContentSizeChange={(e) => setNameHeight(Math.ceil(e.nativeEvent.contentSize.height))}
+          // Native fields grow with their text. react-native-web's does not, so it takes its
+          // content's height (inside the keyboard-aware scroll, native would not report it).
+          onContentSizeChange={
+            Platform.OS === 'web'
+              ? (e) => setNameHeight(Math.ceil(e.nativeEvent.contentSize.height))
+              : undefined
+          }
           onBlur={() => void commitName()}
           onSubmitEditing={() => void commitName()}
           returnKeyType="done"
@@ -492,14 +498,13 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
         </View>
       )}
 
-      <ScrollView
+      <KeyboardScrollView
         contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
         contentContainerStyle={[
           styles.content,
           embedded && styles.embeddedContent,
           { paddingBottom: (native ? 0 : insets.bottom) + 48 },
         ]}
-        keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
         {twoColumns ? (
@@ -565,7 +570,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
           />
           <ActionRow label="Delete" destructive onPress={() => void remove()} />
         </GroupedSection>
-      </ScrollView>
+      </KeyboardScrollView>
       <NoticeView notice={notice} bottom={insets.bottom + 24} />
     </View>
   );
