@@ -462,6 +462,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
           embedded && styles.embeddedContent,
           { paddingBottom: insets.bottom + 48 },
         ]}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >

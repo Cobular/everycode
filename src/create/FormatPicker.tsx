@@ -57,6 +57,7 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ paddingTop: topInset, paddingBottom: insets.bottom + 40 }}
+      automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >

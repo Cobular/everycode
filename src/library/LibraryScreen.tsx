@@ -405,6 +405,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         keyExtractor={(c) => c.id}
         ListHeaderComponent={header}
         stickySectionHeadersEnabled={false}
+        automaticallyAdjustKeyboardInsets
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + (pane ? 24 : 120) }}
