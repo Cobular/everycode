@@ -163,7 +163,7 @@ Native header: back, then toolbar buttons **Edit** (pencil), **Star**, **Share**
 in order:
 
 1. **Hero card:**
-   - a clean re-render of the code on white
+   - a clean re-render of the code on white; tapping it does the same as Show code
    - one secondary line with the format, version and size, and error correction, for
      example `QR Code · v6 · 41×41 · EC M`
    - Show code (filled) and Share image (plain).
