@@ -20,7 +20,12 @@ export const LICENCES: readonly LicenceEntry[] = [
     licence: 'MIT',
     url: 'https://github.com/bwipp/postscriptbarcode',
   },
-  { name: 'OCR-B and Inconsolata fonts', licence: 'OFL-1.1', url: 'https://openfontlicense.org' },
+  { name: 'OCR-B font', licence: 'Public domain, unrestricted', url: 'https://ctan.org/pkg/ocr-b' },
+  {
+    name: 'OCR-A font (inside bwip-js, unused)',
+    licence: 'Free use, not for profit',
+    url: 'https://ctan.org/pkg/ocr-a',
+  },
   {
     name: 'react-native-vision-camera',
     licence: 'MIT',
