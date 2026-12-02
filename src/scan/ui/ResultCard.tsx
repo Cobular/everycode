@@ -167,6 +167,12 @@ export function SingleCard({
   );
 }
 
+/** Rows of the several-codes list in view at once: the half row shows that the list scrolls. */
+const LIST_ROWS = 3.5;
+const LIST_GAP = 4;
+/** A row at the default text size, until the first one has been measured. */
+const ROW_HEIGHT = 62;
+
 export interface MultiCardProps {
   codes: readonly SeenCode[];
   selected: number;
@@ -185,14 +191,22 @@ export function MultiCard({
   onSaveAll,
 }: MultiCardProps) {
   const inSheet = use(InSheetContext);
+  // Measured, so the half row stays a half row at any text size.
+  const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+  const listHeight = Math.floor(LIST_ROWS) * (rowHeight + LIST_GAP) + (LIST_ROWS % 1) * rowHeight;
   return (
     <View style={[inSheet ? styles.sheetBody : styles.card, styles.multi]}>
-      <ScrollView style={styles.list} contentContainerStyle={{ gap: 4 }} bounces={false}>
+      <ScrollView
+        style={{ maxHeight: listHeight }}
+        contentContainerStyle={{ gap: LIST_GAP }}
+        bounces={false}
+      >
         {codes.map((code, i) => {
           const on = i === selected;
           return (
             <Pressable
               key={code.key}
+              onLayout={i === 0 ? (e) => setRowHeight(e.nativeEvent.layout.height) : undefined}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               onPress={() => onSelect(i)}
@@ -303,7 +317,6 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     color: c.text,
   },
-  list: { maxHeight: 3 * 62 },
   multiRow: {
     flexDirection: 'row',
     alignItems: 'center',
