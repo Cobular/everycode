@@ -11,6 +11,7 @@ export {
   frameToView,
   mapCorners,
   mapPoint,
+  resultsToBox,
   resultsToView,
   toSvgPoints,
   type Corners,
@@ -25,5 +26,6 @@ export type {
   CameraPermissionStatus,
   CodeInView,
   DecodedImage,
+  OpenedImage,
   ScannerViewProps,
 } from './types';

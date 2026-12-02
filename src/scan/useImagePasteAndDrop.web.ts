@@ -1,9 +1,8 @@
 // Web: paste (Cmd/Ctrl+V) or drop an image anywhere on the page to scan every code in it.
 import { useEffect, useRef, useState } from 'react';
 
-import type { DecodeOptions } from '@/core/scan-result';
-
 import { decodeImageFile } from './pickImage.web';
+import type { OpenedImage } from './types';
 import type { ImagePasteAndDropOptions } from './useImagePasteAndDrop';
 
 /** Image files in a clipboard or drag payload. */
@@ -24,35 +23,51 @@ function carriesFiles(data: DataTransfer | null): boolean {
 }
 
 export function useImagePasteAndDrop({
+  onOpened,
   onDecoded,
   onError,
   options,
+  accepts,
   enabled = true,
 }: ImagePasteAndDropOptions): { dragging: boolean } {
   const [dragging, setDragging] = useState(false);
-  const latest = useRef<{
-    onDecoded: ImagePasteAndDropOptions['onDecoded'];
-    onError?: ImagePasteAndDropOptions['onError'];
-    options?: DecodeOptions;
-  }>({ onDecoded, onError, options });
+  const latest = useRef<Omit<ImagePasteAndDropOptions, 'enabled'>>({
+    onOpened,
+    onDecoded,
+    onError,
+    options,
+    accepts,
+  });
   useEffect(() => {
-    latest.current = { onDecoded, onError, options };
+    latest.current = { onOpened, onDecoded, onError, options, accepts };
   });
 
   useEffect(() => {
     if (!enabled) return;
-    const decodeAll = (files: File[]) => {
+    /** Reads the images, unless there are none or another listener takes this many. */
+    const take = (files: File[]): boolean => {
+      const l = latest.current;
+      if (files.length === 0 || l.accepts?.(files.length) === false) return false;
+      // Only a lone image is opened, to be shown while it is read.
+      const show = files.length === 1 ? l.onOpened : undefined;
       for (const file of files) {
-        const { onDecoded: decoded, onError: failed, options: o } = latest.current;
-        decodeImageFile(file, o).then(decoded, (e: unknown) => failed?.(String(e)));
+        let image: OpenedImage | undefined;
+        const open = show
+          ? (i: OpenedImage) => {
+              image = i;
+              show(i);
+            }
+          : undefined;
+        decodeImageFile(file, l.options, open).then(
+          (d) => l.onDecoded(d, image !== undefined),
+          (e: unknown) => l.onError?.(String(e), image)
+        );
       }
+      return true;
     };
     const onPaste = (e: ClipboardEvent) => {
-      const files = imageFiles(e.clipboardData);
       // Text pastes (into a search field, say) go through untouched.
-      if (files.length === 0) return;
-      e.preventDefault();
-      decodeAll(files);
+      if (take(imageFiles(e.clipboardData))) e.preventDefault();
     };
     let depth = 0;
     const onDragEnter = (e: DragEvent) => {
@@ -75,7 +90,7 @@ export function useImagePasteAndDrop({
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      decodeAll(imageFiles(e.dataTransfer));
+      take(imageFiles(e.dataTransfer));
     };
     document.addEventListener('paste', onPaste);
     window.addEventListener('dragenter', onDragEnter);

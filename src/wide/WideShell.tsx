@@ -168,7 +168,8 @@ export function WideShell({ initialPath }: { initialPath: string }) {
   };
   useWideKeys(onCommand, searchRef, focused);
 
-  // Every code in a pasted or dropped image is saved; the first one opens.
+  // Every code in a pasted or dropped image is saved; the first one opens. On Scan, a lone image
+  // is left to the pane, which opens it like a photo and outlines its codes.
   const formats = readerFormats(settings);
   const onImage = async (image: DecodedImage) => {
     const results = image.results.filter((r) => acceptsResult(settings, r));
@@ -198,6 +199,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
     onDecoded: (image) => void onImage(image),
     onError: () => showNotice('No code found'),
     options: formats ? { formats } : undefined,
+    accepts: (count) => section !== 'scan' || count > 1,
     enabled: focused,
   });
 

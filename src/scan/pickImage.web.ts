@@ -2,12 +2,26 @@
 import type { DecodeOptions } from '@/core/scan-result';
 
 import { decodeImageWithSize } from '../../modules/zxing/index.web';
-import type { DecodedImage } from './types';
+import type { DecodedImage, OpenedImage } from './types';
 
-/** Decodes every code in an image file (picked, pasted or dropped). */
-export async function decodeImageFile(file: Blob, options?: DecodeOptions): Promise<DecodedImage> {
+/**
+ * Decodes every code in an image file (picked, pasted or dropped). `onOpened` gets the image
+ * first, so it can be shown while it is read; its size is known once it has been read.
+ */
+export async function decodeImageFile(
+  file: Blob,
+  options?: DecodeOptions,
+  onOpened?: (image: OpenedImage) => void
+): Promise<DecodedImage> {
+  const uri = URL.createObjectURL(file);
+  onOpened?.({ uri, width: 0, height: 0 });
   const { results, width, height } = await decodeImageWithSize(file, options);
-  return { uri: URL.createObjectURL(file), width, height, results };
+  return { uri, width, height, results };
+}
+
+/** Lets go of an image (its blob: URL) once it is off screen. */
+export function releaseImage(uri: string): void {
+  if (uri.startsWith('blob:')) URL.revokeObjectURL(uri);
 }
 
 function chooseImageFile(): Promise<File | null> {
@@ -31,8 +45,14 @@ function chooseImageFile(): Promise<File | null> {
   });
 }
 
-/** Lets the user pick an image and decodes every code in it; null if they cancel. */
-export async function pickAndDecodeImage(options?: DecodeOptions): Promise<DecodedImage | null> {
+/**
+ * Lets the user pick an image and decodes every code in it; null if they cancel. `onOpened`
+ * gets the image as soon as it is picked, so it can be shown while it is read.
+ */
+export async function pickAndDecodeImage(
+  options?: DecodeOptions,
+  onOpened?: (image: OpenedImage) => void
+): Promise<DecodedImage | null> {
   const file = await chooseImageFile();
-  return file ? decodeImageFile(file, options) : null;
+  return file ? decodeImageFile(file, options, onOpened) : null;
 }

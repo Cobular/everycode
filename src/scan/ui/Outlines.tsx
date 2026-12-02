@@ -1,4 +1,4 @@
-// Outlines over the camera: a rounded outline around every code in frame with a
+// Outlines over the camera or a photo: a rounded outline around every code with a
 // `<format> · <type>` chip above it, or a number when several codes are listed on the card.
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
@@ -23,7 +23,8 @@ const MARGIN = 10;
 export function Outlines({ items }: { items: readonly OutlineItem[] }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg style={StyleSheet.absoluteFill}>
+      {/* Sized explicitly: on web an absolutely placed <svg> keeps its 300×150 default. */}
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         {items.map((item) => {
           const points = toSvgPoints(expandCorners(item.corners, MARGIN));
           const stroke = item.number === null || item.selected ? accent : '#FFFFFF';

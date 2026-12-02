@@ -68,6 +68,22 @@ export function resultsToView(
   return results.map((r) => mapCorners(r.position, t));
 }
 
+/**
+ * Every result's corners in view coordinates, for a frame shown in `box`, a part of the view
+ * (a photo fitted between the top bar and the card). Nothing when the frame's size is unknown.
+ */
+export function resultsToBox(
+  results: readonly ScanResult[],
+  frame: Size,
+  box: Rect,
+  fit: FitMode = 'contain'
+): Corners[] {
+  if (frame.width <= 0 || frame.height <= 0) return [];
+  const t = frameToView(frame, box, fit);
+  const inBox = { ...t, offsetX: t.offsetX + box.x, offsetY: t.offsetY + box.y };
+  return results.map((r) => mapCorners(r.position, inBox));
+}
+
 export interface Rect {
   x: number;
   y: number;
