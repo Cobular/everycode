@@ -1,9 +1,18 @@
 // What Scan shows about the codes it read (DESIGN.md, "Scan"): the single result, the list of
-// several codes, and the batch tray. On iOS and Android they sit in a native sheet (ResultSheet),
-// which draws the background; on web and in the wide layout they draw their own card. Scan
-// looks the same in both modes, so these always use the light colours.
+// several codes, the batch tray, and a spinner while a photo is read. On iOS and Android they
+// sit in a native sheet (ResultSheet), which draws the background; on web and in the wide layout
+// they draw their own card. Scan looks the same in both modes, so these always use the light
+// colours.
 import { createContext, type ReactNode, use, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { Icon, iconForType } from '@/ui/Icon';
 import { font, lightColors as c, radii, typography } from '@/ui/theme';
@@ -263,6 +272,15 @@ export function NoticeCard({ text }: { text: string }) {
   );
 }
 
+/** In the card's place while a photo is being read. */
+export function ReadingCard() {
+  return (
+    <CardShell>
+      <ActivityIndicator color={c.secondaryText} style={styles.reading} />
+    </CardShell>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: c.card,
@@ -331,4 +349,6 @@ const styles = StyleSheet.create({
   },
   trayText: { ...font('subheadline'), flex: 1, minWidth: 0, color: c.text },
   trayFormat: { ...font('footnote'), color: c.secondaryText },
+  // The height of a notice's line, so the card keeps its size when the notice replaces it.
+  reading: { height: 20 },
 });

@@ -1,8 +1,9 @@
 // Scan (DESIGN.md, "Scan"): the camera full screen, outlines on every code, the top bar
 // (torch, format filter, scan from a photo), Batch and zoom above the result card, and the
-// card, the several-codes list or the batch tray. Every scan saves to the library unless
-// Settings say otherwise. Dark in both modes. In the wide layout it is embedded in the detail
-// pane, where the shell handles pasted and dropped images.
+// card, the several-codes list or the batch tray. A photo, or an image pasted or dropped on web,
+// takes the camera's place while it is open, with the same outlines on its codes. Every scan
+// saves to the library unless Settings say otherwise. Dark in both modes. In the wide layout it
+// is embedded in the detail pane.
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -29,9 +30,16 @@ import { Icon } from '@/ui/Icon';
 import { accent, font, glass, withAlpha } from '@/ui/theme';
 
 import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
-import { type Corners, containsPoint, expandCorners, type Size } from './geometry';
+import {
+  type Corners,
+  containsPoint,
+  expandCorners,
+  type Rect,
+  resultsToBox,
+  type Size,
+} from './geometry';
 import { performCardAction } from './performAction';
-import { pickAndDecodeImage } from './pickImage';
+import { pickAndDecodeImage, releaseImage } from './pickImage';
 import { ScannerView } from './ScannerView';
 import {
   createDescriber,
@@ -47,13 +55,14 @@ import {
   selectKey,
   setBatch,
 } from './session';
-import type { CameraInfo, DecodedImage } from './types';
+import type { CameraInfo, DecodedImage, OpenedImage } from './types';
 import { useCameraPermission } from './useCameraPermission';
 import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
 import { Outlines } from './ui/Outlines';
 import { PermissionView } from './ui/PermissionView';
-import { BatchTray, MultiCard, NoticeCard, SingleCard } from './ui/ResultCard';
+import { PhotoView } from './ui/PhotoView';
+import { BatchTray, MultiCard, NoticeCard, ReadingCard, SingleCard } from './ui/ResultCard';
 import { ResultSheet } from './ui/ResultSheet';
 
 /** Room for the floating tab bar under the card (DESIGN.md, "Glass"). */
@@ -62,6 +71,9 @@ const BOTTOM_CLEARANCE = Platform.select({
   default: 12,
 });
 
+/** Space between a photo and the top bar, and between a photo and the card. */
+const PHOTO_GAP = 12;
+
 const ZOOM_STEPS = [0.5, 1, 2] as const;
 
 interface Outline {
@@ -69,6 +81,25 @@ interface Outline {
   corners: Corners;
   /** `<format> · <type>` for the chip. */
   label: string;
+}
+
+/** A photo, or a pasted or dropped image, shown in the camera's place while it is open. */
+interface Photo extends OpenedImage {
+  source: ScanSource;
+  /** The codes read from it, in reading order; null while it is being read. */
+  codes: SeenCode[] | null;
+}
+
+/** A photo's outlines in Scan's coordinates, once it has been read and laid out. */
+function photoOutlines(photo: Photo, frame: Rect | null): Outline[] {
+  const codes = photo.codes;
+  if (!codes || !frame) return [];
+  const corners = resultsToBox(
+    codes.map((c) => c.result),
+    photo,
+    frame
+  );
+  return corners.map((at, i) => ({ key: codes[i]!.key, corners: at, label: codes[i]!.secondary }));
 }
 
 function useAppActive(): boolean {
@@ -98,10 +129,17 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const appActive = useAppActive();
 
   const [focused, setFocused] = useState(true);
+  // Closing the sheet for navigation: the next screen opens once the sheet has gone, since
+  // nothing can be pushed or presented under it. A photo keeps its card meanwhile, so the
+  // sheet comes back with it once Scan is in front again (onSheetClosed).
+  const [leaving, setLeaving] = useState(false);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
-      return () => setFocused(false);
+      return () => {
+        setFocused(false);
+        setLeaving(false);
+      };
     }, [])
   );
 
@@ -127,12 +165,27 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const [cameraProblem, setCameraProblem] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
+  const [photo, setPhotoState] = useState<Photo | null>(null);
+  const photoRef = useRef<Photo | null>(null);
+  const setPhoto = (next: Photo | null) => {
+    const previous = photoRef.current;
+    if (previous && previous.uri !== next?.uri) releaseImage(previous.uri);
+    photoRef.current = next;
+    setPhotoState(next);
+  };
+  useEffect(
+    () => () => {
+      if (photoRef.current) releaseImage(photoRef.current.uri);
+    },
+    []
+  );
+  // Where the photo is fitted, and the height of the card area under it.
+  const [photoFrame, setPhotoFrame] = useState<Rect | null>(null);
+  const [bottomHeight, setBottomHeight] = useState(0);
+
   // iOS and Android show the result in a native sheet; web and the wide layout draw a card.
   const inSheet = Platform.OS !== 'web' && !embedded;
   const [sheetHeight, setSheetHeight] = useState(0);
-  // Closing the sheet for navigation: the next screen opens once the sheet has gone, since
-  // nothing can be pushed or presented under it.
-  const [leaving, setLeaving] = useState(false);
   const afterSheet = useRef<(() => void) | null>(null);
 
   // Library ids of codes saved from this screen, and labels added on the card.
@@ -191,7 +244,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   /** Runs `go` now, or once the result sheet has closed. */
   const leave = (go: () => void) => {
     const current = sessionRef.current;
-    const showing = current.batch ? current.tray.length > 0 : current.card !== null;
+    // A photo always has something in the sheet: its card, a spinner or "No code found".
+    const showing =
+      photoRef.current !== null ||
+      (current.batch ? current.tray.length > 0 : current.card !== null);
     if (inSheet && focused && !leaving && showing) {
       afterSheet.current = go;
       setLeaving(true);
@@ -224,6 +280,8 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   };
 
   const onResults = (results: ScanResult[], _frame: Size, inView: Corners[]) => {
+    // The camera is off while a photo is open; a frame already on its way is dropped.
+    if (photoRef.current) return;
     const kept: { result: ScanResult; corners: Corners }[] = [];
     results.forEach((result, i) => {
       const corners = inView[i];
@@ -239,35 +297,88 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     handleCodes(codes, 'camera');
   };
 
-  const handleImage = (image: DecodedImage, source: ScanSource) => {
+  // Photos ------------------------------------------------------------------------------------
+
+  /** Shows a photo in the camera's place as soon as it is opened, before it is read. */
+  const openPhoto = (image: OpenedImage, source: ScanSource) => {
+    setOutlines([]);
+    // The photo's own card replaces the camera's; a batch keeps its tray.
+    if (!sessionRef.current.batch && sessionRef.current.card) {
+      apply(dismissCard(sessionRef.current));
+    }
+    setPhoto({ ...image, source, codes: null });
+  };
+
+  /** Outlines the codes read from the open photo and shows them as the camera would. */
+  const readPhoto = (image: DecodedImage) => {
+    const current = photoRef.current;
+    // Closed, or replaced by another photo, while it was being read.
+    if (current?.uri !== image.uri) return;
     const codes = image.results.filter((r) => acceptsResult(settings, r)).map(describe);
-    if (codes.length === 0) {
+    setPhoto({
+      ...current,
+      width: image.width || current.width,
+      height: image.height || current.height,
+      codes,
+    });
+    if (codes.length) handleCodes(codes, current.source);
+  };
+
+  /** Reading failed: the photo stays up with "No code found". */
+  const photoFailed = (image: OpenedImage | null) => {
+    if (!image) {
       showNotice('No code found', false);
       return;
     }
-    handleCodes(codes, source);
+    const current = photoRef.current;
+    if (current?.uri === image.uri && current.codes === null) setPhoto({ ...current, codes: [] });
+  };
+
+  /** An image read without being opened (one of several pasted at once): its codes, as before. */
+  const readImage = (image: DecodedImage, source: ScanSource) => {
+    closePhoto();
+    const codes = image.results.filter((r) => acceptsResult(settings, r)).map(describe);
+    if (codes.length) handleCodes(codes, source);
+    else showNotice('No code found', false);
+  };
+
+  /** Back to the camera. A batch keeps its tray. */
+  const closePhoto = () => {
+    if (!photoRef.current) return;
+    if (!sessionRef.current.batch) apply(dismissCard(sessionRef.current));
+    setPhoto(null);
+    setPhotoFrame(null);
   };
 
   const scanPhoto = async () => {
     if (picking) return;
     setPicking(true);
+    let opened: OpenedImage | null = null;
     try {
-      const image = await pickAndDecodeImage(decodeOptions);
-      if (image) handleImage(image, 'photo');
+      const image = await pickAndDecodeImage(decodeOptions, (i) => {
+        opened = i;
+        openPhoto(i, 'photo');
+      });
+      if (image) readPhoto(image);
     } catch {
-      showNotice('No code found', false);
+      photoFailed(opened);
     } finally {
       setPicking(false);
     }
   };
 
   const { dragging } = useImagePasteAndDrop({
-    onDecoded: (image) => handleImage(image, 'paste'),
-    onError: () => showNotice('No code found', false),
+    onOpened: (image) => openPhoto(image, 'paste'),
+    onDecoded: (image, opened) => (opened ? readPhoto(image) : readImage(image, 'paste')),
+    onError: (_message, image) => photoFailed(image ?? null),
     options: decodeOptions,
-    // The wide shell listens for pastes and drops across the whole window.
-    enabled: focused && !embedded,
+    // In the wide layout the shell takes several images at once, saving every code.
+    accepts: embedded ? (count) => count === 1 : undefined,
+    enabled: focused,
   });
+
+  // The outlines on screen: on the open photo's codes, or on the camera's.
+  const shownOutlines = photo ? photoOutlines(photo, photoFrame) : outlines;
 
   // Controls ----------------------------------------------------------------------------------
 
@@ -282,13 +393,26 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
       );
     }
     apply(finishBatch(sessionRef.current));
+    // Done ends the batch, and with it a photo that fed it.
+    closePhoto();
   };
 
   const tapFrame = (e: GestureResponderEvent) => {
     if (sessionRef.current.card?.kind !== 'multi') return;
-    const p = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY };
-    const hit = outlines.find((o) => containsPoint(expandCorners(o.corners, 16), p));
+    // On web a press is a click, whose MouseEvent has offsetX/Y instead of locationX/Y.
+    const at = e.nativeEvent as { locationX?: number; locationY?: number } & {
+      offsetX?: number;
+      offsetY?: number;
+    };
+    const p = { x: at.locationX ?? at.offsetX ?? -1, y: at.locationY ?? at.offsetY ?? -1 };
+    const hit = shownOutlines.find((o) => containsPoint(expandCorners(o.corners, 16), p));
     if (hit) apply(selectKey(sessionRef.current, hit.key));
+  };
+
+  /** Long press on the frame: puts the card away, or closes the photo with its card. */
+  const putAway = () => {
+    if (photoRef.current) closePhoto();
+    else apply(dismissCard(sessionRef.current));
   };
 
   const onCardAction = async (code: SeenCode, action: CardAction) => {
@@ -309,12 +433,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   // Render ------------------------------------------------------------------------------------
 
   const granted = permission.status === 'granted' && !cameraProblem;
-  const cameraActive = focused && appActive && granted && !picking;
+  const cameraActive = focused && appActive && granted && !picking && !photo;
   const zoomSteps = ZOOM_STEPS.filter(
     (z) => cameraInfo?.zoom && z >= cameraInfo.zoom.min - 0.01 && z <= cameraInfo.zoom.max + 0.01
   );
 
-  const outlineItems = outlines.map((o) => ({
+  const outlineItems = shownOutlines.map((o) => ({
     ...o,
     number: outlineNumber(session, o.key),
     selected: isSelected(session, o.key),
@@ -322,9 +446,14 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const card = session.card;
   let bottom: ReactNode = null;
-  const inlineNotice = notice && !notice.inCard ? <NoticeCard text={notice.text} /> : null;
+  // In place of the card: a short notice, or "No code found" for as long as its photo is open.
+  const noticeText =
+    notice && !notice.inCard ? notice.text : photo?.codes?.length === 0 ? 'No code found' : null;
+  let inlineNotice: ReactNode = noticeText ? <NoticeCard text={noticeText} /> : null;
   if (inlineNotice && !inSheet) {
     bottom = inlineNotice;
+  } else if (photo?.codes === null) {
+    bottom = <ReadingCard />;
   } else if (session.batch) {
     if (session.tray.length > 0)
       bottom = <BatchTray entries={session.tray} onDone={() => void finish()} />;
@@ -365,6 +494,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
       />
     );
   }
+  // A photo keeps the sheet up (a spinner, then its card, list or tray, or the notice), so the
+  // sheet never closes and reopens while the photo is open.
+  if (bottom === null && photo && inSheet && inlineNotice) {
+    bottom = inlineNotice;
+    inlineNotice = null;
+  }
 
   // The sheet shows while there is a result and this screen is in front.
   const sheetOpen = inSheet && bottom !== null && focused && !leaving;
@@ -373,11 +508,17 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     const go = afterSheet.current;
     afterSheet.current = null;
     if (go) {
-      setLeaving(false);
-      apply(dismissCard(sessionRef.current));
+      // A photo keeps its card for when Scan is in front again; `leaving` lasts until then.
+      if (!photoRef.current) {
+        setLeaving(false);
+        apply(dismissCard(sessionRef.current));
+      }
       go();
     } else if (sessionRef.current.batch) {
       void finish();
+    } else if (photoRef.current) {
+      // Swiping a photo's card away closes the photo.
+      closePhoto();
     } else {
       apply(dismissCard(sessionRef.current));
     }
@@ -387,55 +528,73 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   return (
     <View style={styles.screen}>
       {granted ? (
-        <>
-          <ScannerView
-            style={StyleSheet.absoluteFill}
-            active={cameraActive}
-            torch={torch}
-            zoom={zoom}
-            formats={formats}
-            onResults={onResults}
-            onCameraInfo={(info) => {
-              setCameraInfo(info);
-              setCameraProblem(null);
-            }}
-            onError={(message) => {
-              if (!cameraInfo && /camera/i.test(message)) setCameraProblem(message);
-            }}
+        <ScannerView
+          style={StyleSheet.absoluteFill}
+          active={cameraActive}
+          torch={torch}
+          zoom={zoom}
+          formats={formats}
+          onResults={onResults}
+          onCameraInfo={(info) => {
+            setCameraInfo(info);
+            setCameraProblem(null);
+          }}
+          onError={(message) => {
+            if (!cameraInfo && /camera/i.test(message)) setCameraProblem(message);
+          }}
+        />
+      ) : (
+        !photo && (
+          <PermissionView
+            denied={permission.status === 'denied'}
+            canOpenSettings={permission.canOpenSettings}
+            problem={cameraProblem}
+            onAllow={() => void permission.request()}
+            onOpenSettings={() => void permission.openSettings()}
+            onScanPhoto={() => void scanPhoto()}
           />
+        )
+      )}
+      {photo && (
+        <PhotoView
+          uri={photo.uri}
+          top={insets.top + 8 + glass.topBarButton + PHOTO_GAP}
+          bottom={bottomHeight + PHOTO_GAP}
+          onFrame={setPhotoFrame}
+        />
+      )}
+      {(granted || photo) && (
+        <>
           <Pressable
             accessible={false}
             style={StyleSheet.absoluteFill}
             onPress={tapFrame}
-            onLongPress={() => apply(dismissCard(sessionRef.current))}
+            onLongPress={putAway}
           />
           <Outlines items={outlineItems} />
         </>
-      ) : (
-        <PermissionView
-          denied={permission.status === 'denied'}
-          canOpenSettings={permission.canOpenSettings}
-          problem={cameraProblem}
-          onAllow={() => void permission.request()}
-          onOpenSettings={() => void permission.openSettings()}
-          onScanPhoto={() => void scanPhoto()}
-        />
       )}
 
-      {granted && (
+      {(granted || photo) && (
         <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
-          <GlassButton
-            accessibilityLabel="Torch"
-            selected={torch}
-            disabled={!cameraInfo?.hasTorch}
-            onPress={() => setTorch((t) => !t)}
-          >
-            <Icon
-              name={torch ? 'torch-on' : 'torch'}
-              size={18}
-              color={torch ? '#FFD60A' : '#FFFFFF'}
-            />
-          </GlassButton>
+          {photo ? (
+            <GlassButton accessibilityLabel="Close photo" onPress={closePhoto}>
+              <Icon name="xmark" size={18} color="#FFFFFF" weight={2.2} />
+            </GlassButton>
+          ) : (
+            <GlassButton
+              accessibilityLabel="Torch"
+              selected={torch}
+              disabled={!cameraInfo?.hasTorch}
+              onPress={() => setTorch((t) => !t)}
+            >
+              <Icon
+                name={torch ? 'torch-on' : 'torch'}
+                size={18}
+                color={torch ? '#FFD60A' : '#FFFFFF'}
+              />
+            </GlassButton>
+          )}
           {session.card?.kind === 'multi' && !session.batch ? (
             <GlassSurface style={styles.capsule}>
               <Text style={styles.capsuleText}>{`${session.card.codes.length} codes in view`}</Text>
@@ -471,8 +630,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
             { paddingBottom: controlsLift || (embedded ? 16 : BOTTOM_CLEARANCE) },
           ]}
           pointerEvents="box-none"
+          onLayout={(e) => setBottomHeight(e.nativeEvent.layout.height)}
         >
-          {granted && (
+          {granted && !photo && (
             <View style={styles.controls} pointerEvents="box-none">
               <GlassButton
                 capsule
@@ -525,7 +685,8 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         </ResultSheet>
       )}
 
-      {dragging && <View pointerEvents="none" style={styles.dropTarget} />}
+      {/* In the wide layout the shell highlights drops over the whole window. */}
+      {dragging && !embedded && <View pointerEvents="none" style={styles.dropTarget} />}
     </View>
   );
 }

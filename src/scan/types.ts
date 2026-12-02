@@ -43,12 +43,16 @@ export interface ScannerViewProps {
   onError?(message: string): void;
 }
 
-/** An image picked, pasted or dropped, with every code in it. */
-export interface DecodedImage {
+/** An image picked, pasted or dropped, as soon as it is opened (before it is read). */
+export interface OpenedImage {
   /** Displayable URI (file:// on native, blob: on web). */
   uri: string;
   /** Size (px) that result positions refer to; 0 if unknown. */
   width: number;
   height: number;
+}
+
+/** An image picked, pasted or dropped, with every code in it. */
+export interface DecodedImage extends OpenedImage {
   results: ScanResult[];
 }

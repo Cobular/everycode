@@ -136,6 +136,11 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 - **Several codes in frame** (single mode): each code gets a numbered outline, and the
   sheet lists them all. Tap a code in the frame or in the list to select it, then Open
   it or Save all. Batch mode skips this step and saves them all.
+- **From a photo:** the photo takes the camera's place, whole, between the top bar and the
+  sheet, and its codes get the same outlines. A spinner holds the sheet while it is read,
+  then the card, list or tray as usual, or "No code found". Close (in the torch's place) or
+  swiping the sheet away goes back to the camera. A pasted or dropped image opens the same
+  way.
 - **Camera permission:** before asking, the screen explains in one line that codes are
   read on the phone and nothing is uploaded, with "Allow camera" and "Scan a photo
   instead". If the camera was denied: "Camera access is off" with "Open Settings".
@@ -269,7 +274,8 @@ in order:
 
 ### Wide layout extras (web and iPad)
 
-- Drop or paste an image anywhere to scan every code in it.
+- Drop or paste an image anywhere to scan every code in it. On Scan a single image opens like a
+  photo.
 - ⌘F searches; arrow keys move through the list.
 - Scan in the sidebar opens the camera (webcam on web) in the detail pane.
 - The detail pane shows the code card next to the parsed fields, and the text and bytes

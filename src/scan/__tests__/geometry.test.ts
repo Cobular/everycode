@@ -7,6 +7,7 @@ import {
   frameToView,
   mapCorners,
   mapPoint,
+  resultsToBox,
   resultsToView,
   toSvgPoints,
 } from '../geometry';
@@ -77,6 +78,34 @@ describe('resultsToView', () => {
   it('pads missing corners rather than failing', () => {
     const t = frameToView({ width: 10, height: 10 }, { width: 10, height: 10 });
     expect(mapCorners([{ x: 1, y: 2 }], t)[3]).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('resultsToBox', () => {
+  // A QR code in an iPhone screenshot, shown between Scan's top bar and its card.
+  const shot = { width: 1170, height: 2532 };
+  const box = { x: 16, y: 103, width: 358, height: 506 };
+  const qr = {
+    position: [
+      { x: 285, y: 1166 },
+      { x: 885, y: 1166 },
+      { x: 885, y: 1766 },
+      { x: 285, y: 1766 },
+    ],
+  } as unknown as ScanResult;
+
+  it('fits the photo whole in the box and maps corners into the view', () => {
+    const [corners] = resultsToBox([qr], shot, box);
+    const scale = 506 / 2532;
+    const left = 16 + (358 - 1170 * scale) / 2;
+    expect(corners![0].x).toBeCloseTo(left + 285 * scale);
+    expect(corners![0].y).toBeCloseTo(103 + 1166 * scale);
+    expect(corners![2].x).toBeCloseTo(left + 885 * scale);
+    expect(corners![2].y).toBeCloseTo(103 + 1766 * scale);
+  });
+
+  it('draws nothing until the photo’s size is known', () => {
+    expect(resultsToBox([qr], { width: 0, height: 0 }, box)).toEqual([]);
   });
 });
 
