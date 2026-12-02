@@ -3,6 +3,7 @@
 // Android gets the Material top app bar. Web keeps each screen's own bar, since a phone-width
 // browser has no native header.
 import { type NativeStackNavigationOptions, Stack } from 'expo-router';
+import type { ComponentProps } from 'react';
 import { Platform } from 'react-native';
 
 import { useTheme } from './theme';
@@ -24,6 +25,23 @@ export function useNativeHeaderOptions(): NativeStackNavigationOptions {
     headerTransparent: Platform.OS === 'ios',
     headerStyle: Platform.OS === 'android' ? { backgroundColor: colors.background } : undefined,
   };
+}
+
+type SearchBarColors = Pick<
+  ComponentProps<typeof Stack.SearchBar>,
+  'textColor' | 'hintTextColor' | 'headerIconColor'
+>;
+
+/**
+ * Colours for a header search field (Stack.SearchBar). Android's field keeps the theme it was
+ * created with, so after Settings → Theme changes its text and icons would stay in the old one
+ * until the app restarts. iOS follows the change by itself.
+ */
+export function useNativeSearchBarColors(): SearchBarColors {
+  const { colors } = useTheme();
+  return Platform.OS === 'android'
+    ? { textColor: colors.text, hintTextColor: colors.secondaryText, headerIconColor: colors.text }
+    : {};
 }
 
 export function TabStack() {

@@ -66,6 +66,7 @@ import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { MenuRow } from '@/ui/grouped';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 import { handOffSavedCode } from '@/wide/savedCode';
 import { useIsWide } from '@/wide/useIsWide';
 
@@ -280,14 +281,14 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
             />
           </Stack.Toolbar>
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button
+            <ToolbarTextButton
               variant="done"
               tintColor={colors.accent}
               disabled={saveDisabled}
               onPress={() => void save(primary)}
             >
               {saveLabel}
-            </Stack.Toolbar.Button>
+            </ToolbarTextButton>
           </Stack.Toolbar>
         </>
       ) : (

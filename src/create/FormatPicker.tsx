@@ -16,7 +16,7 @@ import { type FormatFilter, pickerCount, type PickerRow, pickerSections } from '
 import { CodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
-import { NATIVE_HEADER } from '@/ui/TabStack';
+import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
 import { radii, spacing, typography, useTheme } from '@/ui/theme';
 
 import { Txt } from '@/ui/Txt';
@@ -41,6 +41,7 @@ export interface FormatPickerProps {
 
 export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatPickerProps) {
   const { colors } = useTheme();
+  const searchBarColors = useNativeSearchBarColors();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FormatFilter>('all');
@@ -67,6 +68,7 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
         <>
           <Stack.Screen options={{ title: 'Formats', headerLargeTitle: true }} />
           <Stack.SearchBar
+            {...searchBarColors}
             placeholder="Search formats"
             autoCapitalize="none"
             hideWhenScrolling={false}
