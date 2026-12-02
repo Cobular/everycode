@@ -32,8 +32,8 @@ const START_FORMATS = startFormats();
 const rows = <T,>(list: readonly T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
-/** Room above the large title: the web tab bar floats at the top. */
-const TOP_CLEARANCE = Platform.select({ web: 84, default: 44 });
+/** Room above the large title, where a navigation bar would sit. */
+const TOP_CLEARANCE = 44;
 
 /** Room for the floating tab bar (DESIGN.md, "Glass"). */
 const BOTTOM_CLEARANCE = Platform.select({

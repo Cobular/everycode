@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { ComponentType } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
@@ -67,7 +68,7 @@ function RootStack() {
 }
 
 export default function RootLayout() {
-  return (
+  const app = (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SettingsProvider>
         <StoreProvider>
@@ -78,4 +79,7 @@ export default function RootLayout() {
       </SettingsProvider>
     </GestureHandlerRootView>
   );
+  // Expo Router's own provider reports zero insets on web, which put content under the notch
+  // and the home indicator; this one reads them from env(safe-area-inset-*).
+  return Platform.OS === 'web' ? <SafeAreaProvider>{app}</SafeAreaProvider> : app;
 }
