@@ -33,8 +33,10 @@ a postal barcode really contains.
    is guessed silently: an inferred value is labelled as inferred.
 3. **Private by default.** Everything stays on the device. No account, no analytics, no
    network calls in v1.
-4. **Native and quiet.** Platform conventions first (iOS 26 on iPhone), one accent
-   colour, no ads, no upsells, minimal copy.
+4. **Native and quiet.** Platform conventions first: native controls everywhere,
+   iOS 26 and Liquid Glass on iPhone, Material 3 Expressive on Android, the iOS look on
+   web. Each platform's own type scale. One accent colour used as a tint, no ads, no
+   upsells, minimal copy.
 5. **Codes are sacred.** A code is always drawn dark on light, on a white tile, in
    every theme. Theming never inverts or recolours a code.
 
@@ -99,6 +101,6 @@ Tracked as issues labelled [`later`](https://github.com/Cobular/everycode/issues
 | Writing engine | bwip-js (pure JavaScript, runs in Hermes), rendered as SVG |
 | Storage | Local only (expo-sqlite) |
 | Scans | Every scan auto-saves; rescanning a code adds to its scan history instead of creating a new entry |
-| Accent | Blue `#2F5BEA` for now |
+| Accent | iOS system blue (`#007AFF`, `#0A84FF` in dark mode) on iOS and web; Material You dynamic colour on Android |
 | Icon | Direction D, "Four kinds" |
 | Toolchain | Same shape as streetCryptid: Expo, bun, `eas build --local`, PR builds to the app-distribution server with a Discord thread per PR, conventional-commit releases |

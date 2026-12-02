@@ -1,29 +1,18 @@
-import {
-  accent,
-  darkColors,
-  glow,
-  lightColors,
-  mixTowardWhite,
-  resolveScheme,
-  withAlpha,
-} from './theme';
+import { accent, accentDark, darkColors, lightColors, resolveScheme, withAlpha } from './theme';
 
 describe('theme', () => {
-  it('derives glow as the accent mixed 38% toward white', () => {
-    expect(glow).toBe('#7E99F2');
-  });
-
-  it('mixes toward white', () => {
-    expect(mixTowardWhite('#000000', 0)).toBe('#000000');
-    expect(mixTowardWhite('#000000', 1)).toBe('#FFFFFF');
-  });
-
-  it('keeps the plain accent for fills and uses glow for dark accent text', () => {
+  it('uses iOS system blue, in its dark variant in dark mode', () => {
+    expect(accent).toBe('#007AFF');
+    expect(accentDark).toBe('#0A84FF');
     expect(lightColors.accent).toBe(accent);
-    expect(darkColors.accent).toBe(accent);
     expect(lightColors.accentText).toBe(accent);
-    expect(darkColors.accentText).toBe(glow);
+    expect(darkColors.accent).toBe(accentDark);
+    expect(darkColors.accentText).toBe(accentDark);
     expect(lightColors.accentTint).toBe(withAlpha(accent, 0.12));
+  });
+
+  it('writes a hex colour at an alpha', () => {
+    expect(withAlpha('#007AFF', 0.5)).toBe('rgba(0, 122, 255, 0.5)');
   });
 
   it('follows the Settings theme, then the system', () => {

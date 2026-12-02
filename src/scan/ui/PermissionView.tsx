@@ -4,7 +4,7 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/ui/Icon';
-import { radii, scanTheme } from '@/ui/theme';
+import { font, radii, scanTheme, typography } from '@/ui/theme';
 
 const DEVICE = Platform.OS === 'web' ? 'device' : 'phone';
 
@@ -88,8 +88,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontSize: 26, fontWeight: '700', color: '#FFFFFF', textAlign: 'center' },
-  body: { fontSize: 16, lineHeight: 23, color: '#B9BCC6', textAlign: 'center' },
+  title: { ...font('title1', 'bold'), color: '#FFFFFF', textAlign: 'center' },
+  body: { ...font('body'), color: '#B9BCC6', textAlign: 'center' },
   primary: {
     marginTop: 10,
     width: '100%',
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryText: { fontSize: 17, fontWeight: '600', color: '#FFFFFF' },
+  primaryText: { ...typography.primaryButton, color: '#FFFFFF' },
   secondary: {
     width: '100%',
     maxWidth: 420,
@@ -113,5 +113,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  secondaryText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
+  secondaryText: { ...typography.button, color: '#FFFFFF' },
 });

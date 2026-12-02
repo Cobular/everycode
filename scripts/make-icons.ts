@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 
 import sharp from 'sharp';
 
-import { accent, glow } from '../src/ui/palette';
+import { accent, accentDark } from '../src/ui/palette';
 
 const root = join(import.meta.dirname, '..');
 
@@ -85,7 +85,7 @@ const specs: IconSpec[] = [
     out: 'assets/images/ios-icon-dark.png',
     size: 1024,
     mark: 'full',
-    markColor: glow,
+    markColor: accentDark,
     tile: darkTile,
     opaque: true,
   },
@@ -113,9 +113,9 @@ const specs: IconSpec[] = [
     markColor: '#FFFFFF',
     scale: androidSafeScale,
   },
-  // Splash: the mark alone, accent in light mode and glow in dark mode.
+  // Splash: the mark alone, the accent in light mode and its dark variant in dark mode.
   { out: 'assets/images/splash-icon.png', size: 512, mark: 'full', markColor: accent },
-  { out: 'assets/images/splash-icon-dark.png', size: 512, mark: 'full', markColor: glow },
+  { out: 'assets/images/splash-icon-dark.png', size: 512, mark: 'full', markColor: accentDark },
   // Web: favicons use the simple drawing (40 px and below), slightly enlarged to fill the tile.
   {
     out: 'public/favicon-32.png',

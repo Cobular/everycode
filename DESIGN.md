@@ -1,55 +1,103 @@
 # Design
 
-> Locked 1 December 2026. Visual reference: the Everycode design canvas
-> (claude.ai artifact `WntRvMbSm9jAHkHuHA7VLE`). Every code drawn on the canvas is real
-> and scannable. Where this file and the canvas disagree, this file wins.
+> Locked 1 December 2026; revised 1 December 2026 for native controls (see "Native
+> first"). Visual reference: the Everycode design canvas (claude.ai artifact
+> `WntRvMbSm9jAHkHuHA7VLE`). Every code drawn on the canvas is real and scannable. Where
+> this file and the canvas disagree, this file wins. The canvas draws iOS in HTML, so its
+> top bars, buttons, menus and controls are illustrations only: build them as described
+> here, with native components.
+
+## Native first
+
+The app should feel like it was built for the platform it runs on. Three rules:
+
+1. **Chrome is native.** Headers, toolbar buttons, search fields, menus, segmented
+   controls, switches, sheets and tab bars are the platform's own components, never
+   drawn by hand. On iOS 26 they get Liquid Glass for free; on Android they follow
+   Material 3 Expressive. This file names chrome by component, not by pixel size.
+2. **Type follows each platform's standard scale**, including the user's text size
+   (Dynamic Type on iOS, font scale on Android). Web uses the iOS scale.
+3. **Quiet by default.** One filled button per screen at most. The accent tints
+   interactive text and icons; it is not a background for chips, tiles or badges. Plain
+   secondary text beats a pill.
+
+Pixel specs in this file apply to content only: code tiles, the hex view, Show code.
+The wide layout (iPad landscape and web) keeps its own pane bars, since panes have no
+native header.
 
 ## Layout and navigation
 
-- **Phone:** three tabs in a floating glass tab bar (iOS 26 style): **Scan**,
-  **Library**, **Create**. Scan is the launch tab.
+- **Phone:** three tabs in the native tab bar (Liquid Glass on iOS 26, a Material
+  navigation bar on Android): **Scan**, **Library**, **Create**. Scan is the launch tab.
+- **Headers:** Library and Create have a native large-title header that collapses on
+  scroll. Detail, the Editor, the Format picker and Settings use the native header with
+  toolbar buttons. Scan and Show code have no header.
 - **Wide** (iPad landscape, browsers 1024 px and wider): three panes. A sidebar with
   Scan, Library, Create, filters with counts and Settings; then the library list; then
   the detail of the selected code. Narrower windows use the phone layout.
-- **Settings** opens as a sheet from a gear button at the top left of Library (the
-  sidebar on wide layouts).
+- **Settings** opens as a sheet from a gear button in Library's toolbar (the sidebar on
+  wide layouts).
 - **Show code** is a full-screen modal over everything.
 
 ## Visual system
 
 **Type.** The system font (SF Pro on Apple platforms, Roboto on Android, the system
 stack on web). Raw text, bytes and identifiers use the system monospace (SF Mono).
+Screens use semantic text styles, which map to each platform's own scale:
 
-| Use | Size / weight |
-| --- | --- |
-| Large title | 34 / bold |
-| Detail title (editable name) | 28 / bold |
-| Row title | 16 / medium |
-| Body, row value | 16 / regular |
-| Secondary line | 13 / regular |
-| Section header | 13, uppercase, regular, letter-spacing 0.3 |
-| Tab label | 10 / semibold |
-| Monospace blocks | 12.5–13.5 |
+| Style | iOS and web (Apple text style) | Android (Material 3 type scale) |
+| --- | --- | --- |
+| Large title | Large Title 34 | Headline Large 32 |
+| Title 1 (Detail's name) | Title 1 28, bold | Headline Medium 28 |
+| Title 2 | Title 2 22 | Headline Small 24 |
+| Title 3 | Title 3 20 | Title Large 22 |
+| Headline (row titles, the filled button) | Headline 17 semibold | Title Medium 16 medium |
+| Body (rows, values, buttons) | Body 17 | Body Large 16 |
+| Callout | Callout 16 | Body Large 16 |
+| Subheadline | Subheadline 15 | Body Medium 14 |
+| Footnote (secondary lines, footers) | Footnote 13 | Body Small 12 |
+| Caption 1 | Caption 1 12 | Body Small 12 |
+| Caption 2 | Caption 2 11 | Label Small 11 |
 
-**Colour, light.** Background `#F2F2F7`; cards `#FFFFFF`; primary text `#000000`;
-secondary text `#6C6C70`; values `#3A3A3F`; separators `#E0E0E5`; control fill
-`#EEEFF3`; search field `#E3E3E8`. Accent `#2F5BEA`, accent tint = accent at 12% alpha.
+Each style carries its platform line height and tracking. Text scales with the user's
+text size: on iOS each style follows its Dynamic Type ramp. Emphasis is semibold on iOS
+and medium on Android, used sparingly. Monospace blocks use the Footnote size in the
+system monospace; the hex view keeps its fixed size so 16 bytes fit a row.
+
+**Section headers** follow each platform's grouped lists. iOS 26 and web: title case
+("Scan History"), Headline in the secondary colour, lined up with the row text, as in the
+system Settings app. Android: Material's sentence-case label (Subheadline, medium) in the
+primary colour. Copy is written in sentence case and converted for Apple platforms.
+
+**Colour, light (iOS and web).** Background `#F2F2F7`; cards `#FFFFFF`; primary text
+`#000000`; secondary text `#6C6C70`; values `#3A3A3F`; separators `#E0E0E5`; control fill
+`#EEEFF3`; search field `#E3E3E8`. Accent: iOS system blue `#007AFF`, accent tint = accent
+at 12% alpha.
 Success green `#1F7A3A` (switches use `#34C759`). Destructive `#D70015`.
 
-**Colour, dark.** Background `#000000`; cards `#1C1C1E`; raised fill `#2C2C2E`; selected
-segment `#636366`; primary text `#FFFFFF`; secondary `#98989F`; values `#C7C7CC`;
-separators `#38383A`. Accent text and icons use **glow**, the accent mixed 38% toward
-white, so they stay readable on dark. Filled accent buttons keep the plain accent with
-white text. Destructive `#FF6961`.
+**Colour, dark (iOS and web).** Background `#000000`; cards `#1C1C1E`; raised fill
+`#2C2C2E`; selected segment `#636366`; primary text `#FFFFFF`; secondary `#98989F`;
+values `#C7C7CC`; separators `#38383A`. Accent: system blue's dark variant `#0A84FF`, for
+tint and filled buttons alike, accent tint at 16% alpha. Destructive `#FF6961`.
 
-**Shape.** Grouped cards 20 radius, hero cards 24, the result sheet 30, code thumbnails
-10, tiles 20. Buttons are capsules. Screen margin 16; section header inset 32.
+**Colour, Android.** Material 3 colour roles from the user's wallpaper (Material You)
+on Android 12 and later, seeded from the accent on older versions: background and cards
+from the surface roles, the accent from `primary`, tints from `primaryContainer`.
 
-**Glass.** The tab bar is a floating capsule, 300 × 62, 24 above the bottom edge.
-Top-bar buttons are 36 pt glass circles or capsules. On the camera, controls are dark
-glass (`rgba(40,40,44,0.55)` with blur).
+**Accent use.** Tint for interactive text and icons (links, row actions, copy buttons,
+the selected tab). At most one filled accent button per screen, for the main action.
+Everything else is a plain or tinted button. No accent-filled chips, tiles or badges.
 
-**Icons.** SF Symbols on iOS; a matching outline set on Android and web.
+**Shape.** Grouped cards 20 radius, hero cards 24, code thumbnails 10, tiles 20. Buttons
+are capsules on iOS and web, Material shapes on Android. Grouped cards sit 20 from the
+screen edge on iOS and web (16 on Android), rows pad their text 16 in, and section
+headers and footers line up with the row text. Native components keep their own shapes.
+
+**Glass.** Native chrome provides it. On the camera, controls are Liquid Glass on iOS 26
+and dark blur (`rgba(40,40,44,0.55)`) elsewhere.
+
+**Icons.** SF Symbols on iOS, Material Symbols on Android, and a matching outline set
+drawn in the style of SF Symbols on web.
 
 **Copy.** Minimal. No explanatory footnotes; a label should explain itself. A code's
 secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
@@ -73,16 +121,20 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   photo on the right.
 - **Above the result card:** a Batch toggle on the left; zoom (.5 / 1× / 2) on the
   right.
-- **Result card** (single mode):
-  - an icon tile, the code's name and `<format> · <type>`
-  - up to three actions; the first is filled with the accent and depends on the type
-    (Join for Wi-Fi, Open for links, Add for contacts)
-  - then "Details"
+- **Result sheet** (single mode): a native sheet (SwiftUI on iOS, Material 3 on
+  Android) rises over the camera when a code is read and sizes to its content. The
+  camera keeps scanning behind it, and on iOS the frame stays tappable. It shows:
+  - the type's icon, the code's name and `<format> · <type>`
+  - the type's actions, which change with the content: the main one is the screen's
+    one filled button (Join for Wi-Fi, Open for links, Add for contacts), then up to
+    two plain ones (Copy password, Copy link…) and Details
   - a footer line "Saved to Library · Add label".
-- **Batch mode:** the card becomes a running tray ("Batch · 4 codes") listing each code
+  Swipe it down to dismiss; the next code brings it back. The Batch toggle and zoom
+  ride just above it.
+- **Batch mode:** the sheet becomes a running tray ("Batch · 4 codes") listing each code
   with its format and a repeat counter (×3), plus Done.
 - **Several codes in frame** (single mode): each code gets a numbered outline, and the
-  card lists them all. Tap a code in the frame or in the list to select it, then Open
+  sheet lists them all. Tap a code in the frame or in the list to select it, then Open
   it or Save all. Batch mode skips this step and saves them all.
 - **Camera permission:** before asking, the screen explains in one line that codes are
   read on the phone and nothing is uploaded, with "Allow camera" and "Scan a photo
@@ -91,25 +143,30 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 
 ### Library
 
-- Large title, gear (Settings), Select, and a menu for sort and export.
-- A search field covering text, names and notes, then filter chips: All, Scanned,
-  Created, Starred, Wi-Fi, Links, Products.
+- Native large-title header. Toolbar: gear (Settings) on the left; Select and a filter
+  menu on the right.
+- The header's native search field covers text, names and notes.
+- The filter menu holds the filters (All, Scanned, Created, Starred, Wi-Fi, Links,
+  Products), the sort order, and Export library. Its icon fills in while a filter other
+  than All is on.
 - Rows are grouped by Today, Yesterday, This week, then month. Each row has:
   - a white thumbnail tile with the code
   - the name, and `<format> · <type>` underneath
-  - the time, plus a star or a repeat counter when set.
+  - the time, plus a star or a plain repeat counter (×3) when set.
 - Swipe left to delete, right to star. Long-press for Show code.
 - **Empty state:** the icon in grey, "No codes yet", "Codes you scan or create land
   here.", then Scan a code, Create one, and Import a backup.
 
 ### Detail
 
-Top bar: back, then **Edit** (pencil), **Star**, **Share**. Then, in order:
+Native header: back, then toolbar buttons **Edit** (pencil), **Star**, **Share**. Then,
+in order:
 
 1. **Hero card:**
    - a clean re-render of the code on white; tapping it does the same as Show code
-   - pills for format, version and size, and error correction
-   - Show code (filled) and Share image.
+   - one secondary line with the format, version and size, and error correction, for
+     example `QR Code · v6 · 41×41 · EC M`
+   - Show code (filled) and Share image (plain).
 2. **Name** (editable in place, see Naming) and the type, for example "Wi-Fi network".
 3. **Parsed fields** for the content type, with copy buttons and the type's main action
    (Join this network, Open link, Add to Contacts, Add to Calendar…). Secrets such as
@@ -144,18 +201,23 @@ Top bar: back, then **Edit** (pencil), **Star**, **Share**. Then, in order:
 
 ### Create
 
-- **Start with a data type:** a 3-column grid of tiles. Text, Link, Wi-Fi, Contact,
-  Event, Email, Phone, Message, Location, Product no., GS1 data, Raw bytes.
+- Native large-title header.
+- **Start with a data type:** a 3-column grid of tiles, each an icon in the accent and
+  a plain label (no tinted icon backgrounds). Text, Link, Wi-Fi, Contact, Event, Email,
+  Phone, Message, Location, Product no., GS1 data, Raw bytes. This screen's layout is
+  still being explored.
 - **Start with a format:** a horizontal strip of common formats with real thumbnails,
   then "Browse all formats" with the count.
 - **Made recently**, with a Duplicate action.
 
 ### Editor
 
-- Top bar: Cancel, a title, and Save.
+- Native header: Cancel, a title, and Save (the platform's confirm button).
 - The title is the type ("Wi-Fi network") for a new code, "Edit code" otherwise.
-- **Live preview card:** the code plus pills for format, version and size, and error
-  correction.
+- **Live preview card:** the code plus one secondary line with the format, version and
+  size, and error correction.
+- Choices with a few options (Security, Error correction) are native segmented
+  controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.
 - **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
   WEP · None), Hidden network.
@@ -176,16 +238,17 @@ Top bar: back, then **Edit** (pencil), **Star**, **Share**. Then, in order:
 
 ### Format picker
 
-- Large title "Formats" with the count, a search field, and a switch: All, Scan &
-  create, Create only.
+- Native header titled "Formats" with the count, the header's native search field, and
+  a native segmented control: All, Scan & create, Create only.
 - **Common** formats first, with thumbnails and a one-line use (QR Code: "Links,
   Wi-Fi, contacts, up to ~3 KB").
 - Then every format grouped: 2D, Stacked, Retail & books, GS1, Industrial, Postal,
   Pharma & health.
-- Each row carries SCAN and/or CREATE pills.
+- Each row says "Scan & create" or "Create only" in its secondary text.
 
 ### Settings (sheet)
 
+- Native header with a Done button; native switches and segmented controls.
 - **Scanning:**
   - Save every scan
   - Merge repeat scans
@@ -286,7 +349,7 @@ Direction D, "Four kinds": a QR finder pattern, 1D bars, DotCode dots and stacke
 - **The bars quarter** has five bars with even, wider gaps so it doesn't blur when
   zoomed.
 - **Appearances:**
-  - iOS: Default (accent tile), Dark (near-black tile with a glow mark), Clear (glass)
+  - iOS: Default (accent tile), Dark (near-black tile with a `#0A84FF` mark), Clear (glass)
     and Tinted (the mark takes the user's tint).
   - Android: adaptive (circle and squircle masks) and themed monochrome.
   - Web: a PWA install icon and favicons at 32 and 16 px, using the simple drawing.

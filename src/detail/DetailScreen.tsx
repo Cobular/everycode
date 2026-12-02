@@ -4,7 +4,7 @@
 // (no back button), with the code card next to the parsed fields and the text and bytes next
 // to the symbol table ("Wide layout extras").
 import * as Clipboard from 'expo-clipboard';
-import { type Href, useRouter } from 'expo-router';
+import { type Href, Stack, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
@@ -44,7 +44,10 @@ import { ActionRow, GroupedSection } from '@/ui/grouped';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
 import { Icon, iconForType } from '@/ui/Icon';
 import { NoticeView, useNotice } from '@/ui/Notice';
+import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
+import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { TopBarButton } from '@/ui/TopBarButton';
+import { Txt } from '@/ui/Txt';
 import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
 
 import { hasMainAction, runMainAction } from './mainAction';
@@ -94,6 +97,11 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const { colors } = useTheme();
+  const headerOptions = useNativeHeaderOptions();
+  const icons = useToolbarIcons(
+    { pencil: 'pencil', star: 'star', starOn: 'star-fill', share: 'share' },
+    colors.text
+  );
   const store = useCodeStore();
   const revision = useLibraryRevision();
   const { notice, show } = useNotice();
@@ -144,11 +152,14 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
     else router.replace('/library');
   };
 
-  const backButton = embedded ? null : (
-    <TopBarButton onPress={goBack} accessibilityLabel="Back">
-      <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
-    </TopBarButton>
-  );
+  // Phone, iOS and Android: the native header, with its own back button.
+  const native = NATIVE_HEADER && !embedded;
+  const backButton =
+    embedded || native ? null : (
+      <TopBarButton onPress={goBack} accessibilityLabel="Back">
+        <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
+      </TopBarButton>
+    );
   // Measured on the loading view too: on web the loaded view reuses its element, whose size
   // does not change, so it would never report a layout of its own.
   const onLayout = embedded
@@ -163,11 +174,15 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
   if (!code) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]} onLayout={onLayout}>
-        <View style={topBarStyle}>{backButton}</View>
+        {native ? (
+          <Stack.Screen options={{ ...headerOptions, headerShown: true, title: '' }} />
+        ) : (
+          <View style={topBarStyle}>{backButton}</View>
+        )}
         {code === null && (
-          <Text style={[typography.body, styles.missing, { color: colors.secondaryText }]}>
+          <Txt color={colors.secondaryText} style={styles.missing}>
             Not found
-          </Text>
+          </Txt>
         )}
       </View>
     );
@@ -230,6 +245,8 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
     notifyLibraryChanged();
   };
 
+  const edit = () => router.push(`/editor?id=${encodeURIComponent(code.id)}` as Href);
+
   const mainAction = async () => {
     const message = await runMainAction(parsed, code.text);
     if (message) show(message);
@@ -251,7 +268,8 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
     goBack();
   };
 
-  const pills = [formatName(code.format), sizePill(code, render), ecPill(code, render)].filter(
+  // One secondary line: `QR Code · v6 · 41×41 · EC M` (DESIGN.md, "Detail").
+  const specs = [formatName(code.format), sizePill(code, render), ecPill(code, render)].filter(
     (p): p is string => Boolean(p)
   );
   const symbol = symbolRows(
@@ -294,16 +312,9 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
           />
         )}
       </Pressable>
-      <View style={styles.pills}>
-        {pills.map((p) => (
-          <Text
-            key={p}
-            style={[styles.pill, { backgroundColor: colors.controlFill, color: colors.value }]}
-          >
-            {p}
-          </Text>
-        ))}
-      </View>
+      <Txt variant="footnote" color={colors.secondaryText} style={styles.specs}>
+        {specs.join(' · ')}
+      </Txt>
       <View style={styles.heroButtons}>
         <Pressable
           accessibilityRole="button"
@@ -313,7 +324,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
             { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
           ]}
         >
-          <Text style={[styles.heroButtonText, { color: colors.onAccent }]}>Show code</Text>
+          <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Show code</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -323,7 +334,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
             { backgroundColor: colors.controlFill, opacity: pressed ? 0.8 : 1 },
           ]}
         >
-          <Text style={[styles.heroButtonText, { color: colors.text }]}>Share image</Text>
+          <Text style={[typography.button, { color: colors.accentText }]}>Share image</Text>
         </Pressable>
       </View>
     </View>
@@ -371,7 +382,9 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
           ]}
         />
       )}
-      <Text style={[styles.typeLabel, { color: colors.secondaryText }]}>{parsed.label}</Text>
+      <Txt variant="subheadline" color={colors.secondaryText}>
+        {parsed.label}
+      </Txt>
     </View>
   );
 
@@ -400,9 +413,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
                 ]}
               >
                 <Icon name={iconForType(parsed.type)} size={19} color={colors.accentText} />
-                <Text style={[styles.mainActionText, { color: colors.accentText }]}>
-                  {parsed.primaryAction?.label}
-                </Text>
+                <Txt color={colors.accentText}>{parsed.primaryAction?.label}</Txt>
               </Pressable>,
             ]
           : []),
@@ -443,32 +454,50 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]} onLayout={onLayout}>
-      <View style={topBarStyle}>
-        {backButton}
-        <View style={styles.spacer} />
-        <TopBarButton
-          onPress={() => router.push(`/editor?id=${encodeURIComponent(code.id)}` as Href)}
-          accessibilityLabel="Edit"
-        >
-          <Icon name="pencil" size={18} color={colors.text} />
-        </TopBarButton>
-        <TopBarButton
-          onPress={() => void toggleStar()}
-          accessibilityLabel={code.starred ? 'Unstar' : 'Star'}
-          selected={code.starred}
-        >
-          <Icon name={code.starred ? 'star-fill' : 'star'} size={19} color={colors.accentText} />
-        </TopBarButton>
-        <TopBarButton onPress={() => void shareText()} accessibilityLabel="Share">
-          <Icon name="share" size={19} color={colors.text} />
-        </TopBarButton>
-      </View>
+      {native ? (
+        <>
+          <Stack.Screen options={{ ...headerOptions, headerShown: true, title: '' }} />
+          <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Button icon={icons.pencil} accessibilityLabel="Edit" onPress={edit} />
+            <Stack.Toolbar.Button
+              icon={code.starred ? icons.starOn : icons.star}
+              accessibilityLabel={code.starred ? 'Unstar' : 'Star'}
+              tintColor={code.starred ? colors.accentText : undefined}
+              onPress={() => void toggleStar()}
+            />
+            <Stack.Toolbar.Button
+              icon={icons.share}
+              accessibilityLabel="Share"
+              onPress={() => void shareText()}
+            />
+          </Stack.Toolbar>
+        </>
+      ) : (
+        <View style={topBarStyle}>
+          {backButton}
+          <View style={styles.spacer} />
+          <TopBarButton onPress={edit} accessibilityLabel="Edit">
+            <Icon name="pencil" size={18} color={colors.text} />
+          </TopBarButton>
+          <TopBarButton
+            onPress={() => void toggleStar()}
+            accessibilityLabel={code.starred ? 'Unstar' : 'Star'}
+            selected={code.starred}
+          >
+            <Icon name={code.starred ? 'star-fill' : 'star'} size={19} color={colors.accentText} />
+          </TopBarButton>
+          <TopBarButton onPress={() => void shareText()} accessibilityLabel="Share">
+            <Icon name="share" size={19} color={colors.text} />
+          </TopBarButton>
+        </View>
+      )}
 
       <ScrollView
+        contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
         contentContainerStyle={[
           styles.content,
           embedded && styles.embeddedContent,
-          { paddingBottom: insets.bottom + 48 },
+          { paddingBottom: (native ? 0 : insets.bottom) + 48 },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -551,13 +580,14 @@ function KeyValueRow({ row, secondary = false }: { row: DetailRow; secondary?: b
   const { colors } = useTheme();
   return (
     <View style={styles.kvRow} accessible>
-      <Text style={[styles.kvLabel, { color: colors.text }]}>{row.label}</Text>
-      <Text
+      <Txt style={styles.kvLabel}>{row.label}</Txt>
+      <Txt
         selectable
-        style={[styles.kvValue, { color: secondary ? colors.secondaryText : colors.value }]}
+        color={secondary ? colors.secondaryText : colors.value}
+        style={styles.kvValue}
       >
         {row.value}
-      </Text>
+      </Txt>
     </View>
   );
 }
@@ -654,24 +684,16 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   heroCode: { alignItems: 'center', justifyContent: 'center' },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
-  pill: {
-    fontSize: 12,
-    fontWeight: '600',
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    overflow: 'hidden',
-  },
+  specs: { textAlign: 'center' },
   heroButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   heroButton: {
     flex: 1,
-    height: 46,
+    minHeight: 46,
+    paddingVertical: 10,
     borderRadius: radii.capsule,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroButtonText: { fontSize: 15, fontWeight: '600' },
   nameBlock: { paddingTop: 20, paddingHorizontal: 20, gap: 3 },
   nameBlockWide: { paddingTop: 4 },
   nameInput: {
@@ -681,7 +703,6 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
     textAlignVertical: 'top',
   },
-  typeLabel: { fontSize: 15 },
   fieldRow: {
     minHeight: 48,
     flexDirection: 'row',
@@ -701,7 +722,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
   },
-  mainActionText: { fontSize: 16, fontWeight: '600' },
   kvRow: {
     minHeight: 44,
     flexDirection: 'row',
@@ -710,8 +730,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 12,
   },
-  kvLabel: { fontSize: 15, flexShrink: 0 },
-  kvValue: { fontSize: 15, flex: 1, textAlign: 'right' },
+  kvLabel: { flexShrink: 0 },
+  kvValue: { flex: 1, textAlign: 'right' },
   notes: {
     minHeight: 76,
     paddingHorizontal: 16,

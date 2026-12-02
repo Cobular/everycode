@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import CreateRoute from '@/app/(tabs)/create';
+import CreateRoute from '@/app/(tabs)/create/index';
 import type { Code, LibraryFilterId } from '@/core';
 import type { FilterCounts } from '@/data/store';
 import { notifyLibraryChanged, useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
@@ -26,7 +26,7 @@ import { useOpenSettings } from '@/settings/navigation';
 import { useSettings } from '@/settings/SettingsProvider';
 import { hapticSelection } from '@/ui/haptics';
 import { NoticeView, useNotice } from '@/ui/Notice';
-import { accent, useTheme } from '@/ui/theme';
+import { accent, useTheme, withAlpha } from '@/ui/theme';
 
 import {
   filterListing,
@@ -271,6 +271,6 @@ const styles = StyleSheet.create({
     borderColor: accent,
     borderRadius: 24,
     margin: 8,
-    backgroundColor: 'rgba(47,91,234,0.12)',
+    backgroundColor: withAlpha(accent, 0.12),
   },
 });

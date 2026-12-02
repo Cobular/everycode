@@ -3,7 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { accent } from '@/ui/theme';
+import { accent, font } from '@/ui/theme';
 
 import { boundsOf, type Corners, expandCorners, toSvgPoints } from '../geometry';
 
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  chipText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  chipText: { ...font('caption1', 'emphasized'), color: '#FFFFFF' },
   badge: {
     position: 'absolute',
     width: 24,
@@ -101,5 +101,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontSize: 13, fontWeight: '700' },
+  badgeText: font('footnote', 'bold'),
 });

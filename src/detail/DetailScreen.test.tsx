@@ -28,7 +28,12 @@ const mockRouter = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGo
 
 const mockStore = { getCode: async () => mockCode, getScans: async () => [] };
 
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+// The native header and its toolbar (Stack.Screen, Stack.Toolbar) draw nothing here.
+jest.mock('expo-router', () => {
+  const nothing = () => () => null;
+  const Toolbar = Object.assign(nothing(), { Button: nothing(), Menu: nothing() });
+  return { useRouter: () => mockRouter, Stack: { Screen: nothing(), Toolbar } };
+});
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 // The Reanimated babel plugin asks about a `.value` in a style (colors.value) in dev.
 jest.mock('react-native-reanimated', () => ({ getUseOfValueInStyleWarning: () => undefined }));

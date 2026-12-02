@@ -21,7 +21,8 @@ import {
   toBase64,
 } from '@/core';
 import { SegmentedControl } from '@/ui/grouped';
-import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { SectionTitle } from '@/ui/SectionTitle';
+import { emphasized, font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
 
 const breakAll = Platform.select<TextStyle>({
   web: { wordBreak: 'break-all' } as TextStyle,
@@ -29,15 +30,7 @@ const breakAll = Platform.select<TextStyle>({
 });
 
 function SectionHeader({ title }: { title: string }) {
-  const { colors } = useTheme();
-  return (
-    <Text
-      accessibilityRole="header"
-      style={[typography.sectionHeader, styles.header, { color: colors.secondaryText }]}
-    >
-      {title}
-    </Text>
-  );
+  return <SectionTitle title={title} style={styles.header} />;
 }
 
 export function TextSection({
@@ -75,7 +68,7 @@ export function TextSection({
             }
             const style: TextStyle =
               s.role === 'key'
-                ? { color: colors.accentText, fontWeight: '700' }
+                ? { color: colors.accentText, fontWeight: emphasized }
                 : s.role === 'punct'
                   ? { color: colors.secondaryText }
                   : { color: colors.text };
@@ -208,12 +201,12 @@ function HexBlock({
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 20, paddingBottom: 7 },
+  header: { paddingTop: 20 },
   card: { marginHorizontal: spacing.screenMargin, borderRadius: radii.groupedCard },
   padded: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
-  raw: { fontFamily: monoFontFamily, fontSize: 13.5, lineHeight: 21 },
+  raw: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
   copy: { alignSelf: 'flex-end', paddingVertical: 4 },
-  copyText: { fontSize: 15, fontWeight: '600' },
+  copyText: typography.button,
   bytesCard: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14, gap: 12 },
   measure: { position: 'absolute', opacity: 0, left: 0, top: 0 },
   rows: { gap: 3 },

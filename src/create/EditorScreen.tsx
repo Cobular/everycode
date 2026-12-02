@@ -1,7 +1,7 @@
 // The Editor (DESIGN.md, "Editor"): Cancel, the title and Save; the live preview with its
 // pills; Name; the data type's fields; Symbol (format, error correction, size, colours, quiet
 // zone); the payload; Share, PNG · SVG · PDF and Print. All state lives in src/core/editor.
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -64,7 +64,9 @@ import {
 import { useSettings } from '@/settings/SettingsProvider';
 import { notify } from '@/ui/dialogs';
 import { Icon } from '@/ui/Icon';
-import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { MenuRow } from '@/ui/grouped';
+import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
+import { font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
 import { handOffSavedCode } from '@/wide/savedCode';
 import { useIsWide } from '@/wide/useIsWide';
 
@@ -72,14 +74,15 @@ import {
   BarButton,
   CapsuleButton,
   Card,
-  ChoiceChips,
   type Choice,
   EyeIcon,
-  Pill,
   SectionHeader,
   Segmented,
   Separator,
 } from './controls';
+import { useToolbarIcons } from '@/ui/toolbarIcon';
+import { Txt } from '@/ui/Txt';
+
 import { useEditorSession } from './EditorSession';
 import { openFormatMemory } from './formatMemory';
 
@@ -156,17 +159,33 @@ export function EditorScreen() {
   const insets = useSafeAreaInsets();
   const status = useLoadEditor();
   const { state } = useEditorSession();
-  // On iOS the modal is a sheet below the status bar; elsewhere it fills the screen.
-  const top = Platform.OS === 'ios' ? 12 : insets.top + 8;
+  const headerOptions = useNativeHeaderOptions();
+  const icons = useToolbarIcons({ close: 'xmark' }, colors.text);
+  // iOS and Android use the native header; web draws its own bar. On iOS the modal is a sheet
+  // below the status bar; elsewhere it fills the screen.
+  const top = NATIVE_HEADER ? 0 : insets.top + 8;
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/create'));
 
   if (status !== 'ready' || !state) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: top }]}>
-        <View style={styles.topBar}>
-          <BarButton label="Cancel" onPress={close} />
-        </View>
+        {NATIVE_HEADER ? (
+          <>
+            <Stack.Screen options={{ ...headerOptions, headerShown: true, title: '' }} />
+            <Stack.Toolbar placement="left">
+              <Stack.Toolbar.Button
+                icon={icons.close}
+                accessibilityLabel="Cancel"
+                onPress={close}
+              />
+            </Stack.Toolbar>
+          </>
+        ) : (
+          <View style={styles.topBar}>
+            <BarButton label="Cancel" onPress={close} />
+          </View>
+        )}
         {status === 'missing' ? (
           <Text style={[typography.body, styles.missing, { color: colors.secondaryText }]}>
             Not found
@@ -183,6 +202,8 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const store = useCodeStore();
   const { setState } = useEditorSession();
   const { colors } = useTheme();
+  const headerOptions = useNativeHeaderOptions();
+  const icons = useToolbarIcons({ close: 'xmark' }, colors.text);
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const [busy, setBusy] = useState(false);
@@ -242,30 +263,58 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   };
   const exportAs = (kind: ExportKind) =>
     run(() => (Platform.OS === 'web' ? exportCode(source, kind) : shareCode(source, kind)));
+  const saveLabel = primary === 'save' ? 'Save' : 'Save as copy';
+  const saveDisabled = busy || !store || !rendered.ok;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: top }]}>
-      <View style={styles.topBar}>
-        <BarButton label="Cancel" onPress={onClose} />
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          style={[styles.navTitle, { color: colors.text }]}
-        >
-          {editorTitle(state)}
-        </Text>
-        <BarButton
-          label={primary === 'save' ? 'Save' : 'Save as copy'}
-          filled
-          disabled={busy || !store || !rendered.ok}
-          onPress={() => void save(primary)}
-        />
-      </View>
+      {NATIVE_HEADER ? (
+        <>
+          <Stack.Screen
+            options={{ ...headerOptions, headerShown: true, title: editorTitle(state) }}
+          />
+          <Stack.Toolbar placement="left">
+            <Stack.Toolbar.Button
+              icon={icons.close}
+              accessibilityLabel="Cancel"
+              onPress={onClose}
+            />
+          </Stack.Toolbar>
+          <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Button
+              variant="done"
+              tintColor={colors.accent}
+              disabled={saveDisabled}
+              onPress={() => void save(primary)}
+            >
+              {saveLabel}
+            </Stack.Toolbar.Button>
+          </Stack.Toolbar>
+        </>
+      ) : (
+        <View style={styles.topBar}>
+          <BarButton label="Cancel" onPress={onClose} />
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[styles.navTitle, { color: colors.text }]}
+          >
+            {editorTitle(state)}
+          </Text>
+          <BarButton
+            label={saveLabel}
+            filled
+            disabled={saveDisabled}
+            onPress={() => void save(primary)}
+          />
+        </View>
+      )}
       <KeyboardAvoidingView
         style={styles.screen}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
+          contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -402,8 +451,10 @@ function Preview({ state }: { state: EditorState }) {
         accessibilityLabel={`${formatName(state.format)} preview`}
       />
       <View style={styles.pills}>
-        {previewPills(state, rendered).map((p) => (
-          <Pill key={p} label={p} />
+        {[previewPills(state, rendered).join(' · ')].map((p) => (
+          <Txt key={p} variant="footnote" color={colors.secondaryText}>
+            {p}
+          </Txt>
         ))}
       </View>
       {!rendered.ok && !empty ? (
@@ -427,7 +478,6 @@ function SymbolOptions({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
-  const [sizeOpen, setSizeOpen] = useState(false);
   const ec = errorCorrectionChoices(state.format);
   const sizes = sizeChoices(state.format);
   const rendered = useMemo(() => renderCached(renderInput(state)), [state]);
@@ -459,69 +509,45 @@ function SymbolOptions({
       {ec.length > 0 ? (
         <>
           <Separator />
-          <View style={styles.stackRow}>
-            <View style={styles.labelLine}>
-              <Text style={[typography.body, { color: colors.text }]}>Error correction</Text>
-              {ecNow?.recovery ? (
-                <Text style={[typography.secondary, { color: colors.secondaryText }]}>
-                  Recovers {ecNow.recovery}
-                </Text>
-              ) : null}
-            </View>
-            {ec.length <= 5 ? (
+          {ec.length <= 5 ? (
+            <View style={styles.stackRow}>
+              <View style={styles.labelLine}>
+                <Txt>Error correction</Txt>
+                {ecNow?.recovery ? (
+                  <Txt variant="footnote" color={colors.secondaryText}>
+                    Recovers {ecNow.recovery}
+                  </Txt>
+                ) : null}
+              </View>
               <Segmented
                 options={ecOptions}
                 value={state.options.eclevel}
                 onChange={(v) => update((s) => setErrorCorrection(s, v))}
                 accessibilityLabel="Error correction"
-                fontSize={14}
               />
-            ) : (
-              <View style={styles.bleed}>
-                <ChoiceChips
-                  options={ecOptions}
-                  value={state.options.eclevel}
-                  onChange={(v) => update((s) => setErrorCorrection(s, v))}
-                  accessibilityLabel="Error correction"
-                />
-              </View>
-            )}
-          </View>
+            </View>
+          ) : (
+            <MenuRow
+              label="Error correction"
+              detail={ecNow?.recovery ? `Recovers ${ecNow.recovery}` : undefined}
+              options={ecOptions}
+              value={state.options.eclevel}
+              onChange={(v) => update((s) => setErrorCorrection(s, v))}
+            />
+          )}
         </>
       ) : null}
 
       {sizes.length > 1 ? (
         <>
           <Separator />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Size, ${sizeLabel}`}
-            accessibilityState={{ expanded: sizeOpen }}
-            onPress={() => setSizeOpen((o) => !o)}
-            style={({ pressed }) => [
-              styles.row,
-              pressed && { backgroundColor: colors.controlFill },
-            ]}
-          >
-            <Text style={[typography.body, styles.flex, { color: colors.text }]}>Size</Text>
-            <Text style={[typography.body, { color: colors.secondaryText }]}>{sizeLabel}</Text>
-            <Icon
-              name={sizeOpen ? 'chevron-down' : 'chevron-right'}
-              size={14}
-              color={colors.secondaryText}
-              weight={2.2}
-            />
-          </Pressable>
-          {sizeOpen ? (
-            <View style={styles.sizeChips}>
-              <ChoiceChips
-                options={sizes.map((s) => ({ value: s.value ?? 'auto', label: s.label }))}
-                value={state.options.version ?? 'auto'}
-                onChange={(v) => update((s) => setSize(s, v === 'auto' ? null : v))}
-                accessibilityLabel="Size"
-              />
-            </View>
-          ) : null}
+          <MenuRow
+            label="Size"
+            options={sizes.map((z) => ({ value: z.value ?? 'auto', label: z.label }))}
+            value={state.options.version ?? 'auto'}
+            valueLabel={sizeLabel}
+            onChange={(v) => update((s) => setSize(s, v === 'auto' ? null : v))}
+          />
         </>
       ) : null}
 
@@ -740,7 +766,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.screenMargin,
     gap: 8,
   },
-  navTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
+  navTitle: { ...font('headline'), flex: 1, textAlign: 'center' },
   missing: { textAlign: 'center', marginTop: 80 },
   preview: {
     marginHorizontal: spacing.screenMargin,
@@ -762,7 +788,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 16,
     overflow: 'hidden',
-    fontSize: 13,
+    ...font('footnote'),
   },
   nameInput: { minHeight: 48, paddingHorizontal: 16 },
   outOfSync: { opacity: 0.5 },
@@ -778,7 +804,7 @@ const styles = StyleSheet.create({
   fieldLabel: { width: 128, flexShrink: 0 },
   inlineInput: { flex: 1, minWidth: 0, textAlign: 'right', minHeight: 36, paddingRight: 8 },
   multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
-  monoInput: { fontFamily: monoFontFamily, fontSize: 13.5, lineHeight: 20 },
+  monoInput: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
   reveal: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   stackRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   labelLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
@@ -807,7 +833,7 @@ const styles = StyleSheet.create({
   payloadCard: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   payloadInput: {
     fontFamily: monoFontFamily,
-    fontSize: 12.5,
+    fontSize: font('footnote').fontSize,
     lineHeight: 19,
     minHeight: 40,
     textAlignVertical: 'top',
@@ -821,5 +847,5 @@ const styles = StyleSheet.create({
   },
   exportCapsule: { flex: 1.35, gap: 4 },
   exportPart: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  exportText: { fontSize: 15, fontWeight: '600' },
+  exportText: typography.button,
 });

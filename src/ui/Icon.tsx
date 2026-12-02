@@ -1,7 +1,6 @@
-// Icons (DESIGN.md, "Icons"): SF Symbols on iOS; a matching outline set, drawn here on a
-// 24-unit grid, on Android and web.
-import type { SFSymbol } from 'expo-symbols';
-import { SymbolView } from 'expo-symbols';
+// Icons (DESIGN.md, "Icons"): SF Symbols on iOS, Material Symbols on Android, and a matching
+// outline set, drawn here on a 24-unit grid in the style of SF Symbols, on web.
+import { type AndroidSymbol, type SFSymbol, SymbolView } from 'expo-symbols';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
@@ -48,7 +47,11 @@ export type IconName =
   | 'circle'
   | 'viewfinder'
   | 'books'
-  | 'plus-square';
+  | 'plus-square'
+  | 'filter'
+  | 'filter-fill'
+  | 'checkmark'
+  | 'chevron-up-down';
 
 const SF: Record<IconName, SFSymbol> = {
   torch: 'flashlight.off.fill',
@@ -92,11 +95,67 @@ const SF: Record<IconName, SFSymbol> = {
   viewfinder: 'barcode.viewfinder',
   books: 'books.vertical',
   'plus-square': 'plus.square',
+  // Glass toolbar buttons draw their own circle, so the glyph has none.
+  filter: 'line.3.horizontal.decrease',
+  'filter-fill': 'line.3.horizontal.decrease',
+  checkmark: 'checkmark',
+  'chevron-up-down': 'chevron.up.chevron.down',
 };
+
+/** Material Symbols for Android (DESIGN.md, "Icons"). */
+export const MD: Record<IconName, AndroidSymbol> = {
+  torch: 'flashlight_off',
+  'torch-on': 'flashlight_on',
+  photo: 'photo_library',
+  'chevron-down': 'keyboard_arrow_down',
+  'chevron-right': 'chevron_right',
+  wifi: 'wifi',
+  link: 'link',
+  person: 'account_circle',
+  calendar: 'calendar_today',
+  envelope: 'mail',
+  phone: 'call',
+  message: 'chat_bubble',
+  pin: 'location_on',
+  text: 'notes',
+  barcode: 'barcode',
+  box: 'package_2',
+  plane: 'flight',
+  card: 'credit_card',
+  key: 'key',
+  check: 'check_circle',
+  stack: 'stacks',
+  lock: 'lock',
+  camera: 'photo_camera',
+  copy: 'content_copy',
+  xmark: 'close',
+  star: 'star',
+  'star-fill': 'star',
+  share: 'share',
+  pencil: 'edit',
+  gear: 'settings',
+  ellipsis: 'more_vert',
+  search: 'search',
+  eye: 'visibility',
+  'eye-slash': 'visibility_off',
+  'chevron-left': 'chevron_left',
+  trash: 'delete',
+  rotate: 'rotate_right',
+  circle: 'radio_button_unchecked',
+  viewfinder: 'qr_code_scanner',
+  books: 'library_books',
+  'plus-square': 'add_box',
+  filter: 'filter_list',
+  'filter-fill': 'filter_list',
+  checkmark: 'check',
+  'chevron-up-down': 'unfold_more',
+};
+
+export { SF };
 
 const STAR = 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z';
 
-/** Outline drawings for Android and web. */
+/** Outline drawings for web. */
 function Outline({ name, color }: { name: IconName; color: string }) {
   switch (name) {
     case 'torch':
@@ -116,6 +175,18 @@ function Outline({ name, color }: { name: IconName; color: string }) {
           <Path d="M3.5 17l5-5 4 4 2.5-2.5L21 18" />
         </>
       );
+    case 'filter':
+    case 'filter-fill':
+      return (
+        <>
+          <Circle cx={12} cy={12} r={9.5} />
+          <Path d="M7.5 9h9M9.5 12.5h5M11 16h2" />
+        </>
+      );
+    case 'checkmark':
+      return <Path d="M5 12.5l4.5 4.5L19 7.5" />;
+    case 'chevron-up-down':
+      return <Path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5" />;
     case 'chevron-down':
       return <Path d="M6 9l6 6 6-6" />;
     case 'chevron-right':
@@ -316,7 +387,7 @@ export interface IconProps {
   name: IconName;
   size?: number;
   color: string;
-  /** Stroke width of the outline drawings (Android and web). */
+  /** Stroke width of the outline drawings (web). */
   weight?: number;
   style?: StyleProp<ViewStyle>;
 }
@@ -326,6 +397,16 @@ export function Icon({ name, size = 22, color, weight = 1.8, style }: IconProps)
     return (
       <SymbolView
         name={SF[name]}
+        size={size}
+        tintColor={color}
+        style={[{ width: size, height: size }, style]}
+      />
+    );
+  }
+  if (Platform.OS === 'android') {
+    return (
+      <SymbolView
+        name={{ android: MD[name] }}
         size={size}
         tintColor={color}
         style={[{ width: size, height: size }, style]}

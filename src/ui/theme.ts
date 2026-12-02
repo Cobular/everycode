@@ -6,9 +6,18 @@ import { Platform, useColorScheme, type TextStyle } from 'react-native';
 import type { ThemePreference } from '@/settings/model';
 import { useSetting } from '@/settings/SettingsProvider';
 
+import { useMaterialThemeColors } from './materialColors';
 import { colors, type ThemeColors } from './palette';
+import {
+  type Emphasis,
+  emphasisWeight,
+  textStyle,
+  type TextStyleName,
+  type TypePlatform,
+} from './type';
 
 export * from './palette';
+export type { Emphasis, TextStyleName } from './type';
 
 export const radii = {
   groupedCard: 20,
@@ -20,9 +29,16 @@ export const radii = {
   capsule: 999,
 } as const;
 
+/** iOS 26 insets grouped lists 20 from the screen edge; Material uses 16. */
+const SCREEN_MARGIN = Platform.OS === 'android' ? 16 : 20;
+/** Rows pad their text 16 in from the card's edge. */
+const ROW_PADDING = 16;
+
 export const spacing = {
-  screenMargin: 16,
-  sectionHeaderInset: 32,
+  screenMargin: SCREEN_MARGIN,
+  rowPadding: ROW_PADDING,
+  /** Section headers and footers line up with the row text. */
+  sectionHeaderInset: SCREEN_MARGIN + ROW_PADDING,
 } as const;
 
 export const glass = {
@@ -37,21 +53,42 @@ export const monoFontFamily = Platform.select({
   default: 'monospace',
 });
 
+/** Which type scale this platform uses: Apple's on iOS and web, Material 3 on Android. */
+export const typePlatform: TypePlatform = Platform.OS === 'android' ? 'material' : 'apple';
+/** iOS tracks SF Pro by size itself; everywhere else the scale's tracking is applied. */
+const TRACK_SELF = Platform.OS !== 'ios';
+
+/** A semantic text style on this platform. Prefer `<Txt>`, which also follows Dynamic Type. */
+export function font(name: TextStyleName, emphasis: Emphasis = 'regular'): TextStyle {
+  return textStyle(name, typePlatform, emphasis, TRACK_SELF);
+}
+
+/** The weight that emphasises text here: semibold on iOS and web, medium on Android. */
+export const emphasized = emphasisWeight(typePlatform);
+
+/** Named uses of the text styles (DESIGN.md, "Visual system" › Type). */
 export const typography = {
-  largeTitle: { fontSize: 34, fontWeight: '700' },
-  detailTitle: { fontSize: 28, fontWeight: '700' },
-  rowTitle: { fontSize: 16, fontWeight: '500' },
-  body: { fontSize: 16, fontWeight: '400' },
-  secondary: { fontSize: 13, fontWeight: '400' },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: '400',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  tabLabel: { fontSize: 10, fontWeight: '600' },
-  /** Monospace blocks run 12.5–13.5; 13 is the default. */
-  mono: { fontSize: 13, fontFamily: monoFontFamily },
+  largeTitle: font('largeTitle', 'bold'),
+  /** Detail's editable name. */
+  detailTitle: font('title1', 'bold'),
+  rowTitle: font('body'),
+  body: font('body'),
+  /** Secondary lines: `<format> · <type>`, times, footers. */
+  secondary: font('footnote'),
+  /** Grouped-list section headers (see SectionTitle): Headline on iOS, a medium label on Android. */
+  sectionHeader: typePlatform === 'material' ? font('subheadline', 'emphasized') : font('headline'),
+  /** Button labels: Body on iOS and web, Label Large on Android. */
+  button:
+    typePlatform === 'material'
+      ? ({ fontSize: 14, lineHeight: 20, fontWeight: '500', letterSpacing: 0.1 } as TextStyle)
+      : font('body'),
+  /** The one filled button's label. */
+  primaryButton:
+    typePlatform === 'material'
+      ? ({ fontSize: 14, lineHeight: 20, fontWeight: '500', letterSpacing: 0.1 } as TextStyle)
+      : font('headline'),
+  /** Monospace blocks: the footnote size in the system monospace. */
+  mono: { fontSize: font('footnote').fontSize, fontFamily: monoFontFamily } as TextStyle,
 } as const satisfies Record<string, TextStyle>;
 
 export type ColorSchemeName = 'light' | 'dark';
@@ -74,7 +111,9 @@ export function resolveScheme(
 export function useTheme(): Theme {
   const preference = useSetting('theme');
   const scheme = resolveScheme(preference, useColorScheme());
-  return { scheme, colors: colors[scheme] };
+  // Android: Material 3 colour roles (Material You); null elsewhere.
+  const material = useMaterialThemeColors(scheme);
+  return { scheme, colors: material ?? colors[scheme] };
 }
 
 /** The camera screen's look: dark in both modes (DESIGN.md, "Dark mode"). */

@@ -1,10 +1,15 @@
 // Grouped (inset) lists, as in Settings: a section header, a 20-radius card of rows with inset
 // separators, and an optional footer.
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { SegmentedControl as NativeSegmentedControl } from '@expo/ui/community/segmented-control';
+import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Icon } from './Icon';
-import { radii, spacing, typography, useTheme } from './theme';
+import type { MenuItem } from './Menu';
+import { NativeMenu } from './NativeMenu';
+import { SectionTitle } from './SectionTitle';
+import { Txt } from './Txt';
+import { font, radii, spacing, typography, useTheme } from './theme';
 
 export function GroupedSection({
   title,
@@ -19,14 +24,7 @@ export function GroupedSection({
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View style={styles.section}>
-      {title ? (
-        <Text
-          accessibilityRole="header"
-          style={[typography.sectionHeader, styles.header, { color: colors.secondaryText }]}
-        >
-          {title}
-        </Text>
-      ) : null}
+      {title ? <SectionTitle title={title} /> : null}
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         {rows.map((row, i) => (
           <Fragment key={row.key ?? i}>
@@ -95,6 +93,77 @@ export function NavRow({
       ) : null}
       <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
     </Pressable>
+  );
+}
+
+/**
+ * A row that picks one of many options from a native menu (DESIGN.md, "Editor": longer lists
+ * are menus): the label, the current choice, and up-and-down chevrons.
+ */
+export function MenuRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  detail,
+  valueLabel,
+}: {
+  label: string;
+  options: readonly SegmentOption<T>[];
+  value: T | null;
+  onChange(value: T): void;
+  /** A secondary line under the label ("Recovers ~15%"). */
+  detail?: string;
+  /** Shown for the current choice instead of its option label ("Auto · v4 · 33×33"). */
+  valueLabel?: string;
+}) {
+  const { colors } = useTheme();
+  const current = valueLabel ?? options.find((o) => o.value === value)?.label ?? '';
+  const items: MenuItem[] = options.map((o) => ({
+    label: o.label,
+    checked: o.value === value,
+    onPress: () => onChange(o.value),
+  }));
+  const content = (
+    <>
+      <View style={styles.label}>
+        <Txt>{label}</Txt>
+        {detail ? (
+          <Txt variant="footnote" color={colors.secondaryText}>
+            {detail}
+          </Txt>
+        ) : null}
+      </View>
+      <Txt color={colors.secondaryText}>{current}</Txt>
+      <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+    </>
+  );
+  return (
+    <NativeMenu items={items} title={label}>
+      {(open) =>
+        open ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${label}, ${current}`}
+            onPress={open}
+            style={({ pressed }) => [
+              styles.row,
+              pressed && { backgroundColor: colors.controlFill },
+            ]}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View
+            style={styles.row}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}, ${current}`}
+          >
+            {content}
+          </View>
+        )
+      }
+    </NativeMenu>
   );
 }
 
@@ -179,7 +248,10 @@ export function SegmentedRow<T extends string>({
   );
 }
 
-/** A segmented control: one of a few options. */
+/**
+ * A segmented control: one of a few options. Native on iOS (SwiftUI) and Android (Material 3
+ * segmented buttons); drawn in the iOS style on web.
+ */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -188,13 +260,27 @@ export function SegmentedControl<T extends string>({
   compact = false,
 }: {
   options: readonly SegmentOption<T>[];
-  value: T;
+  value: T | null;
   onChange(value: T): void;
   accessibilityLabel?: string;
-  /** 30 pt segments with 13 pt labels (Detail's Bytes switch). */
+  /** Web: 30 pt segments with 13 pt labels (Detail's Bytes switch). */
   compact?: boolean;
 }) {
   const { colors, scheme } = useTheme();
+  if (Platform.OS !== 'web') {
+    return (
+      <NativeSegmentedControl
+        values={options.map((o) => o.label)}
+        selectedIndex={options.findIndex((o) => o.value === value)}
+        onChange={(e) => {
+          const picked = options[e.nativeEvent.selectedSegmentIndex];
+          if (picked) onChange(picked.value);
+        }}
+        appearance={scheme}
+        accessibilityLabel={accessibilityLabel}
+      />
+    );
+  }
   return (
     <View
       accessibilityRole="radiogroup"
@@ -217,11 +303,10 @@ export function SegmentedControl<T extends string>({
             ]}
           >
             <Text
-              style={{
-                fontSize: compact ? 13 : 14,
-                fontWeight: on ? '600' : '500',
-                color: on ? colors.text : colors.value,
-              }}
+              style={[
+                font(compact ? 'footnote' : 'subheadline', on ? 'emphasized' : 'regular'),
+                { color: on ? colors.text : colors.value },
+              ]}
             >
               {o.label}
             </Text>
@@ -234,7 +319,6 @@ export function SegmentedControl<T extends string>({
 
 const styles = StyleSheet.create({
   section: { marginTop: 18 },
-  header: { paddingHorizontal: spacing.sectionHeaderInset, paddingBottom: 7 },
   card: {
     marginHorizontal: spacing.screenMargin,
     borderRadius: radii.groupedCard,
