@@ -39,6 +39,7 @@ import {
   startingFormat,
   type EditorState,
   type FieldValue,
+  toggleSign,
 } from './editor';
 import { getFormat } from './formats';
 import { buildCreatedCode } from './identity';
@@ -203,6 +204,18 @@ describe('Wi-Fi', () => {
     const rh = renderCode(renderInput(h));
     expect(previewPills(h, rh)[2]).toBe('EC H');
     expect(rh.ok && r.ok && rh.width > r.width).toBe(true);
+  });
+});
+
+describe('toggleSign', () => {
+  it('flips a coordinate typed on a keypad with no minus key', () => {
+    expect(toggleSign('47.6062')).toBe('-47.6062');
+    expect(toggleSign('-122.3321')).toBe('122.3321');
+    expect(toggleSign('−122.3321')).toBe('122.3321');
+    expect(toggleSign('+33.8688')).toBe('-33.8688');
+    expect(toggleSign(' 151,2093 ')).toBe('-151,2093');
+    expect(toggleSign('')).toBe('-');
+    expect(toggleSign('-')).toBe('');
   });
 });
 

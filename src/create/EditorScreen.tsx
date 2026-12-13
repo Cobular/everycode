@@ -49,6 +49,7 @@ import {
   setQuietZone,
   setSize,
   sizeChoices,
+  toggleSign,
 } from '@/core';
 import { notifyLibraryChanged, useCodeStore, useStoreState } from '@/data/StoreProvider';
 import {
@@ -606,7 +607,12 @@ function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
     case 'phone':
       return { keyboardType: 'phone-pad', autoCorrect: false };
     case 'number':
-      return { keyboardType: 'numbers-and-punctuation', autoCorrect: false };
+      // A number pad. Android's has a minus key; iOS's and the web's don't, so the field
+      // gets a ± key there (SIGN_KEY).
+      return {
+        keyboardType: Platform.OS === 'android' ? 'numeric' : 'decimal-pad',
+        autoCorrect: false,
+      };
     case 'digits':
     case 'yymmdd':
       return { keyboardType: 'number-pad', autoCorrect: false };
@@ -706,6 +712,20 @@ function Field({
         {...keyboardFor(spec.kind)}
         style={[typography.body, styles.inlineInput, NO_OUTLINE, { color: colors.text }]}
       />
+      {spec.kind === 'number' && SIGN_KEY ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
+          onPress={() => onChange(toggleSign(text))}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.signKey,
+            { backgroundColor: colors.controlFill, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={[typography.body, { color: colors.text }]}>±</Text>
+        </Pressable>
+      ) : null}
       {spec.kind === 'secret' ? (
         <Pressable
           accessibilityRole="button"
@@ -745,6 +765,9 @@ function FieldShell({
     </View>
   );
 }
+
+/** iOS and web number pads have no minus key. */
+const SIGN_KEY = Platform.OS !== 'android';
 
 // Web draws a focus ring around inputs; the card is the field here, as on iOS. React Native's
 // types only know solid, dotted and dashed outlines.
@@ -800,6 +823,14 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
   monoInput: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
   reveal: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  signKey: {
+    marginLeft: 8,
+    minWidth: 36,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   stackRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   labelLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   bleed: { marginHorizontal: -16 },

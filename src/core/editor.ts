@@ -139,6 +139,17 @@ export interface FieldSpec {
   options?: readonly { value: string; label: string }[];
 }
 
+/**
+ * Flips the sign of a typed number, for keypads without a minus key (iOS's decimal pad).
+ * "47.6" → "-47.6", "−122.3" → "122.3", "" → "-".
+ */
+export function toggleSign(value: string): string {
+  const t = value.trim();
+  if (/^[-−]/.test(t)) return t.slice(1);
+  if (t.startsWith('+')) return `-${t.slice(1)}`;
+  return `-${t}`;
+}
+
 export type FieldValue = string | boolean;
 export type FieldValues = Record<string, FieldValue>;
 
