@@ -688,7 +688,7 @@ function Field({
   if (spec.kind === 'datetime' && Platform.OS !== 'web') {
     const start = state.fields.start;
     return (
-      <FieldShell label={spec.label}>
+      <FieldShell label={spec.label} fitLabel>
         <EventTimePicker
           label={spec.label}
           field={spec.key === 'end' ? 'end' : 'start'}
@@ -778,10 +778,13 @@ function Field({
 function FieldShell({
   label,
   stacked = false,
+  fitLabel = false,
   children,
 }: {
   label: string;
   stacked?: boolean;
+  /** Size the label to its text, leaving the row to a wide control (the date pickers). */
+  fitLabel?: boolean;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -795,7 +798,15 @@ function FieldShell({
   }
   return (
     <View style={[styles.row, styles.fieldRow]}>
-      <Text style={[typography.body, styles.fieldLabel, { color: colors.text }]}>{label}</Text>
+      <Text
+        style={[
+          typography.body,
+          fitLabel ? styles.fitLabel : styles.fieldLabel,
+          { color: colors.text },
+        ]}
+      >
+        {label}
+      </Text>
       {children}
     </View>
   );
@@ -854,6 +865,7 @@ const styles = StyleSheet.create({
   },
   fieldRow: { gap: 12, paddingRight: 8 },
   fieldLabel: { width: 128, flexShrink: 0 },
+  fitLabel: { flexShrink: 0 },
   inlineInput: { flex: 1, minWidth: 0, textAlign: 'right', minHeight: 36, paddingRight: 8 },
   multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
   monoInput: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },

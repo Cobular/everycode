@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { eventFieldDate, eventFieldFromDate, suggestedEventTime } from '@/core';
+import { Icon } from '@/ui/Icon';
 import { typography, useTheme } from '@/ui/theme';
 
 export function EventTimePicker({
@@ -30,6 +31,21 @@ export function EventTimePicker({
   const suggest = () => suggestedEventTime(field, start, allDay, new Date());
   const set = (d: Date) => onChange(eventFieldFromDate(d, allDay));
 
+  const clear = date ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Remove ${label.toLowerCase()}`}
+      onPress={() => onChange('')}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.clear,
+        { backgroundColor: colors.controlFill, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <Icon name="xmark" size={12} color={colors.secondaryText} weight={2.4} />
+    </Pressable>
+  ) : null;
+
   if (Platform.OS === 'ios' && date) {
     return (
       <View style={styles.trailing}>
@@ -41,6 +57,7 @@ export function EventTimePicker({
           themeVariant={scheme === 'dark' ? 'dark' : 'light'}
           onValueChange={(_, d) => set(d)}
         />
+        {clear}
       </View>
     );
   }
@@ -75,6 +92,7 @@ export function EventTimePicker({
           </Text>
         )}
       </Pressable>
+      {clear}
       {step ? (
         <DateTimePicker
           key={step.step}
@@ -99,5 +117,14 @@ export function EventTimePicker({
 }
 
 const styles = StyleSheet.create({
-  trailing: { flex: 1, alignItems: 'flex-end' },
+  trailing: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  clear: {
+    flexShrink: 0,
+    marginLeft: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
