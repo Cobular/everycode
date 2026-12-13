@@ -41,6 +41,9 @@ import {
   type FieldValue,
   toggleSign,
   maskEventTime,
+  eventFieldDate,
+  eventFieldFromDate,
+  suggestedEventTime,
   payloadEntry,
 } from './editor';
 import { getFormat } from './formats';
@@ -232,6 +235,41 @@ describe('maskEventTime', () => {
   });
 });
 
+describe('event pickers', () => {
+  it('reads an event field as a wall-clock date and writes it back', () => {
+    const d = eventFieldDate('2026-12-12 10:00');
+    expect(d && [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual(
+      [2026, 11, 12, 10, 0]
+    );
+    expect(eventFieldFromDate(d!, false)).toBe('2026-12-12 10:00');
+    expect(eventFieldFromDate(d!, true)).toBe('2026-12-12');
+    expect(eventFieldFromDate(eventFieldDate('2027-03-06')!, true)).toBe('2027-03-06');
+    expect(eventFieldFromDate(eventFieldDate('2027-03-06')!, false)).toBe('2027-03-06 09:00');
+  });
+
+  it('names no date for a partial or impossible field', () => {
+    expect(eventFieldDate('')).toBeNull();
+    expect(eventFieldDate('2026-12-1')).toBeNull();
+    expect(eventFieldDate('2026-02-30')).toBeNull();
+  });
+
+  it('suggests the next whole hour, and an end an hour after the start', () => {
+    const now = new Date(2026, 11, 13, 19, 42);
+    expect(eventFieldFromDate(suggestedEventTime('start', '', false, now), false)).toBe(
+      '2026-12-13 20:00'
+    );
+    expect(eventFieldFromDate(suggestedEventTime('end', '', false, now), false)).toBe(
+      '2026-12-13 21:00'
+    );
+    expect(
+      eventFieldFromDate(suggestedEventTime('end', '2026-12-12 10:00', false, now), false)
+    ).toBe('2026-12-12 11:00');
+    expect(eventFieldFromDate(suggestedEventTime('end', '2027-03-06', true, now), true)).toBe(
+      '2027-03-06'
+    );
+  });
+});
+
 describe('payloadEntry', () => {
   it('picks a keyboard from the format', () => {
     expect(payloadEntry('ean13')).toBe('digits');
@@ -337,6 +375,9 @@ describe('the other data types', () => {
         'END:VEVENT',
       ].join('\r\n')
     );
+    s = setField(s, 'start', '2026-12-13 09:30');
+    expect([s.fields.start, s.fields.end]).toEqual(['2026-12-13 09:30', '2026-12-13 12:30']);
+    expect(s.payload).toContain('DTEND:20261213T123000Z');
     const allDay = fill(newEditor('event'), {
       summary: 'Market day',
       allDay: true,

@@ -88,6 +88,7 @@ import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
 
 import { useEditorSession } from './EditorSession';
+import { EventTimePicker } from './EventTimePicker';
 import { openFormatMemory } from './formatMemory';
 
 const FIELDS_HEADER: Partial<Record<EditorState['type'], string>> = {
@@ -630,7 +631,8 @@ function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
     case 'hex':
       return { autoCapitalize: 'characters', autoCorrect: false, spellCheck: false };
     case 'datetime':
-      // Digits only: maskEventTime adds the dashes, space and colon.
+      // The web's typed event time (iOS and Android pick it): maskEventTime adds the dashes,
+      // space and colon.
       return { keyboardType: 'number-pad', autoCorrect: false };
     case 'secret':
       return { autoCapitalize: 'none', autoCorrect: false, spellCheck: false };
@@ -679,6 +681,23 @@ function Field({
           accessibilityLabel={spec.label}
         />
       </View>
+    );
+  }
+
+  // Native date pickers on iOS and Android; the web types digits into a masked field below.
+  if (spec.kind === 'datetime' && Platform.OS !== 'web') {
+    const start = state.fields.start;
+    return (
+      <FieldShell label={spec.label}>
+        <EventTimePicker
+          label={spec.label}
+          field={spec.key === 'end' ? 'end' : 'start'}
+          value={typeof value === 'string' ? value : ''}
+          start={typeof start === 'string' ? start : ''}
+          allDay={state.fields.allDay === true}
+          onChange={onChange}
+        />
+      </FieldShell>
     );
   }
 

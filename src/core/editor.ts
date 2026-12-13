@@ -162,6 +162,40 @@ export function maskEventTime(value: string, allDay: boolean): string {
   return `${date} ${[digits.slice(8, 10), digits.slice(10, 12)].filter(Boolean).join(':')}`;
 }
 
+/**
+ * The wall-clock time an event field names, for a date picker; null when it names none. A date
+ * alone is 09:00, the time the payload gives it.
+ */
+export function eventFieldDate(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(value.trim());
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 9, m[5] ? +m[5] : 0);
+  return Number.isNaN(d.getTime()) || d.getDate() !== +m[3] ? null : d;
+}
+
+/** A picked date as an event field: "2026-12-13 19:30", or "2026-12-13" when all day. */
+export function eventFieldFromDate(date: Date, allDay: boolean): string {
+  const d = `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return allDay ? d : `${d} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * What an empty event time's picker starts on, as in Calendar: the next whole hour, and an end
+ * an hour after the start (the same day when all day).
+ */
+export function suggestedEventTime(
+  key: 'start' | 'end',
+  start: string,
+  allDay: boolean,
+  now: Date
+): Date {
+  const from = key === 'end' ? eventFieldDate(start) : null;
+  if (from) return allDay ? from : new Date(from.getTime() + 3_600_000);
+  const next = new Date(now);
+  next.setHours(now.getHours() + 1, 0, 0, 0);
+  return key === 'end' && !allDay ? new Date(next.getTime() + 3_600_000) : next;
+}
+
 /** Which keyboard suits typing a format's payload. */
 export type PayloadEntry = 'digits' | 'digits-dashes' | 'capitals' | 'text';
 
@@ -869,12 +903,25 @@ export function editorFromCode(
 /** Changes one field; the payload is rebuilt from the fields. */
 export function setField(state: EditorState, key: string, value: FieldValue): EditorState {
   const fields = { ...state.fields, [key]: value };
+  if (state.type === 'event' && key === 'start') fields.end = followStart(state.fields, value);
   return {
     ...state,
     fields,
     payload: buildPayload(state.type, fields, state.extras),
     fieldsInSync: true,
   };
+}
+
+/** Moving an event's start moves its end with it, keeping the length, as in Calendar. */
+function followStart(fields: FieldValues, start: FieldValue): FieldValue {
+  const { start: was, end, allDay } = fields;
+  if (typeof was !== 'string' || typeof end !== 'string' || typeof start !== 'string') return end;
+  const [from, to, until] = [eventFieldDate(was), eventFieldDate(start), eventFieldDate(end)];
+  if (!from || !to || !until) return end;
+  return eventFieldFromDate(
+    new Date(until.getTime() + to.getTime() - from.getTime()),
+    allDay === true
+  );
 }
 
 /** Edits the payload text directly; the fields follow when the type's parser can read it. */
