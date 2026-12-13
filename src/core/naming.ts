@@ -44,7 +44,7 @@ function fromParsed(p: ParsedContent, text: string): string {
     case 'aamva':
       return field(p, 'name', 'org', 'email1', 'phone1');
     case 'vevent':
-      return field(p, 'summary', 'location');
+      return field(p, 'summary', 'location', 'start');
     case 'bcbp': {
       const route = field(p, 'route', 'leg1.route');
       const seat = field(p, 'seat', 'leg1.seat');
@@ -86,9 +86,25 @@ function fromParsed(p: ParsedContent, text: string): string {
   }
 }
 
+const MARKUP = new Set<ParsedContent['type']>([
+  'wifi',
+  'vcard',
+  'mecard',
+  'vevent',
+  'aamva',
+  'bcbp',
+  'epc',
+  'swissqr',
+  'otpauth',
+]);
+
 /** The automatic name for a code. `format` is the registry id, used when there is no text. */
 export function autoName(parsed: ParsedContent, text: string, format?: string): string {
-  const name = truncateName(fromParsed(parsed, text)) || truncateName(text);
+  const own = truncateName(fromParsed(parsed, text));
+  if (own) return own;
+  // Structured payloads ("BEGIN:VEVENT", "WIFI:…") make poor names: use the type instead.
+  if (MARKUP.has(parsed.type)) return parsed.label;
+  const name = truncateName(text);
   if (name) return name;
   return format ? codeNameFor(formatName(format)) : 'Untitled code';
 }

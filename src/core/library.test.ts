@@ -69,6 +69,12 @@ describe('autoName', () => {
     expect(name('Just a note\nsecond line')).toBe('Just a note');
   });
 
+  it('names untitled structured codes by their type, never their markup', () => {
+    expect(name('BEGIN:VEVENT\nDTSTART:20261213T193000\nEND:VEVENT')).toMatch(/2026/);
+    expect(name('BEGIN:VEVENT\nEND:VEVENT')).toBe('Event');
+    expect(name('BEGIN:VCARD\nVERSION:3.0\nEND:VCARD')).not.toMatch(/BEGIN/);
+  });
+
   it('truncates long text at a word, and falls back to the format', () => {
     expect(truncateName('The quick brown fox jumps over the lazy dog near the riverbank')).toBe(
       'The quick brown fox jumps over the lazy…'
