@@ -33,6 +33,7 @@ const gs1Qr: WasmReadResult = {
   },
   rotation: 0,
   extra: '{"DataMask":0,"UEC":1.00,"Version":"2","ECLevel":"Q"}',
+  lineCount: 0,
 };
 
 describe('fromReadResult', () => {
@@ -59,6 +60,7 @@ describe('fromReadResult', () => {
       ],
       orientation: 0,
       extra: { DataMask: 0, UEC: 1, Version: '2', ECLevel: 'Q' },
+      lineCount: 0,
     });
   });
 
@@ -119,6 +121,7 @@ describe('toWasmReaderOptions', () => {
       tryInvert: true,
       tryDownscale: true,
       maxNumberOfSymbols: 255,
+      eanAddOnSymbol: 'Read',
       returnErrors: false,
     });
   });

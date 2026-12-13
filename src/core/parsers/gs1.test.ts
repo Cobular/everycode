@@ -196,6 +196,16 @@ describe('parseContent', () => {
     expect(isGs1Payload({ text: '', contentType: 'gs1' })).toBe(true);
   });
 
+  it('reads a scanned add-on beside a book or product number', () => {
+    const book = parseContent({ text: '9781571452443 90000', format: 'isbn', now: NOW });
+    expect(book.type).toBe('isbn');
+    expect(book.fields.find((f) => f.key === 'addOn')?.value).toBe('90000');
+    const product = parseContent({ text: '4006381333931 12', format: 'ean13', now: NOW });
+    expect(product.type).toBe('gs1');
+    expect(product.fields.find((f) => f.key === 'addOn')?.value).toBe('12');
+    expect(type('4006381333931 12', { format: 'code128' })).toBe('text');
+  });
+
   it('reads digits by format: books, GTINs, or plain text', () => {
     expect(type('9780306406157', { format: 'ean13' })).toBe('isbn');
     expect(type('9780306406157', { format: 'isbn' })).toBe('isbn');

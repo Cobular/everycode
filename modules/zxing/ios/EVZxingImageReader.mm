@@ -44,6 +44,7 @@ NSDictionary<NSString *, id> *ToDictionary(const everycode::zxing::Result &r) {
     @"position" : position,
     @"orientation" : @(r.orientation),
     @"extra" : ToNSString(r.extraJson),
+    @"lineCount" : @(r.lineCount),
   };
 }
 

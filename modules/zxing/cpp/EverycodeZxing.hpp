@@ -46,6 +46,8 @@ struct Result {
   int orientation = 0;
   /// zxing's `extra()` JSON object ("{}" when empty).
   std::string extraJson;
+  /// Scan lines that agreed on a linear read; 0 for matrix codes.
+  int lineCount = 0;
 };
 
 /// Decodes an 8-bit luminance image. `rotation` (0/90/180/270, clockwise) turns the image

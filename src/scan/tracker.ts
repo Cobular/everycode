@@ -7,6 +7,7 @@
  * to other codes, it is gone. Pure: ScannerView pushes every frame that had codes in it.
  */
 import type { Point, ScanResult } from '@/core/scan-result';
+import { eanAddOn, mainDigits } from '@/core/settle-reads';
 
 import { type Corners, frameToView, mapCorners, type Size } from './geometry';
 import { resultKey } from './session';
@@ -43,6 +44,21 @@ const centre = (corners: readonly Point[]): Point => ({
 });
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/**
+ * What makes two readings the same code: its key, except that an EAN/UPC symbol read with and
+ * without its add-on is one code (the add-on is often read in some frames only).
+ */
+const familyOf = (result: ScanResult): string =>
+  result.symbology === 'EANUPC' || /^(EAN|UPC)/.test(result.format)
+    ? `${result.format}:${mainDigits(result)}`
+    : resultKey(result);
+
+/** The newer reading, except that a code once read with its add-on keeps it. */
+function latest(held: ScanResult, reading: ScanResult): ScanResult {
+  if (eanAddOn(held) && !eanAddOn(reading)) return { ...held, position: reading.position };
+  return reading;
+}
 
 const quad = (at: (i: number) => Point): Corners => [at(0), at(1), at(2), at(3)];
 
@@ -113,14 +129,15 @@ export function createCodeTracker(
     const readings = results.map((result) => ({
       result,
       key: resultKey(result),
+      family: familyOf(result),
       corners: quad((i) => result.position[i] ?? { x: 0, y: 0 }),
     }));
-    // Each reading continues the nearest code with the same key; copies of one code pair up
+    // Each reading continues the nearest track of the same code (familyOf); copies of one code pair up
     // by distance.
     const pairs: { reading: number; track: Track; d: number }[] = [];
     readings.forEach((r, i) => {
       for (const track of tracks) {
-        if (track.key === r.key) {
+        if (familyOf(track.result) === r.family) {
           pairs.push({ reading: i, track, d: distance(centre(r.corners), centre(track.corners)) });
         }
       }
@@ -134,7 +151,8 @@ export function createCodeTracker(
       usedTracks.add(track);
       const r = readings[reading]!;
       track.corners = r.corners;
-      track.result = r.result;
+      track.result = latest(track.result, r.result);
+      track.key = resultKey(track.result);
       track.lastSeen = at;
     }
     // A reading left over is a new code.

@@ -1,6 +1,7 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
 import type { DecodeOptions, ScanResult } from '../../../src/core/scan-result';
+import { settleReads } from '../../../src/core/settle-reads';
 import type { NativeReaderOptions } from './specs/ZxingFrameReader.nitro';
 import { resolveOptions, toScanResult, type RawBarcode } from './toScanResult';
 
@@ -21,5 +22,5 @@ export const zxingVersion: string = Zxing.zxingVersion;
  */
 export async function decodeImage(uri: string, options?: DecodeOptions): Promise<ScanResult[]> {
   const raw = await Zxing.decodeImage(uri, resolveOptions(options));
-  return raw.map(toScanResult);
+  return settleReads(raw.map(toScanResult));
 }

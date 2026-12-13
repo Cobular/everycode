@@ -41,16 +41,29 @@ afterAll(() => {
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-describe('zxing-wasm reads every fixture like the native reader', () => {
+describe('zxing-wasm reads every fixture once, like the native reader', () => {
   it.each(ZXING_FIXTURES.map((f) => [f.id, f] as const))('%s', async (_id, fixture) => {
     const png = readFileSync(join(fixturesDir, `${fixture.id}.png`));
-    const [first] = await readEncoded(new Uint8Array(png), fixture.options);
-    expect(first).toBeDefined();
+    const results = await readEncoded(new Uint8Array(png), fixture.options);
+    // One code, one result: no second read without its add-on, no shadow reads.
+    expect(results.map((r) => r.text)).toEqual([fixture.text]);
+    const [first] = results;
     expect(first!.format).toBe(fixture.format);
     expect(first!.text).toBe(fixture.text);
     if (fixture.contentType) expect(first!.contentType).toBe(fixture.contentType);
     if (fixture.hasECI !== undefined) expect(first!.hasECI).toBe(fixture.hasECI);
     expect(first!.bytes.length).toBeGreaterThan(0);
+  });
+});
+
+describe('photographed codes', () => {
+  it('reads a paperback’s blurred price add-on (second pass) and returns the code once', async () => {
+    // Camera photo of ISBN 978-0-06-293606-6 with its 53200 price add-on: zxing's first pass
+    // reads the add-on on only 2 of ~100 scan lines and keeps the bare ISBN.
+    const png = readFileSync(join(fixturesDir, 'photos', 'isbn-addon-blurred.png'));
+    const results = await readEncoded(new Uint8Array(png));
+    expect(results.map((r) => r.text)).toEqual(['9780062936066 53200']);
+    expect(results[0]!.extra).toMatchObject({ EanAddOn: '53200' });
   });
 });
 

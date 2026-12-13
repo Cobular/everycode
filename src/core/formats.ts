@@ -1602,7 +1602,8 @@ export function resolveFormat(scan: ScanIdentity): FormatEntry | undefined {
     case 'EAN13':
     case 'UPCA':
     case 'ISBN': {
-      const digits = text.replace(/\D/g, '');
+      // Ignore an add-on ("9781571452443 90000"): it says nothing about the main symbol.
+      const digits = (text.trim().split(/\s+/)[0] ?? '').replace(/\D/g, '');
       if (digits.length === 12) return pick('upca');
       if (digits.startsWith('9790')) return pick('ismn');
       if (digits.startsWith('977')) return pick('issn');
@@ -1954,6 +1955,8 @@ export function bwipEncoding(
 ): { bcid: string; text: string } | null {
   if (!entry.bcid) return null;
   if ((entry.id === 'isbn' || entry.id === 'ismn') && !text.includes('-')) {
+    const withAddOn = /^(\d{13}) (\d{2}|\d{5})$/.exec(text.trim());
+    if (withAddOn) return { bcid: 'ean13', text: `${withAddOn[1]} ${withAddOn[2]}` };
     const digits = text.replace(/\D/g, '');
     if (digits.length === 12 || digits.length === 13) return { bcid: 'ean13', text: digits };
     if (entry.id === 'isbn' && /^\d{9}[\dX]?$/i.test(text)) {

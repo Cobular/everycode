@@ -158,6 +158,11 @@ describe('resolveFormat', () => {
     expect(r('EAN_8', '96385074')).toBe('ean8');
     expect(r('UPCE', '0012345000065')).toBe('upce');
     expect(r('EAN5', '52495')).toBe('ean5');
+    // With an add-on (price, issue), which says nothing about the main symbol.
+    expect(r('EAN13', '9781571452443 90000')).toBe('isbn');
+    expect(r('EAN13', '9771234567003 05')).toBe('issn');
+    expect(r('EAN13', '0036000291452 12')).toBe('upca');
+    expect(r('EAN13', '5901234123457 12345')).toBe('ean13');
     expect(r('EAN2', '05')).toBe('ean2');
   });
 
@@ -326,6 +331,11 @@ describe('input rules', () => {
       bcid: 'isbn',
       text: '978-0-306-40615-7',
     });
+    expect(bwipEncoding(fmt('isbn'), '9781571452443 90000')).toEqual({
+      bcid: 'ean13',
+      text: '9781571452443 90000',
+    });
+    expect(canRender({ ...bwipEncoding(fmt('isbn'), '9781571452443 90000') })).toBe(true);
     expect(bwipEncoding(fmt('qr-model1'), 'x')).toBeNull();
     expect(canRender({ ...bwipEncoding(fmt('isbn'), '9780306406157') })).toBe(true);
   });

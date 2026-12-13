@@ -11,6 +11,7 @@ import {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { DecodeOptions, ScanResult } from '../../../src/core/scan-result';
+import { settleReads } from '../../../src/core/settle-reads';
 import type { NativeBarcode, ZxingFrameReader } from './specs/ZxingFrameReader.nitro';
 import { resolveOptions, toScanResult } from './toScanResult';
 
@@ -85,7 +86,7 @@ export function useZxingFrameOutput({
   });
 
   const deliver = useCallback((found: NativeBarcode[], width: number, height: number) => {
-    onResultsRef.current(found.map(toScanResult), { width, height });
+    onResultsRef.current(settleReads(found.map(toScanResult)), { width, height });
   }, []);
   const reportError = useCallback((message: string) => {
     onErrorRef.current?.(message);

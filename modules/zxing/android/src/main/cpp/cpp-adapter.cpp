@@ -78,7 +78,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_expo_modules_zxing_ZxingNative_re
   jclass resultClass = env->FindClass("expo/modules/zxing/ZxingResult");
   jmethodID ctor = env->GetMethodID(resultClass, "<init>",
                                     "(Ljava/lang/String;Ljava/lang/String;[B[B[BLjava/lang/String;Z"
-                                    "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II[BZZ[II[B)V");
+                                    "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II[BZZ[II[BI)V");
   jobjectArray out = env->NewObjectArray(static_cast<jsize>(results.size()), resultClass, nullptr);
   for (size_t i = 0; i < results.size(); ++i) {
     const auto& r = results[i];
@@ -96,7 +96,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_expo_modules_zxing_ZxingNative_re
         env->NewStringUTF(r.version.c_str()), env->NewStringUTF(r.symbologyIdentifier.c_str()),
         static_cast<jint>(r.sequenceSize), static_cast<jint>(r.sequenceIndex), ToUtf8(env, r.sequenceId),
         static_cast<jboolean>(r.isMirrored), static_cast<jboolean>(r.isInverted), position,
-        static_cast<jint>(r.orientation), ToUtf8(env, r.extraJson));
+        static_cast<jint>(r.orientation), ToUtf8(env, r.extraJson), static_cast<jint>(r.lineCount));
     item = env->PopLocalFrame(item);
     env->SetObjectArrayElement(out, static_cast<jsize>(i), item);
     env->DeleteLocalRef(item);
