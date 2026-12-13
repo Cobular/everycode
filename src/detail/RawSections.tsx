@@ -21,6 +21,7 @@ import {
   toBase64,
 } from '@/core';
 import { SegmentedControl } from '@/ui/grouped';
+import { SelectableText } from '@/ui/SelectableText';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { emphasized, font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
 
@@ -52,7 +53,7 @@ export function TextSection({
     <View>
       <SectionHeader title={`Text · ${length} ${length === 1 ? 'character' : 'characters'}`} />
       <View style={[styles.card, styles.padded, { backgroundColor: colors.card }]}>
-        <Text selectable style={[styles.raw, breakAll, { color: colors.text }]}>
+        <SelectableText style={[styles.raw, breakAll, { color: colors.text }]}>
           {segments.map((s, i) => {
             const shown =
               s.secret && !revealed && !s.control ? '•'.repeat([...s.text].length) : s.text;
@@ -78,7 +79,7 @@ export function TextSection({
               </Text>
             );
           })}
-        </Text>
+        </SelectableText>
         <Pressable
           accessibilityRole="button"
           onPress={onCopy}
@@ -135,9 +136,9 @@ export function BytesSection({ bytes }: { bytes: Uint8Array }) {
           {!ready ? null : mode === 'hex' ? (
             <HexBlock bytes={bytes} width={width} charWidth={charWidth} mono={mono} />
           ) : mode === 'base64' ? (
-            <Text selectable style={[mono, breakAll, { color: colors.text }]}>
+            <SelectableText style={[mono, breakAll, { color: colors.text }]}>
               {toBase64(bytes)}
-            </Text>
+            </SelectableText>
           ) : (
             <View style={styles.rows}>
               {binaryRows(
