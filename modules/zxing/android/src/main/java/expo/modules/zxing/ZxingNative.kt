@@ -26,6 +26,7 @@ class ZxingResult(
   val position: IntArray,
   val orientation: Int,
   extraUtf8: ByteArray,
+  val lineCount: Int,
 ) {
   val text = String(textUtf8, Charsets.UTF_8)
   val sequenceId = String(sequenceIdUtf8, Charsets.UTF_8)
@@ -50,6 +51,7 @@ class ZxingResult(
     "position" to position.toList(),
     "orientation" to orientation,
     "extra" to extra,
+    "lineCount" to lineCount,
   )
 }
 

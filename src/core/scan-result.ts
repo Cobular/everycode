@@ -52,6 +52,11 @@ export interface ScanResult {
   orientation: number;
   /** zxing's per-format `extra` JSON, parsed (e.g. { DataMask: 5, ECLevel: "M", Version: "4" }). */
   extra: Record<string, unknown>;
+  /**
+   * How many scan lines agreed on a linear (1D) read; 0 for matrix codes. Missing on results
+   * saved before readers reported it.
+   */
+  lineCount?: number;
 }
 
 export interface DecodeOptions {

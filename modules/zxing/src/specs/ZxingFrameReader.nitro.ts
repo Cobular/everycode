@@ -37,6 +37,8 @@ export interface NativeBarcode {
   orientation: number;
   /** zxing's `extra()` JSON object. */
   extra: string;
+  /** Scan lines that agreed on a linear read; 0 for matrix codes. */
+  lineCount: number;
 }
 
 /**

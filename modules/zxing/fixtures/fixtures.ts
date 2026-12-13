@@ -156,6 +156,20 @@ export const ZXING_FIXTURES: ZxingFixture[] = [
     image: require('./isbn.png'),
   },
   {
+    id: 'isbn-addon',
+    bcid: 'isbn',
+    format: 'EAN13',
+    text: '9781571452443 90000',
+    image: require('./isbn-addon.png'),
+  },
+  {
+    id: 'issn-addon',
+    bcid: 'ean13',
+    format: 'EAN13',
+    text: '9771234567003 05',
+    image: require('./issn-addon.png'),
+  },
+  {
     id: 'code-39',
     bcid: 'code39',
     format: 'Code39',

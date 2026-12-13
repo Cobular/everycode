@@ -58,10 +58,11 @@ namespace margelo::nitro::everycodezxing {
     std::vector<double> position     SWIFT_PRIVATE;
     double orientation     SWIFT_PRIVATE;
     std::string extra     SWIFT_PRIVATE;
+    double lineCount     SWIFT_PRIVATE;
 
   public:
     NativeBarcode() = default;
-    explicit NativeBarcode(std::string format, std::string symbology, std::vector<double> bytes, std::vector<double> bytesECI, std::string text, std::string contentType, bool hasECI, std::string ecLevel, std::string version, std::string symbologyIdentifier, double sequenceSize, double sequenceIndex, std::string sequenceId, bool isMirrored, bool isInverted, std::vector<double> position, double orientation, std::string extra): format(format), symbology(symbology), bytes(bytes), bytesECI(bytesECI), text(text), contentType(contentType), hasECI(hasECI), ecLevel(ecLevel), version(version), symbologyIdentifier(symbologyIdentifier), sequenceSize(sequenceSize), sequenceIndex(sequenceIndex), sequenceId(sequenceId), isMirrored(isMirrored), isInverted(isInverted), position(position), orientation(orientation), extra(extra) {}
+    explicit NativeBarcode(std::string format, std::string symbology, std::vector<double> bytes, std::vector<double> bytesECI, std::string text, std::string contentType, bool hasECI, std::string ecLevel, std::string version, std::string symbologyIdentifier, double sequenceSize, double sequenceIndex, std::string sequenceId, bool isMirrored, bool isInverted, std::vector<double> position, double orientation, std::string extra, double lineCount): format(format), symbology(symbology), bytes(bytes), bytesECI(bytesECI), text(text), contentType(contentType), hasECI(hasECI), ecLevel(ecLevel), version(version), symbologyIdentifier(symbologyIdentifier), sequenceSize(sequenceSize), sequenceIndex(sequenceIndex), sequenceId(sequenceId), isMirrored(isMirrored), isInverted(isInverted), position(position), orientation(orientation), extra(extra), lineCount(lineCount) {}
 
   public:
     friend bool operator==(const NativeBarcode& lhs, const NativeBarcode& rhs) = default;
@@ -94,7 +95,8 @@ namespace margelo::nitro {
         JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "isInverted"))),
         JSIConverter<std::vector<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "position"))),
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "orientation"))),
-        JSIConverter<std::string>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "extra")))
+        JSIConverter<std::string>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "extra"))),
+        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "lineCount")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::everycodezxing::NativeBarcode& arg) {
@@ -117,6 +119,7 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "position"), JSIConverter<std::vector<double>>::toJSI(runtime, arg.position));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "orientation"), JSIConverter<double>::toJSI(runtime, arg.orientation));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "extra"), JSIConverter<std::string>::toJSI(runtime, arg.extra));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "lineCount"), JSIConverter<double>::toJSI(runtime, arg.lineCount));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -145,6 +148,7 @@ namespace margelo::nitro {
       if (!JSIConverter<std::vector<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "position")))) return false;
       if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "orientation")))) return false;
       if (!JSIConverter<std::string>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "extra")))) return false;
+      if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "lineCount")))) return false;
       return true;
     }
   };

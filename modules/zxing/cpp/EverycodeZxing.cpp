@@ -35,6 +35,9 @@ ReaderOptions ToReaderOptions(const Options& options) {
   opts.setTryRotate(options.tryRotate);
   opts.setTryInvert(options.tryInvert);
   opts.setTryDownscale(options.tryDownscale);
+  // Read EAN-2/EAN-5 add-ons (book prices, magazine issues). zxing then reports a symbol both
+  // with and without its add-on; the JS side keeps the one with it (src/core/settle-reads.ts).
+  opts.setEanAddOnSymbol(EanAddOnSymbol::Read);
   if (options.maxSymbols > 0) {
     opts.setMaxNumberOfSymbols(static_cast<uint8_t>(options.maxSymbols > 255 ? 255 : options.maxSymbols));
   }
@@ -68,6 +71,7 @@ Result ToResult(const Barcode& barcode) {
   if (r.extraJson.empty()) {
     r.extraJson = "{}";
   }
+  r.lineCount = barcode.lineCount();
   return r;
 }
 

@@ -4,6 +4,7 @@
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
 import type { DecodeOptions, ScanResult } from '../../../../src/core/scan-result';
+import { settleReads } from '../../../../src/core/settle-reads';
 import { fromReadResult, toWasmReaderOptions } from './fromReadResult';
 
 /** True when `url` is on `origin` (or is a data: URL, which never leaves the page). */
@@ -67,12 +68,12 @@ export async function readEncoded(
 ): Promise<ScanResult[]> {
   await whenReady();
   const found = await readBarcodes(input, toWasmReaderOptions(options));
-  return found.map(fromReadResult);
+  return settleReads(found.map(fromReadResult));
 }
 
 /** Decodes RGBA pixels. */
 export async function readPixels(image: ImageData, options?: DecodeOptions): Promise<ScanResult[]> {
   await whenReady();
   const found = await readBarcodes(image, toWasmReaderOptions(options));
-  return found.map(fromReadResult);
+  return settleReads(found.map(fromReadResult));
 }

@@ -26,6 +26,8 @@ export interface RawBarcode {
   orientation: number;
   /** zxing's `extra()` JSON object, as a string. */
   extra: string;
+  /** Scan lines that agreed on a linear read; 0 for matrix codes. */
+  lineCount?: number;
 }
 
 const CONTENT_TYPES: readonly ContentType[] = [
@@ -85,14 +87,27 @@ function toExtra(json: string): Record<string, unknown> {
   }
 }
 
+/**
+ * zxing appends an EAN-2/EAN-5 add-on to the digits with no separator ("978157145244390000").
+ * The text keeps it apart, as printed under the code ("9781571452443 90000"), which is the form
+ * the parsers and bwip-js read. The bytes stay as zxing gave them.
+ */
+function addOnText(text: string, extra: Record<string, unknown>): string {
+  const addOn = extra.EanAddOn;
+  if (typeof addOn !== 'string' || !addOn || !/^\d+$/.test(text)) return text;
+  if (text.length <= addOn.length || !text.endsWith(addOn)) return text;
+  return `${text.slice(0, -addOn.length)} ${addOn}`;
+}
+
 export function toScanResult(raw: RawBarcode): ScanResult {
   const inSequence = raw.sequenceSize > -1 && raw.sequenceIndex > -1;
+  const extra = toExtra(raw.extra);
   return {
     format: raw.format,
     symbology: raw.symbology,
     bytes: toBytes(raw.bytes),
     bytesECI: toBytes(raw.bytesECI),
-    text: raw.text,
+    text: addOnText(raw.text, extra),
     contentType: toContentType(raw.contentType),
     hasECI: raw.hasECI,
     ecLevel: raw.ecLevel,
@@ -105,6 +120,7 @@ export function toScanResult(raw: RawBarcode): ScanResult {
     isInverted: raw.isInverted,
     position: toPosition(raw.position),
     orientation: raw.orientation,
-    extra: toExtra(raw.extra),
+    extra,
+    lineCount: raw.lineCount ?? 0,
   };
 }

@@ -121,6 +121,24 @@ const CASES: Case[] = [
   { id: 'upc-a', bcid: 'upca', data: '036000291452', format: 'EAN13', text: '0036000291452' },
   { id: 'upc-e', bcid: 'upce', data: '01234565', format: 'UPCE', text: '0012345000065' },
   { id: 'isbn', bcid: 'isbn', data: '978-1-56619-909-4', format: 'EAN13', text: '9781566199094' },
+  // Add-ons: a book's price (EAN-5) and a magazine's issue (EAN-2). zxing-cpp only finds an
+  // add-on up to about 10 modules from the main symbol; bwip-js defaults to 12, so draw at 9.
+  {
+    id: 'isbn-addon',
+    bcid: 'isbn',
+    data: '978-1-57145-244-3 90000',
+    format: 'EAN13',
+    text: '9781571452443 90000',
+    options: { addongap: 9 },
+  },
+  {
+    id: 'issn-addon',
+    bcid: 'ean13',
+    data: '9771234567003 05',
+    format: 'EAN13',
+    text: '9771234567003 05',
+    options: { addongap: 9 },
+  },
 
   // 1D industrial
   { id: 'code-39', bcid: 'code39', data: 'EVERYCODE-39', format: 'Code39' },

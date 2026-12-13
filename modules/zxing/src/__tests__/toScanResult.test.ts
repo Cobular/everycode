@@ -47,6 +47,7 @@ describe('toScanResult', () => {
       ],
       orientation: 0,
       extra: { DataMask: 0, UEC: 1, Version: '2', ECLevel: 'Q' },
+      lineCount: 0,
     });
   });
 

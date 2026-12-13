@@ -59,7 +59,8 @@ std::vector<NativeBarcode> HybridZxingFrameReader::readLuminance(const std::shar
     out.emplace_back(r.format, r.symbology, ToNumbers(r.bytes), ToNumbers(r.bytesECI), r.text, r.contentType,
                      r.hasECI, r.ecLevel, r.version, r.symbologyIdentifier, static_cast<double>(r.sequenceSize),
                      static_cast<double>(r.sequenceIndex), r.sequenceId, r.isMirrored, r.isInverted,
-                     std::move(position), static_cast<double>(r.orientation), r.extraJson);
+                     std::move(position), static_cast<double>(r.orientation), r.extraJson,
+                     static_cast<double>(r.lineCount));
   }
   return out;
 }

@@ -26,6 +26,7 @@ export type WasmReadResult = Pick<
   | 'position'
   | 'rotation'
   | 'extra'
+  | 'lineCount'
 >;
 
 /** The RawBarcode the native readers hand over, built from a zxing-wasm result. */
@@ -60,6 +61,7 @@ export function toRawBarcode(r: WasmReadResult): RawBarcode {
     ],
     orientation: r.rotation,
     extra: r.extra,
+    lineCount: r.lineCount,
   };
 }
 
@@ -70,7 +72,7 @@ export function fromReadResult(r: WasmReadResult): ScanResult {
 /**
  * zxing-wasm reader options with the same defaults as the native module: every readable
  * format, every "try" on, and zxing-cpp's own defaults for everything else (HRI text,
- * LocalAverage binarizer, EAN add-ons ignored). `maxSymbols` 0 means zxing's maximum (255).
+ * LocalAverage binarizer), plus EAN add-ons read. `maxSymbols` 0 means zxing's maximum (255).
  */
 export function toWasmReaderOptions(options: DecodeOptions | undefined): ReaderOptions {
   const o = resolveOptions(options);
@@ -81,6 +83,7 @@ export function toWasmReaderOptions(options: DecodeOptions | undefined): ReaderO
     tryInvert: o.tryInvert,
     tryDownscale: o.tryDownscale,
     maxNumberOfSymbols: o.maxSymbols === 0 ? 255 : o.maxSymbols,
+    eanAddOnSymbol: 'Read',
     returnErrors: false,
   };
 }

@@ -74,6 +74,14 @@ export function textContent(text: string, contentType?: string): ParsedContent {
   return { type: 'text', label: binary ? 'Binary data' : 'Text', fields: [], spans: [] };
 }
 
+/** Adds the EAN-2/EAN-5 add-on printed beside a product code (price, issue number). */
+function withAddOn(content: ParsedContent, addOn: string): ParsedContent {
+  return {
+    ...content,
+    fields: [...content.fields, { key: 'addOn', label: 'Add-on', value: addOn }],
+  };
+}
+
 /**
  * Parses a payload into typed fields. Tries, in order: payload formats with an unambiguous
  * header (boarding pass, AAMVA, payment slips, Wi-Fi, contacts, events), URI schemes, GS1 data,
@@ -107,13 +115,17 @@ export function parseContent(input: ParseInput): ParsedContent {
     },
     () => {
       const t = text.trim();
-      if (/^\d{8,14}$/.test(t)) {
+      // A product number, with the 2- or 5-digit add-on some carry ("9781571452443 90000").
+      const product = /^(\d{8,14})(?: (\d{2}|\d{5}))?$/.exec(t);
+      if (product) {
         const retail = !input.format || RETAIL_FORMATS.has(input.format);
         if (!retail) return null;
-        const book = /^97[789]\d{10}$/.test(t) ? bookNumberContent(t) : null;
+        const book = /^97[789]\d{10}$/.test(product[1]) ? bookNumberContent(t) : null;
         if (book) return book;
-        const gtin = parseGtin(t, now);
-        return gtin ? gs1Content(gtin) : null;
+        const gtin = parseGtin(product[1], now);
+        if (!gtin) return null;
+        const content = gs1Content(gtin);
+        return product[2] ? withAddOn(content, product[2]) : content;
       }
       const book = parseBookNumber(t);
       if (!book) return null;
