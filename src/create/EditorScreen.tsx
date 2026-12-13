@@ -49,7 +49,10 @@ import {
   setQuietZone,
   setSize,
   sizeChoices,
+  maskEventTime,
+  payloadEntry,
   toggleSign,
+  type PayloadEntry,
 } from '@/core';
 import { notifyLibraryChanged, useCodeStore, useStoreState } from '@/data/StoreProvider';
 import {
@@ -359,6 +362,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
             multiline
             autoCapitalize="none"
             autoCorrect={false}
+            {...PAYLOAD_KEYBOARD[payloadEntry(state.format)]}
             spellCheck={false}
             accessibilityLabel="Payload"
             placeholder="Text to encode"
@@ -598,6 +602,13 @@ function SymbolOptions({
   );
 }
 
+const PAYLOAD_KEYBOARD: Record<PayloadEntry, Partial<TextInputProps>> = {
+  digits: { keyboardType: 'number-pad' },
+  'digits-dashes': { keyboardType: 'numbers-and-punctuation', autoCapitalize: 'characters' },
+  capitals: { autoCapitalize: 'characters' },
+  text: {},
+};
+
 function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
   switch (kind) {
     case 'url':
@@ -619,7 +630,8 @@ function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
     case 'hex':
       return { autoCapitalize: 'characters', autoCorrect: false, spellCheck: false };
     case 'datetime':
-      return { keyboardType: 'numbers-and-punctuation', autoCorrect: false };
+      // Digits only: maskEventTime adds the dashes, space and colon.
+      return { keyboardType: 'number-pad', autoCorrect: false };
     case 'secret':
       return { autoCapitalize: 'none', autoCorrect: false, spellCheck: false };
     default:
@@ -704,7 +716,11 @@ function Field({
     <FieldShell label={spec.label}>
       <TextInput
         value={text}
-        onChangeText={onChange}
+        onChangeText={
+          spec.kind === 'datetime'
+            ? (v) => onChange(maskEventTime(v, state.fields.allDay === true))
+            : onChange
+        }
         accessibilityLabel={spec.label}
         placeholder={placeholder}
         placeholderTextColor={colors.secondaryText}

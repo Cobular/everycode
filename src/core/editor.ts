@@ -125,7 +125,7 @@ export type FieldKind =
   | 'email'
   | 'phone'
   | 'number'
-  /** "YYYY-MM-DD", or "YYYY-MM-DDTHH:mm" (local) unless the `allDay` field is on. */
+  /** "YYYY-MM-DD", or "YYYY-MM-DD HH:mm" (local) unless the `allDay` field is on. */
   | 'datetime'
   /** GS1 dates as YYMMDD. */
   | 'yymmdd'
@@ -148,6 +148,44 @@ export function toggleSign(value: string): string {
   if (/^[-−]/.test(t)) return t.slice(1);
   if (t.startsWith('+')) return `-${t.slice(1)}`;
   return `-${t}`;
+}
+
+/**
+ * Lays typed digits out as an event time, so the field can use a number pad: "202612131" →
+ * "2026-12-13 1". A separator only appears once a digit follows it, so backspace works.
+ */
+export function maskEventTime(value: string, allDay: boolean): string {
+  const digits = value.replace(/\D/g, '').slice(0, allDay ? 8 : 12);
+  const parts = [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)];
+  const date = parts.filter(Boolean).join('-');
+  if (allDay || digits.length <= 8) return date;
+  return `${date} ${[digits.slice(8, 10), digits.slice(10, 12)].filter(Boolean).join(':')}`;
+}
+
+/** Which keyboard suits typing a format's payload. */
+export type PayloadEntry = 'digits' | 'digits-dashes' | 'capitals' | 'text';
+
+export function payloadEntry(format: string): PayloadEntry {
+  switch (getFormat(format)?.input.charset) {
+    case 'digits':
+      return 'digits';
+    case 'isbn':
+    case 'issn':
+    case 'ismn':
+    case 'code11':
+      return 'digits-dashes';
+    case 'code39':
+    case 'codabar':
+    case 'alnum':
+    case 'hex':
+    case 'daft':
+    case 'japanpost':
+    case 'bc412':
+    case 'vin':
+      return 'capitals';
+    default:
+      return 'text';
+  }
 }
 
 export type FieldValue = string | boolean;
@@ -243,7 +281,7 @@ const pad = (n: number | undefined, w = 2) => String(n ?? 0).padStart(w, '0');
 function eventTimeField(t: EventTime | undefined): string {
   if (!t) return '';
   const d = `${pad(t.year, 4)}-${pad(t.month)}-${pad(t.day)}`;
-  return t.allDay ? d : `${d}T${pad(t.hour)}:${pad(t.minute)}`;
+  return t.allDay ? d : `${d} ${pad(t.hour)}:${pad(t.minute)}`;
 }
 
 function fieldEventTime(

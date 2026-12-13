@@ -40,6 +40,8 @@ import {
   type EditorState,
   type FieldValue,
   toggleSign,
+  maskEventTime,
+  payloadEntry,
 } from './editor';
 import { getFormat } from './formats';
 import { buildCreatedCode } from './identity';
@@ -207,6 +209,40 @@ describe('Wi-Fi', () => {
   });
 });
 
+describe('maskEventTime', () => {
+  it('lays digits out as a date and time as they are typed', () => {
+    expect(maskEventTime('2026', false)).toBe('2026');
+    expect(maskEventTime('20261', false)).toBe('2026-1');
+    expect(maskEventTime('202612131', false)).toBe('2026-12-13 1');
+    expect(maskEventTime('202612131930', false)).toBe('2026-12-13 19:30');
+    expect(maskEventTime('2026-12-13 19:305', false)).toBe('2026-12-13 19:30');
+  });
+
+  it('lets backspace remove a separator with its digit', () => {
+    expect(maskEventTime('2026-', false)).toBe('2026');
+    expect(maskEventTime('2026-12-13 ', false)).toBe('2026-12-13');
+  });
+
+  it('stops at the date for all-day events', () => {
+    expect(maskEventTime('2026121319', true)).toBe('2026-12-13');
+  });
+
+  it('accepts a pasted time with a T', () => {
+    expect(maskEventTime('2026-12-12T10:00', false)).toBe('2026-12-12 10:00');
+  });
+});
+
+describe('payloadEntry', () => {
+  it('picks a keyboard from the format', () => {
+    expect(payloadEntry('ean13')).toBe('digits');
+    expect(payloadEntry('itf14')).toBe('digits');
+    expect(payloadEntry('isbn')).toBe('digits-dashes');
+    expect(payloadEntry('code39')).toBe('capitals');
+    expect(payloadEntry('qr')).toBe('text');
+    expect(payloadEntry('not-a-format')).toBe('text');
+  });
+});
+
 describe('toggleSign', () => {
   it('flips a coordinate typed on a keypad with no minus key', () => {
     expect(toggleSign('47.6062')).toBe('-47.6062');
@@ -284,8 +320,8 @@ describe('the other data types', () => {
       summary: 'Sourdough workshop',
       location: 'Hollow Oak Bakery, 12 Mill Lane',
       allDay: false,
-      start: '2026-12-12T10:00',
-      end: '2026-12-12T13:00',
+      start: '2026-12-12 10:00',
+      end: '2026-12-12 13:00',
       description: 'Bring an apron',
     });
     s = setField(s, 'summary', 'Rye workshop');
