@@ -1,10 +1,15 @@
 // Loads zxing-wasm's reader without ever touching its default CDN. zxing-wasm's own default
 // `locateFile` points at jsDelivr; Everycode makes no third-party network calls, so the
 // .wasm is shipped as one of the app's own assets and handed to Emscripten as bytes.
-import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import {
+  prepareZXingModule,
+  readBarcodes,
+  type ReaderOptions,
+  type ReadResult,
+} from 'zxing-wasm/reader';
 
 import type { DecodeOptions, ScanResult } from '../../../../src/core/scan-result';
-import { settleReads } from '../../../../src/core/settle-reads';
+import { needsAddOnPass, settleReads } from '../../../../src/core/settle-reads';
 import { fromReadResult, toWasmReaderOptions } from './fromReadResult';
 
 /** True when `url` is on `origin` (or is a data: URL, which never leaves the page). */
@@ -67,13 +72,25 @@ export async function readEncoded(
   options?: DecodeOptions
 ): Promise<ScanResult[]> {
   await whenReady();
-  const found = await readBarcodes(input, toWasmReaderOptions(options));
-  return settleReads(found.map(fromReadResult));
+  return readTwice((o) => readBarcodes(input, o), options);
 }
 
 /** Decodes RGBA pixels. */
 export async function readPixels(image: ImageData, options?: DecodeOptions): Promise<ScanResult[]> {
   await whenReady();
-  const found = await readBarcodes(image, toWasmReaderOptions(options));
-  return settleReads(found.map(fromReadResult));
+  return readTwice((o) => readBarcodes(image, o), options);
+}
+
+/** Reads once, then again for a missing book or periodical add-on (needsAddOnPass). */
+async function readTwice(
+  read: (options: ReaderOptions) => Promise<ReadResult[]>,
+  options: DecodeOptions | undefined
+): Promise<ScanResult[]> {
+  const wasmOptions = toWasmReaderOptions(options);
+  const results = (await read(wasmOptions)).map(fromReadResult);
+  if (needsAddOnPass(results)) {
+    const more = await read({ ...wasmOptions, formats: ['EAN13'], eanAddOnSymbol: 'Require' });
+    results.push(...more.map(fromReadResult));
+  }
+  return settleReads(results);
 }

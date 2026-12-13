@@ -75,6 +75,20 @@ Result ToResult(const Barcode& barcode) {
   return r;
 }
 
+// Mirrors needsAddOnPass in src/core/settle-reads.ts: an ISBN, ISMN or ISSN (978/979/977) read
+// without its add-on.
+bool NeedsAddOnPass(const Barcodes& barcodes) {
+  for (const auto& barcode : barcodes) {
+    const auto text = barcode.text();
+    if (barcode.isValid() && EnumName(barcode.format()) == std::string_view("EAN13") &&
+        text.size() == 13 && text.compare(0, 2, "97") == 0 && text[2] >= '7' && text[2] <= '9' &&
+        barcode.extra(BarcodeExtra::EanAddOn).empty()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 std::vector<Result> ReadLuminance(const uint8_t* data, int width, int height, int rowStride,
@@ -83,7 +97,19 @@ std::vector<Result> ReadLuminance(const uint8_t* data, int width, int height, in
   if (rotation % 360 != 0) {
     image = image.rotated(rotation);
   }
-  auto barcodes = ReadBarcodes(image, ToReaderOptions(options));
+  auto readerOptions = ToReaderOptions(options);
+  auto barcodes = ReadBarcodes(image, readerOptions);
+  if (NeedsAddOnPass(barcodes)) {
+    // A book's or periodical's add-on is often printed small or blurred: zxing drops the few
+    // scan lines that read it in favour of the many that read the code alone. Requiring it
+    // finds it; settleReads (src/core/settle-reads.ts) then keeps that read over the bare one.
+    ReaderOptions addOnOptions = readerOptions;
+    addOnOptions.setFormats(BarcodeFormatFromString("EAN13"));
+    addOnOptions.setEanAddOnSymbol(EanAddOnSymbol::Require);
+    for (auto& barcode : ReadBarcodes(image, addOnOptions)) {
+      barcodes.push_back(std::move(barcode));
+    }
+  }
   std::vector<Result> results;
   results.reserve(barcodes.size());
   for (const auto& barcode : barcodes) {

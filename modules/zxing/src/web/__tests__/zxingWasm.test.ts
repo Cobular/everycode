@@ -56,6 +56,17 @@ describe('zxing-wasm reads every fixture once, like the native reader', () => {
   });
 });
 
+describe('photographed codes', () => {
+  it('reads a paperback’s blurred price add-on (second pass) and returns the code once', async () => {
+    // Camera photo of ISBN 978-0-06-293606-6 with its 53200 price add-on: zxing's first pass
+    // reads the add-on on only 2 of ~100 scan lines and keeps the bare ISBN.
+    const png = readFileSync(join(fixturesDir, 'photos', 'isbn-addon-blurred.png'));
+    const results = await readEncoded(new Uint8Array(png));
+    expect(results.map((r) => r.text)).toEqual(['9780062936066 53200']);
+    expect(results[0]!.extra).toMatchObject({ EanAddOn: '53200' });
+  });
+});
+
 describe('zxing-wasm ScanResult fields', () => {
   it('keeps raw bytes, ECI bytes, symbol metadata and extra for an ECI QR code', async () => {
     const png = readFileSync(join(fixturesDir, 'qr-code-eci.png'));

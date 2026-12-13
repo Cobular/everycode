@@ -1,5 +1,5 @@
 import type { ScanResult } from './scan-result';
-import { eanAddOn, settleReads } from './settle-reads';
+import { eanAddOn, needsAddOnPass, settleReads } from './settle-reads';
 import { scanResult } from './test-fixtures';
 
 type Quad = ScanResult['position'];
@@ -80,6 +80,18 @@ describe('settleReads', () => {
     const a = scanResult({ format: 'EAN13', text: '9781571452443', position: BOOK });
     const b = scanResult({ format: 'EAN13', text: '8782371452443', position: BOOK });
     expect(settleReads([a, b])).toEqual([a, b]);
+  });
+});
+
+describe('needsAddOnPass', () => {
+  it('asks for a second look at books and periodicals read without their add-on', () => {
+    expect(needsAddOnPass([ean('9780062936066', 89, BOOK)])).toBe(true);
+    expect(needsAddOnPass([ean('9771234567003', 40, BOOK)])).toBe(true);
+    expect(
+      needsAddOnPass([ean('9780062936066 53200', 2, BOOK_WITH_ADD_ON, { EanAddOn: '53200' })])
+    ).toBe(false);
+    // Groceries rarely carry an add-on: no second pass for them.
+    expect(needsAddOnPass([ean('4006381333931', 60, BOOK)])).toBe(false);
   });
 });
 

@@ -139,6 +139,39 @@ describe('createCodeTracker', () => {
     expect(texts(read(100, [book, ...SHEET]))).toEqual([...texts(first), book.text]);
   });
 
+  it('keeps a book’s add-on once read, though most frames miss it', () => {
+    // A paperback (ISBN 978-0-06-293606-6, price 53200): its blurred add-on reads now and then.
+    const bare = scanResult({
+      format: 'EAN13',
+      symbology: 'EANUPC',
+      text: '9780062936066',
+      symbologyIdentifier: ']E0',
+      lineCount: 89,
+      position: quad(160, 700, 560, 700, 560, 860, 160, 860),
+    });
+    const withAddOn = scanResult({
+      format: 'EAN13',
+      symbology: 'EANUPC',
+      text: '9780062936066 53200',
+      bytes: new TextEncoder().encode('978006293606653200'),
+      symbologyIdentifier: ']E3',
+      extra: { EanAddOn: '53200' },
+      lineCount: 2,
+      position: quad(160, 700, 800, 700, 800, 860, 160, 860),
+    });
+    const { read } = track();
+    const first = read(0, [bare])[0]!;
+    const upgraded = read(33, [withAddOn]);
+    expect(upgraded).toHaveLength(1);
+    expect(upgraded[0]!.id).toBe(first.id);
+    expect(upgraded[0]!.result.text).toBe('9780062936066 53200');
+    // Later frames that miss the add-on move the outline but keep it.
+    const later = read(33, [moved(bare, 10, 0)]);
+    expect(later).toHaveLength(1);
+    expect(later[0]!.result.text).toBe('9780062936066 53200');
+    expect(later[0]!.corners[0]).toEqual({ x: 170, y: 700 });
+  });
+
   it('starts over when the frame turns', () => {
     const { tracker, reports } = track();
     tracker.push([WIFI], FRAME);

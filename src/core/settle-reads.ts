@@ -51,8 +51,20 @@ export function eanAddOn(r: Pick<ScanResult, 'extra'>): string {
   return typeof addOn === 'string' ? addOn : '';
 }
 
+/**
+ * True when a book or periodical number (978/979/977) was read without an add-on. Their price
+ * or issue add-on is often printed small or blurred, and zxing then drops the few scan lines
+ * that read it in favour of the many that read the code alone; a second pass that requires the
+ * add-on finds it. Products rarely carry one, so they don't pay for that pass.
+ */
+export function needsAddOnPass(results: readonly Pick<ScanResult, 'format' | 'text' | 'extra'>[]) {
+  return results.some(
+    (r) => r.format === 'EAN13' && /^97[789]\d{10}$/.test(r.text.trim()) && !eanAddOn(r)
+  );
+}
+
 /** The payload without its add-on ("9781571452443 90000" or zxing's "978157145244390000"). */
-function mainDigits(r: ScanResult): string {
+export function mainDigits(r: Pick<ScanResult, 'text' | 'extra'>): string {
   const addOn = eanAddOn(r);
   const text = r.text.trim();
   return addOn && text.endsWith(addOn) ? text.slice(0, -addOn.length).trim() : text;
