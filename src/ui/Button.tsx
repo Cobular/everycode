@@ -1,5 +1,5 @@
 // A button (DESIGN.md, "Native first"): SwiftUI's own on iOS, so it gets the system's shape,
-// press feedback, Dynamic Type and, over the camera on iOS 26, Liquid Glass. Android uses
+// press feedback, Dynamic Type and, on iOS 26, Liquid Glass. Android uses
 // Material 3's buttons (Button.android.tsx) and web draws the iOS look (Button.web.tsx).
 import { Button as SwiftButton, Host, Text } from '@expo/ui/swift-ui';
 import {
@@ -33,7 +33,7 @@ export function Button({
   const look =
     variant === 'plain'
       ? 'borderless'
-      : onCamera && GLASS
+      : GLASS
         ? variant === 'filled'
           ? 'glassProminent'
           : 'glass'

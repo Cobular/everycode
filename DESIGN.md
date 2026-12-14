@@ -19,7 +19,7 @@ The app should feel like it was built for the platform it runs on. Four rules:
 2. **Type follows each platform's standard scale**, including the user's text size
    (Dynamic Type on iOS, font scale on Android). Web uses the iOS scale.
 3. **Controls and lists are native too.** Buttons are the platform's own (SwiftUI on iOS,
-   with Liquid Glass over the camera; Material 3 on Android). Screens that are only a
+   in Liquid Glass on iOS 26; Material 3 on Android). Screens that are only a
    grouped list of standard rows (Settings and its sub-screens) are built from the
    platform's list itself: a SwiftUI Form on iOS, a Material 3 Expressive list on Android.
    Screens that mix a list with their own content (Detail, the Editor) follow the same
@@ -107,8 +107,9 @@ thumbnails 10, tiles 20. Buttons are capsules on iOS and web, Material shapes on
 Section headers and footers line up with the row text. Native components keep their own
 shapes.
 
-**Glass.** Native chrome provides it. On the camera, controls are Liquid Glass on iOS 26
-and dark blur (`rgba(40,40,44,0.55)`) elsewhere.
+**Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button, the
+Editor's export capsules and the scan result sheet. Before iOS 26, camera controls are a
+dark blur (`rgba(40,40,44,0.55)`) and buttons are the system's bordered styles.
 
 **Icons.** SF Symbols on iOS, Material Symbols on Android, and a matching outline set
 drawn in the style of SF Symbols on web.
@@ -146,7 +147,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   right. Pinch the frame to zoom, as in the system camera.
 - **Result sheet** (single mode): rises over the camera when a code is read and sizes to
   its content. The camera keeps scanning, and the frame and the controls stay usable. On
-  iOS it is a native SwiftUI sheet. On Android it is a card docked above the navigation
+  iOS it is a native SwiftUI sheet, in Liquid Glass on iOS 26, following the theme (opaque
+  white before iOS 26). On Android it is a card docked above the navigation
   bar: Material's bottom sheet is modal and would block the camera and the Batch and zoom
   controls. It shows:
   - the type's icon, the code's name and `<format> · <type>`

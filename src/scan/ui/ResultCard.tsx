@@ -3,9 +3,11 @@
 // sit in a native sheet (ResultSheet), which draws the background; on web and in the wide layout
 // they draw their own card. Scan looks the same in both modes, so these always use the light
 // colours.
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, type ReactNode, use, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,7 +18,15 @@ import {
 
 import { Button } from '@/ui/Button';
 import { Icon, iconForType } from '@/ui/Icon';
-import { font, lightColors as c, radii, typography } from '@/ui/theme';
+import {
+  darkColors,
+  font,
+  lightColors,
+  radii,
+  type ThemeColors,
+  typography,
+  useTheme,
+} from '@/ui/theme';
 
 import type { CardAction } from '../cardActions';
 import type { SeenCode, TrayEntry } from '../session';
@@ -24,7 +34,21 @@ import type { SeenCode, TrayEntry } from '../session';
 /** True inside the native result sheet, which draws its own background. */
 export const InSheetContext = createContext(false);
 
+/** iOS 26: the result sheet is the system's Liquid Glass, so its content follows the theme. */
+const GLASS_SHEET = Platform.OS === 'ios' && isLiquidGlassAvailable();
+
+/**
+ * The card's colours. A card drawn on the page is light in both themes; inside the glass sheet
+ * it takes the theme's, as the glass does.
+ */
+function useLook() {
+  const inSheet = use(InSheetContext);
+  const { scheme } = useTheme();
+  return inSheet && GLASS_SHEET && scheme === 'dark' ? DARK : LIGHT;
+}
+
 function CardShell({ children, gap = 14 }: { children: ReactNode; gap?: number }) {
+  const { styles } = useLook();
   const inSheet = use(InSheetContext);
   return <View style={[inSheet ? styles.sheetBody : styles.card, { gap }]}>{children}</View>;
 }
@@ -41,12 +65,13 @@ function PillButton({
   filled?: boolean;
   flex?: number;
 }) {
+  const { scheme } = useLook();
   return (
     <Button
       label={label}
       onPress={onPress}
       variant={filled ? 'filled' : 'tonal'}
-      scheme="light"
+      scheme={scheme}
       fill
       style={{ flex }}
     />
@@ -77,6 +102,7 @@ export function SingleCard({
   onSave,
   onRename,
 }: SingleCardProps) {
+  const { c, styles } = useLook();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
 
@@ -188,6 +214,7 @@ export function MultiCard({
   onOpen,
   onSaveAll,
 }: MultiCardProps) {
+  const { c, styles } = useLook();
   const inSheet = use(InSheetContext);
   // Measured, so the half row stays a half row at any text size.
   const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
@@ -242,12 +269,13 @@ export function MultiCard({
 }
 
 export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; onDone(): void }) {
+  const { styles, scheme } = useLook();
   const n = entries.length;
   return (
     <CardShell gap={10}>
       <View style={styles.trayHeader}>
         <Text style={styles.name}>{`Batch · ${n} ${n === 1 ? 'code' : 'codes'}`}</Text>
-        <Button label="Done" variant="plain" scheme="light" onPress={onDone} />
+        <Button label="Done" variant="plain" scheme={scheme} onPress={onDone} />
       </View>
       <ScrollView style={styles.trayList} bounces={false}>
         {entries.map((e) => (
@@ -266,6 +294,7 @@ export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; 
 
 /** A one-line message in the card's place ("No code found"). */
 export function NoticeCard({ text }: { text: string }) {
+  const { styles } = useLook();
   return (
     <CardShell>
       <Text style={[styles.secondary, font('subheadline'), { textAlign: 'center' }]}>{text}</Text>
@@ -275,6 +304,7 @@ export function NoticeCard({ text }: { text: string }) {
 
 /** In the card's place while a photo is being read. */
 export function ReadingCard() {
+  const { c, styles } = useLook();
   return (
     <CardShell>
       <ActivityIndicator color={c.secondaryText} style={styles.reading} />
@@ -282,73 +312,77 @@ export function ReadingCard() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: c.card,
-    borderRadius: radii.resultSheet,
-    padding: 16,
-    boxShadow: '0 18px 50px rgba(0,0,0,0.45)',
-  },
-  // The native sheet pads to its own corners; the content keeps the card's inner spacing.
-  sheetBody: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 12 },
-  multi: { gap: 4 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  titles: { flex: 1, minWidth: 0, gap: 2 },
-  name: { ...font('headline'), color: c.text },
-  rowName: { ...font('body'), color: c.text },
-  secondary: { ...font('footnote'), color: c.secondaryText },
-  actions: { flexDirection: 'row', gap: 8 },
-  pill: {
-    minHeight: 46,
-    paddingVertical: 8,
-    borderRadius: radii.capsule,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 10,
-  },
-  savedPill: { flex: 1, backgroundColor: c.controlFill },
-  footer: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 2, minHeight: 18 },
-  footerText: { ...font('footnote'), color: c.secondaryText },
-  footerLink: { ...font('footnote'), color: c.accent },
-  dot: { ...font('footnote'), color: '#C7C7CC' },
-  input: {
-    ...font('body'),
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: c.controlFill,
-    paddingHorizontal: 12,
-    paddingVertical: 0,
-    color: c.text,
-  },
-  multiRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    borderRadius: 18,
-  },
-  number: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  numberText: { ...font('footnote', 'emphasized') },
-  trayHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  trayList: { maxHeight: 4 * 38 },
-  trayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E5E5EA',
-  },
-  trayText: { ...font('subheadline'), flex: 1, minWidth: 0, color: c.text },
-  trayFormat: { ...font('footnote'), color: c.secondaryText },
-  // The height of a notice's line, so the card keeps its size when the notice replaces it.
-  reading: { height: 20 },
-});
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: c.card,
+      borderRadius: radii.resultSheet,
+      padding: 16,
+      boxShadow: '0 18px 50px rgba(0,0,0,0.45)',
+    },
+    // The native sheet pads to its own corners; the content keeps the card's inner spacing.
+    sheetBody: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 12 },
+    multi: { gap: 4 },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    titles: { flex: 1, minWidth: 0, gap: 2 },
+    name: { ...font('headline'), color: c.text },
+    rowName: { ...font('body'), color: c.text },
+    secondary: { ...font('footnote'), color: c.secondaryText },
+    actions: { flexDirection: 'row', gap: 8 },
+    pill: {
+      minHeight: 46,
+      paddingVertical: 8,
+      borderRadius: radii.capsule,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexDirection: 'row',
+      gap: 6,
+      paddingHorizontal: 10,
+    },
+    savedPill: { flex: 1, backgroundColor: c.controlFill },
+    footer: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 2, minHeight: 18 },
+    footerText: { ...font('footnote'), color: c.secondaryText },
+    footerLink: { ...font('footnote'), color: c.accent },
+    dot: { ...font('footnote'), color: '#C7C7CC' },
+    input: {
+      ...font('body'),
+      height: 40,
+      borderRadius: 10,
+      backgroundColor: c.controlFill,
+      paddingHorizontal: 12,
+      paddingVertical: 0,
+      color: c.text,
+    },
+    multiRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 10,
+      borderRadius: 18,
+    },
+    number: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    numberText: { ...font('footnote', 'emphasized') },
+    trayHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+    trayList: { maxHeight: 4 * 38 },
+    trayRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: '#E5E5EA',
+    },
+    trayText: { ...font('subheadline'), flex: 1, minWidth: 0, color: c.text },
+    trayFormat: { ...font('footnote'), color: c.secondaryText },
+    // The height of a notice's line, so the card keeps its size when the notice replaces it.
+    reading: { height: 20 },
+  });
+
+const LIGHT = { scheme: 'light', c: lightColors, styles: makeStyles(lightColors) } as const;
+const DARK = { scheme: 'dark', c: darkColors, styles: makeStyles(darkColors) } as const;

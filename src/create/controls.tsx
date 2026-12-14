@@ -1,5 +1,6 @@
 // Small controls shared by Create, the Editor and the Format picker: section headers, cards,
 // segmented switches, choice chips, pills and the top-bar capsules (DESIGN.md, "Visual system").
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import {
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { GlassSurface } from '@/ui/GlassButton';
 import { SegmentedControl } from '@/ui/grouped';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
@@ -175,6 +177,8 @@ export function BarButton({
   );
 }
 
+const LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
+
 /** A capsule action under the Editor's form (Share, Print, Save as copy). */
 export function CapsuleButton({
   children,
@@ -191,7 +195,7 @@ export function CapsuleButton({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const content =
     typeof children === 'string' ? (
       <Text
@@ -203,6 +207,31 @@ export function CapsuleButton({
     ) : (
       children
     );
+  // iOS 26: the capsule is Liquid Glass, as the system's own buttons are.
+  if (LIQUID_GLASS) {
+    const surface = (
+      <GlassSurface
+        tone={scheme}
+        interactive={!!onPress && !disabled}
+        style={[styles.capsule, styles.glassCapsule, disabled && styles.disabled, style]}
+      >
+        {content}
+      </GlassSurface>
+    );
+    if (!onPress) return surface;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled }}
+        onPress={onPress}
+        disabled={disabled}
+        style={styles.glassPress}
+      >
+        {surface}
+      </Pressable>
+    );
+  }
   if (!onPress) {
     return (
       <View
@@ -334,6 +363,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 8,
   },
+  // GlassSurface rounds to a top-bar button; the capsule keeps its own height and ends.
+  glassCapsule: { borderRadius: radii.capsule, alignSelf: 'stretch' },
+  glassPress: { flex: 1, flexDirection: 'row' },
   capsuleText: typography.button,
   disabled: { opacity: 0.4 },
 });
