@@ -24,8 +24,8 @@ export function SectionHeader({
 }: {
   title: string;
   first?: boolean;
-  /** How far in from the screen edge, when the content below is not a list: a header above
-   * tiles starts at the tiles' left edge. */
+  /** How far in from the screen edge. Create's headers all start at the tiles' left edge, so
+   * the screen has one left edge. */
   inset?: number;
 }) {
   return (

@@ -192,7 +192,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
 
       {recent.length > 0 && !lock.locked ? (
         <>
-          <SectionHeader title="Made recently" />
+          <SectionHeader title="Made recently" inset={spacing.screenMargin} />
           <View style={[styles.card, { backgroundColor: colors.card }]}>
             {recent.map((code, i) => (
               <View key={code.id}>
