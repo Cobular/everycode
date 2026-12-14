@@ -1,6 +1,7 @@
 # Design
 
-> Locked 1 December 2026; revised 1 December 2026 for native controls (see "Native
+> Locked 1 December 2026; revised 1 December 2026 for native controls and 13 December 2026
+> for native lists, buttons and Material 3 Expressive shape on Android (see "Native
 > first"). Visual reference: the Everycode design canvas (claude.ai artifact
 > `WntRvMbSm9jAHkHuHA7VLE`). Every code drawn on the canvas is real and scannable. Where
 > this file and the canvas disagree, this file wins. The canvas draws iOS in HTML, so its
@@ -9,7 +10,7 @@
 
 ## Native first
 
-The app should feel like it was built for the platform it runs on. Three rules:
+The app should feel like it was built for the platform it runs on. Four rules:
 
 1. **Chrome is native.** Headers, toolbar buttons, search fields, menus, segmented
    controls, switches, sheets and tab bars are the platform's own components, never
@@ -17,7 +18,13 @@ The app should feel like it was built for the platform it runs on. Three rules:
    Material 3 Expressive. This file names chrome by component, not by pixel size.
 2. **Type follows each platform's standard scale**, including the user's text size
    (Dynamic Type on iOS, font scale on Android). Web uses the iOS scale.
-3. **Quiet by default.** One filled button per screen at most. The accent tints
+3. **Controls and lists are native too.** Buttons are the platform's own (SwiftUI on iOS,
+   with Liquid Glass over the camera; Material 3 on Android). Screens that are only a
+   grouped list of standard rows (Settings and its sub-screens) are built from the
+   platform's list itself: a SwiftUI Form on iOS, a Material 3 Expressive list on Android.
+   Screens that mix a list with their own content (Detail, the Editor) follow the same
+   list shape per platform. Web draws the iOS look.
+4. **Quiet by default.** One filled button per screen at most. The accent tints
    interactive text and icons; it is not a background for chips, tiles or badges. Plain
    secondary text beats a pill.
 
@@ -89,7 +96,10 @@ the selected tab). At most one filled accent button per screen, for the main act
 Everything else is a plain or tinted button. No accent-filled chips, tiles or badges.
 
 **Shape.** Grouped cards 20 radius, hero cards 24, code thumbnails 10, tiles 20. Buttons
-are capsules on iOS and web, Material shapes on Android. Grouped cards sit 20 from the
+are capsules on iOS and web, Material shapes on Android. On Android a grouped list is
+Material 3 Expressive's segmented list: each row is its own surface, 2 apart, with 4
+inner corners and the 20 radius on the list's outer corners, no hairlines, and a ripple
+on press. Grouped cards sit 20 from the
 screen edge on iOS and web (16 on Android), rows pad their text 16 in, and section
 headers and footers line up with the row text. Native components keep their own shapes.
 
@@ -102,6 +112,14 @@ drawn in the style of SF Symbols on web.
 **Copy.** Minimal. No explanatory footnotes; a label should explain itself. A code's
 secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 `Code 128 · Text · created`.
+
+## Speed
+
+- A screen opens with its content in its first frame. Detail shows the code its list
+  already loaded; it never pushes blank and fills in.
+- A code is drawn once, however many places and sizes show it. List thumbnails draw
+  after their row appears, one at a time, so scrolling and transitions keep their frames.
+- Screen transitions are the platform's own (the iOS push; Android's system transition).
 
 ## Dark mode
 
@@ -253,7 +271,8 @@ in order:
 
 ### Settings (sheet)
 
-- Native header with a Done button; native switches and segmented controls.
+- Native header with a Done button, over the platform's own grouped list (a SwiftUI Form on
+  iOS, a Material 3 Expressive list on Android) with native switches and pickers.
 - **Scanning:**
   - Save every scan
   - Merge repeat scans
@@ -265,7 +284,7 @@ in order:
 - **Creating:** Add quiet zone. There is no default format: each data type starts in
   its natural format (Wi-Fi and links as QR, product numbers as EAN-13), then
   remembers the last format picked for that type.
-- **Appearance:** Theme (System / Light / Dark).
+- **Appearance:** Theme (System / Light / Dark), a native menu picker.
 - **Privacy:** Lock library with Face ID, with the footer "Everything stays on this
   device. No account, no analytics, no network calls."
 - **Library:** Export library…, Import…, Delete all codes… (destructive).
