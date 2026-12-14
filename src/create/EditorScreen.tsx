@@ -49,6 +49,10 @@ import {
   setQuietZone,
   setSize,
   sizeChoices,
+  maskEventTime,
+  payloadEntry,
+  toggleSign,
+  type PayloadEntry,
 } from '@/core';
 import { notifyLibraryChanged, useCodeStore, useStoreState } from '@/data/StoreProvider';
 import {
@@ -84,6 +88,7 @@ import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
 
 import { useEditorSession } from './EditorSession';
+import { EventTimePicker } from './EventTimePicker';
 import { openFormatMemory } from './formatMemory';
 
 const FIELDS_HEADER: Partial<Record<EditorState['type'], string>> = {
@@ -358,6 +363,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
             multiline
             autoCapitalize="none"
             autoCorrect={false}
+            {...PAYLOAD_KEYBOARD[payloadEntry(state.format)]}
             spellCheck={false}
             accessibilityLabel="Payload"
             placeholder="Text to encode"
@@ -597,6 +603,13 @@ function SymbolOptions({
   );
 }
 
+const PAYLOAD_KEYBOARD: Record<PayloadEntry, Partial<TextInputProps>> = {
+  digits: { keyboardType: 'number-pad' },
+  'digits-dashes': { keyboardType: 'numbers-and-punctuation', autoCapitalize: 'characters' },
+  capitals: { autoCapitalize: 'characters' },
+  text: {},
+};
+
 function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
   switch (kind) {
     case 'url':
@@ -606,14 +619,21 @@ function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
     case 'phone':
       return { keyboardType: 'phone-pad', autoCorrect: false };
     case 'number':
-      return { keyboardType: 'numbers-and-punctuation', autoCorrect: false };
+      // A number pad. Android's has a minus key; iOS's and the web's don't, so the field
+      // gets a ± key there (SIGN_KEY).
+      return {
+        keyboardType: Platform.OS === 'android' ? 'numeric' : 'decimal-pad',
+        autoCorrect: false,
+      };
     case 'digits':
     case 'yymmdd':
       return { keyboardType: 'number-pad', autoCorrect: false };
     case 'hex':
       return { autoCapitalize: 'characters', autoCorrect: false, spellCheck: false };
     case 'datetime':
-      return { keyboardType: 'numbers-and-punctuation', autoCorrect: false };
+      // The web's typed event time (iOS and Android pick it): maskEventTime adds the dashes,
+      // space and colon.
+      return { keyboardType: 'number-pad', autoCorrect: false };
     case 'secret':
       return { autoCapitalize: 'none', autoCorrect: false, spellCheck: false };
     default:
@@ -664,6 +684,23 @@ function Field({
     );
   }
 
+  // Native date pickers on iOS and Android; the web types digits into a masked field below.
+  if (spec.kind === 'datetime' && Platform.OS !== 'web') {
+    const start = state.fields.start;
+    return (
+      <FieldShell label={spec.label} fitLabel>
+        <EventTimePicker
+          label={spec.label}
+          field={spec.key === 'end' ? 'end' : 'start'}
+          value={typeof value === 'string' ? value : ''}
+          start={typeof start === 'string' ? start : ''}
+          allDay={state.fields.allDay === true}
+          onChange={onChange}
+        />
+      </FieldShell>
+    );
+  }
+
   const text = typeof value === 'string' ? value : '';
   const placeholder =
     spec.kind === 'datetime'
@@ -698,7 +735,11 @@ function Field({
     <FieldShell label={spec.label}>
       <TextInput
         value={text}
-        onChangeText={onChange}
+        onChangeText={
+          spec.kind === 'datetime'
+            ? (v) => onChange(maskEventTime(v, state.fields.allDay === true))
+            : onChange
+        }
         accessibilityLabel={spec.label}
         placeholder={placeholder}
         placeholderTextColor={colors.secondaryText}
@@ -706,6 +747,20 @@ function Field({
         {...keyboardFor(spec.kind)}
         style={[typography.body, styles.inlineInput, NO_OUTLINE, { color: colors.text }]}
       />
+      {spec.kind === 'number' && SIGN_KEY ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
+          onPress={() => onChange(toggleSign(text))}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.signKey,
+            { backgroundColor: colors.controlFill, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={[typography.body, { color: colors.text }]}>±</Text>
+        </Pressable>
+      ) : null}
       {spec.kind === 'secret' ? (
         <Pressable
           accessibilityRole="button"
@@ -723,10 +778,13 @@ function Field({
 function FieldShell({
   label,
   stacked = false,
+  fitLabel = false,
   children,
 }: {
   label: string;
   stacked?: boolean;
+  /** Size the label to its text, leaving the row to a wide control (the date pickers). */
+  fitLabel?: boolean;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -740,11 +798,22 @@ function FieldShell({
   }
   return (
     <View style={[styles.row, styles.fieldRow]}>
-      <Text style={[typography.body, styles.fieldLabel, { color: colors.text }]}>{label}</Text>
+      <Text
+        style={[
+          typography.body,
+          fitLabel ? styles.fitLabel : styles.fieldLabel,
+          { color: colors.text },
+        ]}
+      >
+        {label}
+      </Text>
       {children}
     </View>
   );
 }
+
+/** iOS and web number pads have no minus key. */
+const SIGN_KEY = Platform.OS !== 'android';
 
 // Web draws a focus ring around inputs; the card is the field here, as on iOS. React Native's
 // types only know solid, dotted and dashed outlines.
@@ -796,10 +865,19 @@ const styles = StyleSheet.create({
   },
   fieldRow: { gap: 12, paddingRight: 8 },
   fieldLabel: { width: 128, flexShrink: 0 },
+  fitLabel: { flexShrink: 0 },
   inlineInput: { flex: 1, minWidth: 0, textAlign: 'right', minHeight: 36, paddingRight: 8 },
   multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
   monoInput: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
   reveal: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  signKey: {
+    marginLeft: 8,
+    minWidth: 36,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   stackRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   labelLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   bleed: { marginHorizontal: -16 },

@@ -39,6 +39,12 @@ import {
   startingFormat,
   type EditorState,
   type FieldValue,
+  toggleSign,
+  maskEventTime,
+  eventFieldDate,
+  eventFieldFromDate,
+  suggestedEventTime,
+  payloadEntry,
 } from './editor';
 import { getFormat } from './formats';
 import { buildCreatedCode } from './identity';
@@ -206,6 +212,87 @@ describe('Wi-Fi', () => {
   });
 });
 
+describe('maskEventTime', () => {
+  it('lays digits out as a date and time as they are typed', () => {
+    expect(maskEventTime('2026', false)).toBe('2026');
+    expect(maskEventTime('20261', false)).toBe('2026-1');
+    expect(maskEventTime('202612131', false)).toBe('2026-12-13 1');
+    expect(maskEventTime('202612131930', false)).toBe('2026-12-13 19:30');
+    expect(maskEventTime('2026-12-13 19:305', false)).toBe('2026-12-13 19:30');
+  });
+
+  it('lets backspace remove a separator with its digit', () => {
+    expect(maskEventTime('2026-', false)).toBe('2026');
+    expect(maskEventTime('2026-12-13 ', false)).toBe('2026-12-13');
+  });
+
+  it('stops at the date for all-day events', () => {
+    expect(maskEventTime('2026121319', true)).toBe('2026-12-13');
+  });
+
+  it('accepts a pasted time with a T', () => {
+    expect(maskEventTime('2026-12-12T10:00', false)).toBe('2026-12-12 10:00');
+  });
+});
+
+describe('event pickers', () => {
+  it('reads an event field as a wall-clock date and writes it back', () => {
+    const d = eventFieldDate('2026-12-12 10:00');
+    expect(d && [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual(
+      [2026, 11, 12, 10, 0]
+    );
+    expect(eventFieldFromDate(d!, false)).toBe('2026-12-12 10:00');
+    expect(eventFieldFromDate(d!, true)).toBe('2026-12-12');
+    expect(eventFieldFromDate(eventFieldDate('2027-03-06')!, true)).toBe('2027-03-06');
+    expect(eventFieldFromDate(eventFieldDate('2027-03-06')!, false)).toBe('2027-03-06 09:00');
+  });
+
+  it('names no date for a partial or impossible field', () => {
+    expect(eventFieldDate('')).toBeNull();
+    expect(eventFieldDate('2026-12-1')).toBeNull();
+    expect(eventFieldDate('2026-02-30')).toBeNull();
+  });
+
+  it('suggests the next whole hour, and an end an hour after the start', () => {
+    const now = new Date(2026, 11, 13, 19, 42);
+    expect(eventFieldFromDate(suggestedEventTime('start', '', false, now), false)).toBe(
+      '2026-12-13 20:00'
+    );
+    expect(eventFieldFromDate(suggestedEventTime('end', '', false, now), false)).toBe(
+      '2026-12-13 21:00'
+    );
+    expect(
+      eventFieldFromDate(suggestedEventTime('end', '2026-12-12 10:00', false, now), false)
+    ).toBe('2026-12-12 11:00');
+    expect(eventFieldFromDate(suggestedEventTime('end', '2027-03-06', true, now), true)).toBe(
+      '2027-03-06'
+    );
+  });
+});
+
+describe('payloadEntry', () => {
+  it('picks a keyboard from the format', () => {
+    expect(payloadEntry('ean13')).toBe('digits');
+    expect(payloadEntry('itf14')).toBe('digits');
+    expect(payloadEntry('isbn')).toBe('digits-dashes');
+    expect(payloadEntry('code39')).toBe('capitals');
+    expect(payloadEntry('qr')).toBe('text');
+    expect(payloadEntry('not-a-format')).toBe('text');
+  });
+});
+
+describe('toggleSign', () => {
+  it('flips a coordinate typed on a keypad with no minus key', () => {
+    expect(toggleSign('47.6062')).toBe('-47.6062');
+    expect(toggleSign('-122.3321')).toBe('122.3321');
+    expect(toggleSign('−122.3321')).toBe('122.3321');
+    expect(toggleSign('+33.8688')).toBe('-33.8688');
+    expect(toggleSign(' 151,2093 ')).toBe('-151,2093');
+    expect(toggleSign('')).toBe('-');
+    expect(toggleSign('-')).toBe('');
+  });
+});
+
 describe('the other data types', () => {
   it('Text and Link', () => {
     const t = setField(newEditor('text'), 'text', 'Back in 10 minutes\nRing the bell');
@@ -271,8 +358,8 @@ describe('the other data types', () => {
       summary: 'Sourdough workshop',
       location: 'Hollow Oak Bakery, 12 Mill Lane',
       allDay: false,
-      start: '2026-12-12T10:00',
-      end: '2026-12-12T13:00',
+      start: '2026-12-12 10:00',
+      end: '2026-12-12 13:00',
       description: 'Bring an apron',
     });
     s = setField(s, 'summary', 'Rye workshop');
@@ -288,6 +375,9 @@ describe('the other data types', () => {
         'END:VEVENT',
       ].join('\r\n')
     );
+    s = setField(s, 'start', '2026-12-13 09:30');
+    expect([s.fields.start, s.fields.end]).toEqual(['2026-12-13 09:30', '2026-12-13 12:30']);
+    expect(s.payload).toContain('DTEND:20261213T123000Z');
     const allDay = fill(newEditor('event'), {
       summary: 'Market day',
       allDay: true,
