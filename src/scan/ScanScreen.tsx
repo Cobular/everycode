@@ -16,6 +16,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,6 +55,7 @@ import type { CameraInfo, CodeInView, DecodedImage, OpenedImage } from './types'
 import { useCameraPermission } from './useCameraPermission';
 import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
+import { DockedCard } from './ui/DockedCard';
 import { Outlines } from './ui/Outlines';
 import { PermissionView } from './ui/PermissionView';
 import { PhotoView } from './ui/PhotoView';
@@ -70,6 +72,8 @@ const BOTTOM_CLEARANCE = Platform.select({
 const PHOTO_GAP = 12;
 
 const ZOOM_STEPS = [0.5, 1, 2] as const;
+/** As far as a pinch zooms in, whatever the lens allows: past this a code is only blur. */
+const MAX_PINCH_ZOOM = 10;
 
 interface Outline {
   /** The code's id in the camera frame (two copies of one code differ). */
@@ -137,6 +141,15 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   // nothing can be pushed or presented under it. A photo keeps its card meanwhile, so the
   // sheet comes back with it once Scan is in front again (onSheetClosed).
   const [leaving, setLeaving] = useState(false);
+  // The result sheet was swiped down: it stays down, as a pill that brings it back, until asked
+  // for again. Codes read meanwhile wait behind the pill instead of raising the sheet.
+  const [tucked, setTucked] = useState(false);
+  const tuckedRef = useRef(false);
+  const tuck = (down: boolean) => {
+    tuckedRef.current = down;
+    setTucked(down);
+  };
+  const sheetShownRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
@@ -188,7 +201,11 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const [bottomHeight, setBottomHeight] = useState(0);
 
   // iOS and Android show the result in a native sheet; web and the wide layout draw a card.
-  const inSheet = Platform.OS !== 'web' && !embedded;
+  // iOS: the result rises in a native sheet, which leaves the camera usable behind it.
+  const inSheet = Platform.OS === 'ios' && !embedded;
+  // Android: Material's sheet is modal and would cover the camera and its controls, so the
+  // result is a card docked above the tab bar instead, with everything around it still in reach.
+  const docked = Platform.OS === 'android' && !embedded;
   const [sheetHeight, setSheetHeight] = useState(0);
   const afterSheet = useRef<(() => void) | null>(null);
 
@@ -258,7 +275,8 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     const showing =
       photoRef.current !== null ||
       (current.batch ? current.tray.length > 0 : current.card !== null);
-    if (inSheet && focused && !leaving && showing) {
+    // A sheet that was pulled down is not up: there is nothing to wait for.
+    if (inSheet && focused && !leaving && showing && sheetShownRef.current) {
       afterSheet.current = go;
       setLeaving(true);
     } else go();
@@ -335,6 +353,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   /** Shows a photo in the camera's place as soon as it is opened, before it is read. */
   const openPhoto = (image: OpenedImage, source: ScanSource) => {
     setOutlines([]);
+    tuck(false);
     // The photo's own card replaces the camera's; a batch keeps its tray.
     if (!sessionRef.current.batch && sessionRef.current.card) {
       apply(dismissCard(sessionRef.current));
@@ -444,7 +463,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     };
     const p = { x: at.locationX ?? at.offsetX ?? -1, y: at.locationY ?? at.offsetY ?? -1 };
     const hit = shownOutlines.find((o) => containsPoint(expandCorners(o.corners, 16), p));
-    if (hit) apply(selectKey(sessionRef.current, hit.key));
+    if (hit) {
+      apply(selectKey(sessionRef.current, hit.key));
+      tuck(false);
+    }
   };
 
   /** Long press on the frame: puts the card away, or closes the photo with its card. */
@@ -472,6 +494,24 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const granted = permission.status === 'granted' && !cameraProblem;
   const cameraActive = focused && appActive && granted && !picking && !photo;
+  // Pinch the frame to zoom, as in the system camera: from the zoom the pinch began at, within
+  // what the lens can do.
+  const [pinchFrom, setPinchFrom] = useState(1);
+  const zoomRange = cameraInfo?.zoom ?? null;
+  const pinch = Gesture.Pinch()
+    .runOnJS(true)
+    .enabled(zoomRange !== null && photo === null)
+    .onStart(() => {
+      setPinchFrom(zoom);
+    })
+    .onUpdate((e) => {
+      if (!zoomRange) return;
+      const next = Math.min(
+        Math.min(zoomRange.max, MAX_PINCH_ZOOM),
+        Math.max(zoomRange.min, pinchFrom * e.scale)
+      );
+      setZoom(Math.round(next * 100) / 100);
+    });
   const zoomSteps = ZOOM_STEPS.filter(
     (z) => cameraInfo?.zoom && z >= cameraInfo.zoom.min - 0.01 && z <= cameraInfo.zoom.max + 0.01
   );
@@ -543,7 +583,14 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   }
 
   // The sheet shows while there is a result and this screen is in front.
-  const sheetOpen = inSheet && bottom !== null && focused && !leaving;
+  // Only the camera's own card or list can be tucked away: a photo's card closes the photo, and
+  // a batch's tray ends the batch.
+  const tuckable = !photo && !session.batch && card !== null;
+  const waiting = tucked && tuckable && (inSheet || docked);
+  const sheetOpen = inSheet && bottom !== null && focused && !leaving && !waiting;
+  useEffect(() => {
+    sheetShownRef.current = sheetOpen;
+  });
   const onSheetClosed = () => {
     setSheetHeight(0);
     const go = afterSheet.current;
@@ -560,7 +607,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     } else if (photoRef.current) {
       // Swiping a photo's card away closes the photo.
       closePhoto();
-    } else {
+    } else if (sheetShownRef.current) {
+      // Swiped down by hand: keep the result, behind the pill.
+      tuck(true);
+    } else if (!tuckedRef.current) {
       apply(dismissCard(sessionRef.current));
     }
   };
@@ -606,12 +656,14 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
       )}
       {(granted || photo) && (
         <>
-          <Pressable
-            accessible={false}
-            style={StyleSheet.absoluteFill}
-            onPress={tapFrame}
-            onLongPress={putAway}
-          />
+          <GestureDetector gesture={pinch}>
+            <Pressable
+              accessible={false}
+              style={StyleSheet.absoluteFill}
+              onPress={tapFrame}
+              onLongPress={putAway}
+            />
+          </GestureDetector>
           <Outlines items={outlineItems} />
         </>
       )}
@@ -717,7 +769,32 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
               )}
             </View>
           )}
-          {inSheet ? inlineNotice : bottom}
+          {waiting && card ? (
+            <GlassButton
+              capsule
+              accessibilityLabel="Show result"
+              onPress={() => tuck(false)}
+              style={styles.pulledDown}
+            >
+              <Icon name="chevron-up" size={14} color="#FFFFFF" weight={2.2} />
+              <Text numberOfLines={1} style={[styles.capsuleText, styles.pulledDownText]}>
+                {card.kind === 'single'
+                  ? labels[card.code.key] || card.code.name
+                  : `${card.codes.length} codes`}
+              </Text>
+            </GlassButton>
+          ) : null}
+          {inSheet ? (
+            inlineNotice
+          ) : docked ? (
+            bottom !== null && !waiting ? (
+              <DockedCard canPullDown={tuckable} onPullDown={() => tuck(true)}>
+                {bottom}
+              </DockedCard>
+            ) : null
+          ) : (
+            bottom
+          )}
         </View>
       </KeyboardStickyView>
 
@@ -746,6 +823,8 @@ const styles = StyleSheet.create({
   capsule: { height: glass.topBarButton, paddingHorizontal: 14 },
   capsuleText: { ...font('subheadline', 'emphasized'), color: '#FFFFFF' },
   bottomArea: { justifyContent: 'flex-end' },
+  pulledDown: { alignSelf: 'center', maxWidth: '80%' },
+  pulledDownText: { flexShrink: 1 },
   bottom: { paddingHorizontal: 10, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
   controls: {
     flexDirection: 'row',

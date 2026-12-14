@@ -138,21 +138,25 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 ### Scan
 
 - The camera fills the screen. Every code in frame gets a rounded outline with a small
-  `<format> · <type>` chip above it.
+  `<format> · <type>` chip above it. An outline fades in when its code is first read
+  and glides to each new reading, so it follows the code instead of jumping.
 - **Top bar:** torch on the left; an "All formats" filter in the middle; scan from a
   photo on the right.
 - **Above the result card:** a Batch toggle on the left; zoom (.5 / 1× / 2) on the
-  right.
-- **Result sheet** (single mode): a native sheet (SwiftUI on iOS, Material 3 on
-  Android) rises over the camera when a code is read and sizes to its content. The
-  camera keeps scanning behind it, and on iOS the frame stays tappable. It shows:
+  right. Pinch the frame to zoom, as in the system camera.
+- **Result sheet** (single mode): rises over the camera when a code is read and sizes to
+  its content. The camera keeps scanning, and the frame and the controls stay usable. On
+  iOS it is a native SwiftUI sheet. On Android it is a card docked above the navigation
+  bar: Material's bottom sheet is modal and would block the camera and the Batch and zoom
+  controls. It shows:
   - the type's icon, the code's name and `<format> · <type>`
   - the type's actions, which change with the content: the main one is the screen's
     one filled button (Join for Wi-Fi, Open for links, Add for contacts), then up to
     two plain ones (Copy password, Copy link…) and Details
   - a footer line "Saved to Library · Add label".
-  Swipe it down to dismiss; the next code brings it back. The Batch toggle and zoom
-  ride just above it.
+  Swipe it down and it stays down, as a pill above the tab bar naming the code; tap the
+  pill (or a code in the frame) to bring it back. Codes read meanwhile wait behind the
+  pill instead of raising the sheet. The Batch toggle and zoom ride just above it.
 - **Batch mode:** the sheet becomes a running tray ("Batch · 4 codes") listing each code
   with its format and a repeat counter (×3), plus Done.
 - **Several codes in frame** (single mode): each code gets a numbered outline, and the
@@ -248,6 +252,9 @@ in order:
 - **Name:** empty by default, with the automatic name shown as the placeholder.
 - **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
   WEP · None), Hidden network.
+- **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
+  the compact picker in the row on iOS, Material's date and time dialogs on Android. An
+  empty date shows "Add". Web keeps a text field. Number-only fields get the number pad.
 - **Symbol:**
   - Format (opens the format picker, filtered to formats that can carry this data)
   - Error correction (L / M / Q / H, with its recovery percentage)

@@ -11,6 +11,7 @@ export type IconName =
   | 'torch-on'
   | 'photo'
   | 'chevron-down'
+  | 'chevron-up'
   | 'chevron-right'
   | 'wifi'
   | 'link'
@@ -58,6 +59,7 @@ const SF: Record<IconName, SFSymbol> = {
   'torch-on': 'flashlight.on.fill',
   photo: 'photo.on.rectangle',
   'chevron-down': 'chevron.down',
+  'chevron-up': 'chevron.up',
   'chevron-right': 'chevron.right',
   wifi: 'wifi',
   link: 'link',
@@ -108,6 +110,7 @@ export const MD: Record<IconName, AndroidSymbol> = {
   'torch-on': 'flashlight_on',
   photo: 'photo_library',
   'chevron-down': 'keyboard_arrow_down',
+  'chevron-up': 'keyboard_arrow_up',
   'chevron-right': 'chevron_right',
   wifi: 'wifi',
   link: 'link',
@@ -189,6 +192,8 @@ function Outline({ name, color }: { name: IconName; color: string }) {
       return <Path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5" />;
     case 'chevron-down':
       return <Path d="M6 9l6 6 6-6" />;
+    case 'chevron-up':
+      return <Path d="M6 15l6-6 6 6" />;
     case 'chevron-right':
       return <Path d="M9 6l6 6-6 6" />;
     case 'wifi':

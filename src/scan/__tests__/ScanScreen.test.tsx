@@ -116,6 +116,20 @@ jest.mock('../useImagePasteAndDrop', () => ({
 jest.mock('../performAction', () => ({ performCardAction: jest.fn() }));
 // The native button draws its label outside React's tree; the web one keeps it in reach.
 jest.mock('@/ui/Button', () => jest.requireActual('@/ui/Button.web'));
+jest.mock('../ui/DockedCard', () => ({
+  DockedCard: ({ children }: { children: unknown }) => children,
+}));
+// Pinch to zoom needs the native gesture module; the tests only press.
+jest.mock('react-native-gesture-handler', () => {
+  const chain: Record<string, unknown> = {};
+  for (const step of ['runOnJS', 'enabled', 'onStart', 'onUpdate', 'onEnd']) {
+    chain[step] = () => chain;
+  }
+  return {
+    Gesture: { Pinch: () => chain, Pan: () => chain },
+    GestureDetector: ({ children }: { children: unknown }) => children,
+  };
+});
 // The native sheet: shows its content while open, and reports a swipe through onDismiss.
 jest.mock('../ui/ResultSheet', () => ({
   ResultSheet: ({
