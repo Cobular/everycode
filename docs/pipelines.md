@@ -113,7 +113,9 @@ too.
 Ad hoc `.ipa` (iOS, on `xcode-27`) and arm64 `.apk` (Android), numbered with the workflow's run
 number. The archive goes to the app-distribution server on Buttercup over an ephemeral Tailscale
 node, and the install links go only to the PR's thread in the Discord build forum. The PR itself
-gets a status comment with no links.
+gets a status comment with no links. That server is the builds storefront: after the uploads the
+notify job tells it which PR and commit each one belongs to (`scripts/ci/register-storefront-build.sh`),
+so builds are listed per PR there. Install links ask for sign-in.
 
 Environment `development-builds`:
 
