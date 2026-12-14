@@ -17,8 +17,27 @@ import { SegmentedControl } from '@/ui/grouped';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
 
-export function SectionHeader({ title, first = false }: { title: string; first?: boolean }) {
-  return <SectionTitle title={title} style={[styles.sectionHeader, first && { paddingTop: 18 }]} />;
+export function SectionHeader({
+  title,
+  first = false,
+  inset,
+}: {
+  title: string;
+  first?: boolean;
+  /** How far in from the screen edge, when the content below is not a list: a header lines up
+   * with the text of what it heads. */
+  inset?: number;
+}) {
+  return (
+    <SectionTitle
+      title={title}
+      style={[
+        styles.sectionHeader,
+        first && { paddingTop: 18 },
+        inset !== undefined && { paddingHorizontal: inset },
+      ]}
+    />
+  );
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {

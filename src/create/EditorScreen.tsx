@@ -61,6 +61,7 @@ import {
 } from '@/render';
 import { useSettings } from '@/settings/SettingsProvider';
 import { notify } from '@/ui/dialogs';
+import { fieldToDate } from '@/core/date-fields';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { MenuRow } from '@/ui/grouped';
@@ -83,6 +84,7 @@ import {
 import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
 
+import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { openFormatMemory } from './formatMemory';
 
@@ -665,6 +667,23 @@ function Field({
   }
 
   const text = typeof value === 'string' ? value : '';
+  // A date gets the system's picker. Text that is not a date it can read (from an unusual code)
+  // stays in a text field, where it can be seen and fixed.
+  if (
+    HAS_DATE_PICKER &&
+    (spec.kind === 'datetime' || spec.kind === 'yymmdd') &&
+    (text.trim() === '' || fieldToDate(spec.kind, text) !== null)
+  ) {
+    return (
+      <DateField
+        label={spec.label}
+        kind={spec.kind}
+        value={text}
+        withTime={spec.kind === 'datetime' && state.fields.allDay !== true}
+        onChange={onChange}
+      />
+    );
+  }
   const placeholder =
     spec.kind === 'datetime'
       ? state.fields.allDay === true
