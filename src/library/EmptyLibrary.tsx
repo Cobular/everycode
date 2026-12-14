@@ -1,9 +1,10 @@
 // Library's empty state (DESIGN.md, "Library"): the icon in grey, "No codes yet", "Codes you
 // scan or create land here.", then Scan a code, Create one, and Import a backup.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-import { font, typography, useTheme } from '@/ui/theme';
+import { Button } from '@/ui/Button';
+import { font, useTheme } from '@/ui/theme';
 
 /** The "Four kinds" mark, drawn in one colour. */
 function FourKindsMark({ color, size }: { color: string; size: number }) {
@@ -114,34 +115,11 @@ export function EmptyLibrary({
       <Text style={[font('subheadline'), styles.body, { color: colors.secondaryText }]}>
         Codes you scan or create land here.
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onScan}
-        style={({ pressed }) => [
-          styles.button,
-          styles.first,
-          { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Scan a code</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onCreate}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: colors.card, opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <Text style={[typography.button, { color: colors.accentText }]}>Create one</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onImport}
-        style={({ pressed }) => [styles.link, { opacity: pressed ? 0.6 : 1 }]}
-      >
-        <Text style={[typography.button, { color: colors.accentText }]}>Import a backup</Text>
-      </Pressable>
+      <View style={styles.buttons}>
+        <Button label="Scan a code" variant="filled" fill onPress={onScan} />
+        <Button label="Create one" fill onPress={onCreate} />
+        <Button label="Import a backup" variant="plain" onPress={onImport} />
+      </View>
     </View>
   );
 }
@@ -158,14 +136,5 @@ const styles = StyleSheet.create({
   tile: { width: 88, height: 88, borderRadius: 22, overflow: 'hidden' },
   title: { marginTop: 6 },
   body: { textAlign: 'center' },
-  button: {
-    alignSelf: 'stretch',
-    maxWidth: 400,
-    height: 50,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  first: { marginTop: 10 },
-  link: { padding: 8 },
+  buttons: { alignSelf: 'stretch', alignItems: 'center', maxWidth: 400, gap: 10, marginTop: 10 },
 });

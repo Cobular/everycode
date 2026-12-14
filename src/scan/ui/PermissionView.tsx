@@ -1,10 +1,11 @@
 // Scan before the camera is allowed (DESIGN.md, "Camera permission"): one line saying codes
 // are read on the device and nothing is uploaded, "Allow camera" and "Scan a photo instead";
 // or, when the camera was denied, "Camera access is off" with "Open Settings".
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
+import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
-import { font, radii, scanTheme, typography } from '@/ui/theme';
+import { font } from '@/ui/theme';
 
 const DEVICE = Platform.OS === 'web' ? 'device' : 'phone';
 
@@ -26,7 +27,6 @@ export function PermissionView({
   onOpenSettings,
   onScanPhoto,
 }: PermissionViewProps) {
-  const { colors } = scanTheme;
   const title = problem
     ? problem.replace(/\.$/, '')
     : denied
@@ -45,26 +45,18 @@ export function PermissionView({
       {showAllow && (
         <Text style={styles.body}>{`Codes are read on your ${DEVICE}. Nothing is uploaded.`}</Text>
       )}
-      {(showAllow || showSettings) && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={showAllow ? onAllow : onOpenSettings}
-          style={({ pressed }) => [
-            styles.primary,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={styles.primaryText}>{showAllow ? 'Allow camera' : 'Open Settings'}</Text>
-        </Pressable>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={onScanPhoto}
-        style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.75 : 1 }]}
-      >
-        <Icon name="photo" size={19} color="#FFFFFF" />
-        <Text style={styles.secondaryText}>Scan a photo instead</Text>
-      </Pressable>
+      <View style={styles.buttons}>
+        {(showAllow || showSettings) && (
+          <Button
+            label={showAllow ? 'Allow camera' : 'Open Settings'}
+            variant="filled"
+            fill
+            onCamera
+            onPress={showAllow ? onAllow : onOpenSettings}
+          />
+        )}
+        <Button label="Scan a photo instead" fill onCamera onPress={onScanPhoto} />
+      </View>
     </View>
   );
 }
@@ -90,28 +82,5 @@ const styles = StyleSheet.create({
   },
   title: { ...font('title1', 'bold'), color: '#FFFFFF', textAlign: 'center' },
   body: { ...font('body'), color: '#B9BCC6', textAlign: 'center' },
-  primary: {
-    marginTop: 10,
-    width: '100%',
-    maxWidth: 420,
-    height: 52,
-    borderRadius: radii.capsule,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryText: { ...typography.primaryButton, color: '#FFFFFF' },
-  secondary: {
-    width: '100%',
-    maxWidth: 420,
-    height: 48,
-    borderRadius: radii.capsule,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  secondaryText: { ...typography.button, color: '#FFFFFF' },
+  buttons: { alignSelf: 'stretch', maxWidth: 420, gap: 12, marginTop: 10 },
 });

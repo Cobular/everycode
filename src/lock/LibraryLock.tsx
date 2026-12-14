@@ -11,11 +11,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useSettings } from '@/settings/SettingsProvider';
+import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
-import { font, radii, typography, useTheme } from '@/ui/theme';
+import { font, useTheme } from '@/ui/theme';
 
 export interface LibraryLockValue {
   /** The setting is on. */
@@ -141,27 +142,11 @@ export function LibraryLock({ children }: { children: ReactNode }) {
       <Text accessibilityRole="header" style={[font('headline'), { color: colors.text }]}>
         Library locked
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void unlock()}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Unlock</Text>
-      </Pressable>
+      <Button label="Unlock" variant="filled" onPress={() => void unlock()} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  button: {
-    height: 46,
-    paddingHorizontal: 28,
-    borderRadius: radii.capsule,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

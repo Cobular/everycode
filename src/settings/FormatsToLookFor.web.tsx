@@ -1,4 +1,5 @@
-// Settings → Scanning → Formats to look for: every format the scanner can read, by category.
+// Settings → Scanning → Formats to look for, on web: every format the scanner can read, by
+// category. iOS and Android use FormatsToLookFor.tsx.
 import { ScrollView } from 'react-native';
 
 import { formatsByCategory } from '@/core/formats';
@@ -15,7 +16,7 @@ import { useTheme } from '@/ui/theme';
 
 const GROUPS = formatsByCategory(SCANNABLE_FORMATS);
 
-export default function FormatsToLookFor() {
+export function FormatsToLookFor() {
   const { colors } = useTheme();
   const { settings, set } = useSettings();
   const count = enabledScanFormatCount(settings);
