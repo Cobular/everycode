@@ -1,6 +1,7 @@
 /**
  * The visual system from DESIGN.md ("Visual system"): colours (./palette), shape and type.
  */
+import { createContext, use } from 'react';
 import { Platform, useColorScheme, type TextStyle } from 'react-native';
 
 import type { ThemePreference } from '@/settings/model';
@@ -107,13 +108,26 @@ export function resolveScheme(
   return system === 'dark' ? 'dark' : 'light';
 }
 
-/** The current theme: Settings → Appearance → Theme, following the system when set to System. */
-export function useTheme(): Theme {
+/**
+ * Works the theme out from Settings and the system. Only ThemeProvider calls this: on Android it
+ * asks the system for the Material You palette, which is too slow to do in every component.
+ */
+export function useResolvedTheme(): Theme {
   const preference = useSetting('theme');
   const scheme = resolveScheme(preference, useColorScheme());
   // Android: Material 3 colour roles (Material You); null elsewhere.
   const material = useMaterialThemeColors(scheme);
   return { scheme, colors: material ?? colors[scheme] };
+}
+
+/** The theme ThemeProvider worked out, shared so reading it costs nothing. */
+export const ThemeContext = createContext<Theme | null>(null);
+
+const FALLBACK_THEME: Theme = { scheme: 'light', colors: colors.light };
+
+/** The current theme: Settings → Appearance → Theme, following the system when set to System. */
+export function useTheme(): Theme {
+  return use(ThemeContext) ?? FALLBACK_THEME;
 }
 
 /** The camera screen's look: dark in both modes (DESIGN.md, "Dark mode"). */
