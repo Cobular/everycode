@@ -26,10 +26,15 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[styles.card, { backgroundColor: colors.card }, style]}>{children}</View>;
 }
 
-export function Separator({ inset = 16 }: { inset?: number }) {
+export function Separator({ inset = spacing.rowPadding }: { inset?: number }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.separator, { marginLeft: inset, backgroundColor: colors.separator }]} />
+    <View
+      style={[
+        styles.separator,
+        { marginLeft: inset, marginRight: spacing.rowPadding, backgroundColor: colors.separator },
+      ]}
+    />
   );
 }
 

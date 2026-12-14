@@ -339,11 +339,11 @@ const styles = StyleSheet.create({
   },
   segmentedCard: { gap: groupedList.rowGap },
   listSegment: { borderRadius: groupedList.innerRadius, overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  separator: { height: StyleSheet.hairlineWidth, marginHorizontal: spacing.rowPadding },
   footer: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 7, lineHeight: 18 },
   row: {
-    minHeight: 48,
-    paddingHorizontal: 16,
+    minHeight: spacing.rowMinHeight,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   },
   label: { flex: 1 },
   disabled: { opacity: 0.4 },
-  segmentRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  segmentRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },
   segment: {
     flex: 1,

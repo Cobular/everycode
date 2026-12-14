@@ -201,7 +201,11 @@ export const LibraryRow = memo(function LibraryRow({
 
 const styles = StyleSheet.create({
   outer: { marginHorizontal: spacing.screenMargin, overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.rowPadding + THUMB + 12 },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: spacing.rowPadding + THUMB + 12,
+    marginRight: spacing.rowPadding,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

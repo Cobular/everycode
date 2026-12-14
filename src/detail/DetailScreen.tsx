@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
   heroButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   heroButton: { flex: 1 },
 
-  nameBlock: { paddingTop: 20, paddingHorizontal: 20, gap: 3 },
+  nameBlock: { paddingTop: 20, paddingHorizontal: spacing.sectionHeaderInset, gap: 3 },
   nameBlockWide: { paddingTop: 4 },
   nameInput: {
     padding: 0,
@@ -715,10 +715,10 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   fieldRow: {
-    minHeight: 48,
+    minHeight: spacing.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 16,
+    paddingLeft: spacing.rowPadding,
     paddingRight: 8,
     paddingVertical: 6,
     gap: 6,
@@ -727,17 +727,17 @@ const styles = StyleSheet.create({
   fieldValue: { flex: 1, textAlign: 'right', paddingRight: 8 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   mainAction: {
-    minHeight: 50,
+    minHeight: spacing.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
   },
   kvRow: {
-    minHeight: 44,
+    minHeight: spacing.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 8,
     gap: 12,
   },
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
   kvValue: { flex: 1, textAlign: 'right' },
   notes: {
     minHeight: 76,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 12,
     textAlignVertical: 'top',
     outlineColor: 'transparent',

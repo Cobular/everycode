@@ -36,6 +36,7 @@ native header.
 
 - **Phone:** three tabs in the native tab bar (Liquid Glass on iOS 26, a Material
   navigation bar on Android): **Scan**, **Library**, **Create**. Scan is the launch tab.
+  On iOS 26 the tab bar minimises as a list scrolls down and returns on the way back up.
 - **Headers:** Library and Create have a native large-title header that collapses on
   scroll. Detail, the Editor, the Format picker and Settings use the native header with
   toolbar buttons. Scan and Show code have no header.
@@ -95,13 +96,16 @@ from the surface roles, the accent from `primary`, tints from `primaryContainer`
 the selected tab). At most one filled accent button per screen, for the main action.
 Everything else is a plain or tinted button. No accent-filled chips, tiles or badges.
 
-**Shape.** Grouped cards 20 radius, hero cards 24, code thumbnails 10, tiles 20. Buttons
-are capsules on iOS and web, Material shapes on Android. On Android a grouped list is
-Material 3 Expressive's segmented list: each row is its own surface, 2 apart, with 4
-inner corners and the 20 radius on the list's outer corners, no hairlines, and a ripple
-on press. Grouped cards sit 20 from the
-screen edge on iOS and web (16 on Android), rows pad their text 16 in, and section
-headers and footers line up with the row text. Native components keep their own shapes.
+**Shape.** Custom lists take their measurements from the platform's own list, so they
+sit beside native ones (Settings) without a seam. iOS and web: grouped and hero cards 26
+radius, cards 16 from the screen edge, rows 52 tall with text 20 in, and hairlines inset
+20 at both ends. Android is Material 3 Expressive's segmented list: each row is its own
+surface, 2 apart, with 4 inner corners and 20 on the list's outer corners (Material's
+spec says 16; 20 matches the native list Settings uses), no hairlines, a ripple on press,
+rows 56 tall with text 16 in, cards 16 from the screen edge, hero cards 28. Code
+thumbnails 10, tiles 20. Buttons are capsules on iOS and web, Material shapes on Android.
+Section headers and footers line up with the row text. Native components keep their own
+shapes.
 
 **Glass.** Native chrome provides it. On the camera, controls are Liquid Glass on iOS 26
 and dark blur (`rgba(40,40,44,0.55)`) elsewhere.

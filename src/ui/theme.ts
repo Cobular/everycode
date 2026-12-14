@@ -21,8 +21,10 @@ export * from './palette';
 export type { Emphasis, TextStyleName } from './type';
 
 export const radii = {
-  groupedCard: 20,
-  heroCard: 24,
+  /** iOS 26's inset grouped list measures 26; Material 3 Expressive's segmented list uses 20. */
+  groupedCard: Platform.OS === 'android' ? 20 : 26,
+  /** Concentric with the grouped card on iOS; Material's extra-large (28) on Android. */
+  heroCard: Platform.OS === 'android' ? 28 : 26,
   resultSheet: 30,
   codeThumbnail: 10,
   tile: 20,
@@ -30,14 +32,16 @@ export const radii = {
   capsule: 999,
 } as const;
 
-/** iOS 26 insets grouped lists 20 from the screen edge; Material uses 16. */
-const SCREEN_MARGIN = Platform.OS === 'android' ? 16 : 20;
-/** Rows pad their text 16 in from the card's edge. */
-const ROW_PADDING = 16;
+/** Grouped lists sit 16 from the screen edge, as the system's own do on both platforms. */
+const SCREEN_MARGIN = 16;
+/** Rows pad their text in from the card's edge: 20 in an iOS 26 list, 16 in a Material one. */
+const ROW_PADDING = Platform.OS === 'android' ? 16 : 20;
 
 export const spacing = {
   screenMargin: SCREEN_MARGIN,
   rowPadding: ROW_PADDING,
+  /** A one-line row: 52 in an iOS 26 list, 56 in a Material 3 list. */
+  rowMinHeight: Platform.OS === 'android' ? 56 : 52,
   /** Section headers and footers line up with the row text. */
   sectionHeaderInset: SCREEN_MARGIN + ROW_PADDING,
 } as const;
