@@ -2,7 +2,7 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import type { ButtonProps } from './Button.types';
-import { radii, scanTheme, typography, useTheme } from './theme';
+import { darkColors, lightColors, radii, scanTheme, typography, useTheme } from './theme';
 
 export type { ButtonProps } from './Button.types';
 
@@ -14,10 +14,17 @@ export function Button({
   disabled = false,
   fill = false,
   onCamera = false,
+  scheme: forced,
   style,
 }: ButtonProps) {
   const theme = useTheme();
-  const { colors } = onCamera ? scanTheme : theme;
+  const colors = onCamera
+    ? scanTheme.colors
+    : forced === 'light'
+      ? lightColors
+      : forced === 'dark'
+        ? darkColors
+        : theme.colors;
   const filled = variant === 'filled';
   const background = filled
     ? destructive

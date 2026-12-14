@@ -17,6 +17,7 @@ import {
   startFormats,
 } from '@/core';
 import { SectionHeader, Separator } from '@/create/controls';
+import { Button } from '@/ui/Button';
 import { TypeIcon } from '@/create/TypeIcon';
 import { rememberCodes } from '@/data/codeMemory';
 import { useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
@@ -194,7 +195,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
           <View style={[styles.card, { backgroundColor: colors.card }]}>
             {recent.map((code, i) => (
               <View key={code.id}>
-                {i > 0 && <Separator inset={72} />}
+                {i > 0 && <Separator inset={spacing.rowPadding + 46 + 12} />}
                 <View style={styles.recentRow}>
                   <Pressable
                     accessibilityRole="button"
@@ -227,28 +228,16 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                       </Txt>
                     </View>
                   </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Duplicate ${displayName(code)}`}
-                    hitSlop={8}
+                  <Button
+                    label="Duplicate"
+                    variant="plain"
                     onPress={() =>
                       router.push({
                         pathname: '/editor',
                         params: editorParams({ kind: 'duplicate', id: code.id }),
                       })
                     }
-                  >
-                    {({ pressed }) => (
-                      <Text
-                        style={[
-                          typography.button,
-                          { color: colors.accentText, opacity: pressed ? 0.5 : 1 },
-                        ]}
-                      >
-                        Duplicate
-                      </Text>
-                    )}
-                  </Pressable>
+                  />
                 </View>
               </View>
             ))}

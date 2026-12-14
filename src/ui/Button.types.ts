@@ -14,5 +14,7 @@ export interface ButtonProps {
   fill?: boolean;
   /** Over the camera, which is dark in both themes. */
   onCamera?: boolean;
+  /** Draw in this scheme whatever the theme: the scan result card is light in both. */
+  scheme?: 'light' | 'dark';
   style?: StyleProp<ViewStyle>;
 }

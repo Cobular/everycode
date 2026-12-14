@@ -23,10 +23,11 @@ export function Button({
   disabled = false,
   fill = false,
   onCamera = false,
+  scheme: forced,
   style,
 }: ButtonProps) {
   const { scheme } = useTheme();
-  const shown = onCamera ? 'dark' : scheme;
+  const shown = onCamera ? 'dark' : (forced ?? scheme);
   const m = useMaterialColors({ colorScheme: shown });
   const Kind =
     variant === 'filled' ? FilledButton : variant === 'plain' ? TextButton : FilledTonalButton;

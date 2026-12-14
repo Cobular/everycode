@@ -26,6 +26,7 @@ export function Button({
   disabled = false,
   fill = false,
   onCamera = false,
+  scheme: forced,
   style,
 }: ButtonProps) {
   const { scheme } = useTheme();
@@ -42,7 +43,7 @@ export function Button({
   return (
     <Host
       matchContents={fill ? { vertical: true } : true}
-      colorScheme={onCamera ? 'dark' : scheme}
+      colorScheme={onCamera ? 'dark' : (forced ?? scheme)}
       style={[fill && { alignSelf: 'stretch' }, style]}
     >
       <SwiftButton

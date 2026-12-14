@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { Button } from '@/ui/Button';
 import { Icon, iconForType } from '@/ui/Icon';
 import { font, lightColors as c, radii, typography } from '@/ui/theme';
 
@@ -28,39 +29,27 @@ function CardShell({ children, gap = 14 }: { children: ReactNode; gap?: number }
   return <View style={[inSheet ? styles.sheetBody : styles.card, { gap }]}>{children}</View>;
 }
 
+/** A native button on the card, which is light in both themes. */
 function PillButton({
   label,
   onPress,
   filled = false,
   flex = 1,
-  icon,
 }: {
   label: string;
   onPress(): void;
   filled?: boolean;
   flex?: number;
-  icon?: ReactNode;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      label={label}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.pill,
-        { flex, backgroundColor: filled ? c.accent : c.controlFill, opacity: pressed ? 0.75 : 1 },
-      ]}
-    >
-      {icon}
-      <Text
-        numberOfLines={1}
-        style={[
-          filled ? typography.primaryButton : typography.button,
-          { color: filled ? c.onAccent : c.accent },
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
+      variant={filled ? 'filled' : 'tonal'}
+      scheme="light"
+      fill
+      style={{ flex }}
+    />
   );
 }
 
@@ -258,9 +247,7 @@ export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; 
     <CardShell gap={10}>
       <View style={styles.trayHeader}>
         <Text style={styles.name}>{`Batch · ${n} ${n === 1 ? 'code' : 'codes'}`}</Text>
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={onDone}>
-          <Text style={[typography.button, { color: c.accent }]}>Done</Text>
-        </Pressable>
+        <Button label="Done" variant="plain" scheme="light" onPress={onDone} />
       </View>
       <ScrollView style={styles.trayList} bounces={false}>
         {entries.map((e) => (
