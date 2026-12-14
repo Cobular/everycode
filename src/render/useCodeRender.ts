@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import {
@@ -10,7 +10,7 @@ import {
   type RenderResult,
 } from '@/core';
 
-import { renderCached } from './cache';
+import { peekDisplay, renderForDisplay, renderLater } from './cache';
 import { codeBox, type CodeBox } from './layout';
 
 /** Props shared by both platforms' CodeImage. */
@@ -29,6 +29,11 @@ export interface CodeImageProps {
   height?: number;
   /** White space inside the tile on every side. */
   padding?: number;
+  /**
+   * Draw the code after the tile has appeared instead of with it, unless it is already drawn.
+   * For thumbnails in lists: the row shows straight away and its code fills in.
+   */
+  lazy?: boolean;
   /** Shown inside the tile when the payload cannot be drawn (default: an empty tile). */
   fallback?: ReactNode;
   /** Called with the render result, e.g. for the Editor's pills or an error line. */
@@ -64,21 +69,36 @@ export function useStoredRenderInput(
   );
 }
 
-/** Renders (memoised and cached) and sizes a code for CodeImage. */
+/**
+ * Renders (memoised and cached) and sizes a code for CodeImage. `result` is null while a lazy
+ * tile waits for its drawing.
+ */
 export function useCodeRender(props: CodeImageProps): {
-  result: RenderResult;
+  result: RenderResult | null;
   box: CodeBox;
   label: string;
 } {
-  const { format, text, bytes, options, width, height, padding = 0 } = props;
+  const { format, text, bytes, options, width, height, padding = 0, lazy = false } = props;
   const optionsKey = JSON.stringify(options ?? null);
-  const result = useMemo(
-    () => renderCached({ format, text, bytes, options }),
+  const input = useMemo<RenderInput>(
+    () => ({ format, text, bytes, options }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [format, text, bytes, optionsKey]
   );
-  const iw = result.ok ? result.width : 1;
-  const ih = result.ok ? result.height : 1;
+  const [drawn, setDrawn] = useState<{ input: RenderInput; result: RenderResult } | null>(null);
+  const ready = useMemo(
+    () => (lazy ? (peekDisplay(input) ?? null) : renderForDisplay(input)),
+    [input, lazy]
+  );
+  const result = ready ?? (drawn?.input === input ? drawn.result : null);
+  const waiting = result === null;
+  useEffect(() => {
+    if (!waiting) return;
+    return renderLater(input, (r) => setDrawn({ input, result: r }));
+  }, [input, waiting]);
+
+  const iw = result?.ok ? result.width : 1;
+  const ih = result?.ok ? result.height : 1;
   const box = useMemo(
     () => codeBox(iw, ih, width, height, padding),
     [iw, ih, width, height, padding]

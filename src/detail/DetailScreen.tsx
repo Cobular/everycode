@@ -5,7 +5,7 @@
 // to the symbol table ("Wide layout extras").
 import * as Clipboard from 'expo-clipboard';
 import { type Href, Stack, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
@@ -36,8 +36,10 @@ import {
   symbolRows,
   wrapDetailName,
 } from '@/core';
+import { forgetCode, recallCode, rememberCodes, sameCode } from '@/data/codeMemory';
 import { notifyLibraryChanged, useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
 import { exportSourceFromCode, shareCode, StoredCodeImage } from '@/render';
+import { Button } from '@/ui/Button';
 import { confirm } from '@/ui/dialogs';
 import { ActionRow, GroupedSection } from '@/ui/grouped';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
@@ -106,7 +108,14 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
   const revision = useLibraryRevision();
   const { notice, show } = useNotice();
 
-  const [code, setCode] = useState<Code | null | undefined>(undefined);
+  // A code the Library (or Create) just listed is shown at once; the store then confirms it.
+  const [code, setCode] = useState<Code | null | undefined>(() => recallCode(id));
+  // The first frame draws what is on screen; the long sections below it follow.
+  const [below, setBelow] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => startTransition(() => setBelow(true)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const [scans, setScans] = useState<Scan[]>([]);
   const [render, setRender] = useState<RenderResult | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -121,8 +130,12 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
     let cancelled = false;
     void Promise.all([store.getCode(id), store.getScans(id)]).then(([c, s]) => {
       if (cancelled) return;
-      setCode(c ?? null);
-      setScans(s);
+      if (c) rememberCodes([c]);
+      else forgetCode(id);
+      setCode((shown) => (c && shown && sameCode(shown, c) ? shown : (c ?? null)));
+      setScans((shown) =>
+        shown.length === s.length && shown.every((x, i) => x.id === s[i]!.id) ? shown : s
+      );
     });
     return () => {
       cancelled = true;
@@ -316,26 +329,19 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
         {specs.join(' · ')}
       </Txt>
       <View style={styles.heroButtons}>
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          label="Show code"
+          variant="filled"
+          fill
           onPress={showCode}
-          style={({ pressed }) => [
-            styles.heroButton,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
-          ]}
-        >
-          <Text style={[typography.primaryButton, { color: colors.onAccent }]}>Show code</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
+          style={styles.heroButton}
+        />
+        <Button
+          label="Share image"
+          fill
           onPress={() => void shareImage()}
-          style={({ pressed }) => [
-            styles.heroButton,
-            { backgroundColor: colors.controlFill, opacity: pressed ? 0.8 : 1 },
-          ]}
-        >
-          <Text style={[typography.button, { color: colors.accentText }]}>Share image</Text>
-        </Pressable>
+          style={styles.heroButton}
+        />
       </View>
     </View>
   );
@@ -514,23 +520,25 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
               <View style={styles.heroColumn}>{hero}</View>
               <View style={[styles.column, styles.secondColumn]}>{fields}</View>
             </View>
-            <View style={styles.columns}>
-              <View style={[styles.column, styles.rawColumn]}>{raw}</View>
-              <View style={[styles.column, styles.secondColumn]}>{symbolSection}</View>
-            </View>
+            {below && (
+              <View style={styles.columns}>
+                <View style={[styles.column, styles.rawColumn]}>{raw}</View>
+                <View style={[styles.column, styles.secondColumn]}>{symbolSection}</View>
+              </View>
+            )}
           </>
         ) : (
           <>
             {hero}
             {nameBlock}
             {fields}
-            {raw}
-            {symbolSection}
+            {below && raw}
+            {below && symbolSection}
           </>
         )}
 
         {/* 7. Scan history */}
-        {scans.length > 0 && (
+        {below && scans.length > 0 && (
           <GroupedSection title="Scan history">
             {scans.map((s) => (
               <KeyValueRow
@@ -546,30 +554,34 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
         )}
 
         {/* 8. Notes */}
-        <GroupedSection title="Notes">
-          <TextInput
-            accessibilityLabel="Notes"
-            value={notesDraft ?? code.notes}
-            onChangeText={(t) => {
-              pendingNotes.current = t;
-              setNotesDraft(t);
-            }}
-            onBlur={() => void commitNotes()}
-            placeholder="Add a note"
-            placeholderTextColor={colors.secondaryText}
-            multiline
-            style={[typography.body, styles.notes, { color: colors.text }]}
-          />
-        </GroupedSection>
+        {below && (
+          <GroupedSection title="Notes">
+            <TextInput
+              accessibilityLabel="Notes"
+              value={notesDraft ?? code.notes}
+              onChangeText={(t) => {
+                pendingNotes.current = t;
+                setNotesDraft(t);
+              }}
+              onBlur={() => void commitNotes()}
+              placeholder="Add a note"
+              placeholderTextColor={colors.secondaryText}
+              multiline
+              style={[typography.body, styles.notes, { color: colors.text }]}
+            />
+          </GroupedSection>
+        )}
 
         {/* 9. JSON and Delete */}
-        <GroupedSection>
-          <ActionRow
-            label="Copy everything as JSON"
-            onPress={() => void copy(codeJson(code, scans))}
-          />
-          <ActionRow label="Delete" destructive onPress={() => void remove()} />
-        </GroupedSection>
+        {below && (
+          <GroupedSection>
+            <ActionRow
+              label="Copy everything as JSON"
+              onPress={() => void copy(codeJson(code, scans))}
+            />
+            <ActionRow label="Delete" destructive onPress={() => void remove()} />
+          </GroupedSection>
+        )}
       </KeyboardScrollView>
       <NoticeView notice={notice} bottom={insets.bottom + 24} />
     </View>
@@ -691,15 +703,9 @@ const styles = StyleSheet.create({
   heroCode: { alignItems: 'center', justifyContent: 'center' },
   specs: { textAlign: 'center' },
   heroButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
-  heroButton: {
-    flex: 1,
-    minHeight: 46,
-    paddingVertical: 10,
-    borderRadius: radii.capsule,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nameBlock: { paddingTop: 20, paddingHorizontal: 20, gap: 3 },
+  heroButton: { flex: 1 },
+
+  nameBlock: { paddingTop: 20, paddingHorizontal: spacing.sectionHeaderInset, gap: 3 },
   nameBlockWide: { paddingTop: 4 },
   nameInput: {
     padding: 0,
@@ -709,10 +715,10 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   fieldRow: {
-    minHeight: 48,
+    minHeight: spacing.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 16,
+    paddingLeft: spacing.rowPadding,
     paddingRight: 8,
     paddingVertical: 6,
     gap: 6,
@@ -721,17 +727,17 @@ const styles = StyleSheet.create({
   fieldValue: { flex: 1, textAlign: 'right', paddingRight: 8 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   mainAction: {
-    minHeight: 50,
+    minHeight: spacing.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
   },
   kvRow: {
-    minHeight: 44,
+    minHeight: spacing.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 8,
     gap: 12,
   },
@@ -739,7 +745,7 @@ const styles = StyleSheet.create({
   kvValue: { flex: 1, textAlign: 'right' },
   notes: {
     minHeight: 76,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 12,
     textAlignVertical: 'top',
     outlineColor: 'transparent',

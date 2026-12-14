@@ -275,6 +275,15 @@ function checkBytes(entry: FormatEntry, bytes: Uint8Array): RenderFailure | null
   return null;
 }
 
+/** The retail formats that can carry a 2- or 5-digit add-on beside the main symbol. */
+const ADD_ON_FORMATS = new Set(['ean13', 'upca', 'upce', 'isbn', 'ismn', 'issn']);
+
+/** `text` without its EAN add-on, for the formats that can carry one. */
+function withoutAddOn(entry: FormatEntry, text: string): string {
+  if (!ADD_ON_FORMATS.has(entry.id)) return text;
+  return /^(.*\S) (?:\d{2}|\d{5})$/.exec(text)?.[1] ?? text;
+}
+
 /**
  * Draws a code as SVG. Bad input returns `checkInput`'s problem and message; a payload that
  * passes the rules but that bwip-js still refuses (too much data for a fixed size) returns
@@ -290,7 +299,9 @@ export function renderCode(input: RenderInput): RenderResult {
     if (bad) return bad;
     text = latin1Decode(input.bytes!);
   } else {
-    const check = checkInput(entry, text);
+    // A scanned add-on ("9780062936066 13208") is drawn after the main symbol; the format's
+    // rules are for the main number.
+    const check = checkInput(entry, withoutAddOn(entry, text));
     if (!check.ok) return { ok: false, problem: check.problem, message: check.message };
   }
   const base = bwipOptionsFor(entry, text, input.options, binary);
@@ -402,7 +413,8 @@ export function storedRenderInput(
   }
   const text = code.kind === 'created' ? code.text : editableText(entry, code.text);
   // A scanned book number whose dashes cannot be recovered (ISMN) is drawn as the EAN-13 it is.
-  if (entry.zxing === 'EAN13' && /^\d{13}$/.test(text) && !checkInput(entry, text).ok) {
+  const main = withoutAddOn(entry, text);
+  if (entry.zxing === 'EAN13' && /^\d{13}$/.test(main) && !checkInput(entry, main).ok) {
     return { format: 'ean13', text, options };
   }
   return { format: code.format, text, options };

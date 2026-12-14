@@ -9,7 +9,7 @@ import type { MenuItem } from './Menu';
 import { NativeMenu } from './NativeMenu';
 import { SectionTitle } from './SectionTitle';
 import { Txt } from './Txt';
-import { font, radii, spacing, typography, useTheme } from './theme';
+import { font, groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from './theme';
 
 export function GroupedSection({
   title,
@@ -25,14 +25,24 @@ export function GroupedSection({
   return (
     <View style={styles.section}>
       {title ? <SectionTitle title={title} /> : null}
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        {rows.map((row, i) => (
-          <Fragment key={row.key ?? i}>
-            {i > 0 && <View style={[styles.separator, { backgroundColor: colors.separator }]} />}
-            {row}
-          </Fragment>
-        ))}
-      </View>
+      {groupedList.segmented ? (
+        <View style={[styles.card, styles.segmentedCard]}>
+          {rows.map((row, i) => (
+            <View key={row.key ?? i} style={[styles.listSegment, { backgroundColor: colors.card }]}>
+              {row}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={[styles.card, { backgroundColor: colors.card }]}>
+          {rows.map((row, i) => (
+            <Fragment key={row.key ?? i}>
+              {i > 0 && <View style={[styles.separator, { backgroundColor: colors.separator }]} />}
+              {row}
+            </Fragment>
+          ))}
+        </View>
+      )}
       {footer ? (
         <Text style={[typography.secondary, styles.footer, { color: colors.secondaryText }]}>
           {footer}
@@ -81,11 +91,13 @@ export function NavRow({
   onPress(): void;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors.controlFill);
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.controlFill }]}
+      {...press.ripple}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: press.pressedFill }]}
     >
       <Text style={[typography.body, styles.label, { color: colors.text }]}>{label}</Text>
       {value ? (
@@ -118,6 +130,7 @@ export function MenuRow<T extends string>({
   valueLabel?: string;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors.controlFill);
   const current = valueLabel ?? options.find((o) => o.value === value)?.label ?? '';
   const items: MenuItem[] = options.map((o) => ({
     label: o.label,
@@ -146,10 +159,8 @@ export function MenuRow<T extends string>({
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${current}`}
             onPress={open}
-            style={({ pressed }) => [
-              styles.row,
-              pressed && { backgroundColor: colors.controlFill },
-            ]}
+            {...press.ripple}
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: press.pressedFill }]}
           >
             {content}
           </Pressable>
@@ -193,15 +204,17 @@ export function ActionRow({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors.controlFill);
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
+      {...press.ripple}
       style={({ pressed }) => [
         styles.row,
         disabled && styles.disabled,
-        pressed && { backgroundColor: colors.controlFill },
+        pressed && { backgroundColor: press.pressedFill },
       ]}
     >
       <Text
@@ -324,11 +337,13 @@ const styles = StyleSheet.create({
     borderRadius: radii.groupedCard,
     overflow: 'hidden',
   },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  segmentedCard: { gap: groupedList.rowGap },
+  listSegment: { borderRadius: groupedList.innerRadius, overflow: 'hidden' },
+  separator: { height: StyleSheet.hairlineWidth, marginHorizontal: spacing.rowPadding },
   footer: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 7, lineHeight: 18 },
   row: {
-    minHeight: 48,
-    paddingHorizontal: 16,
+    minHeight: spacing.rowMinHeight,
+    paddingHorizontal: spacing.rowPadding,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -336,7 +351,7 @@ const styles = StyleSheet.create({
   },
   label: { flex: 1 },
   disabled: { opacity: 0.4 },
-  segmentRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  segmentRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },
   segment: {
     flex: 1,

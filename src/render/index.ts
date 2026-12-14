@@ -19,7 +19,7 @@
  */
 export { CodeImage, StoredCodeImage } from './CodeImage';
 export type { CodeImageProps, StoredCodeImageProps } from './useCodeRender';
-export { renderCached } from './cache';
+export { renderCached, renderForDisplay } from './cache';
 export { codeBox, type CodeBox } from './layout';
 export { exportBytes, exportCode, printCode, shareCode } from './export';
 export {

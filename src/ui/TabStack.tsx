@@ -16,8 +16,11 @@ export const NATIVE_HEADER = Platform.OS !== 'web';
  * top app bar sits on the screen colour.
  */
 export function useNativeHeaderOptions(): NativeStackNavigationOptions {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   return {
+    // The bar's glass, buttons and search field take light or dark from this, not from the
+    // system: left out, they stay light under a dark screen.
+    headerUserInterfaceStyle: scheme,
     headerShadowVisible: false,
     headerTintColor: colors.text,
     headerTitleStyle: { color: colors.text },

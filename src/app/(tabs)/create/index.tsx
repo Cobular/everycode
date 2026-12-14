@@ -17,7 +17,9 @@ import {
   startFormats,
 } from '@/core';
 import { SectionHeader, Separator } from '@/create/controls';
+import { Button } from '@/ui/Button';
 import { TypeIcon } from '@/create/TypeIcon';
+import { rememberCodes } from '@/data/codeMemory';
 import { useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
 import { useLibraryLock } from '@/lock/LibraryLock';
 import { CodeImage, StoredCodeImage } from '@/render';
@@ -34,6 +36,7 @@ const rows = <T,>(list: readonly T[], n: number): T[][] =>
 
 /** Room above the large title, where a navigation bar would sit. */
 const TOP_CLEARANCE = 44;
+const TILE_PADDING = 12;
 
 /** Room for the floating tab bar (DESIGN.md, "Glass"). */
 const BOTTOM_CLEARANCE = Platform.select({
@@ -50,7 +53,12 @@ function useRecentCreated(): Code[] {
     let cancelled = false;
     store
       .listCodes({ filter: 'created', sort: 'recent', limit: RECENT_LIMIT * 2 })
-      .then((r) => !cancelled && setCodes(recentCreated(r.codes)))
+      .then((r) => {
+        if (cancelled) return;
+        const recent = recentCreated(r.codes);
+        rememberCodes(recent);
+        setCodes(recent);
+      })
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -99,7 +107,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
         </Text>
       )}
 
-      <SectionHeader title="Start with a data type" first />
+      <SectionHeader title="Start with a data type" first inset={spacing.screenMargin} />
       <View style={styles.grid}>
         {rows(DATA_TYPES, 3).map((row, r) => (
           <View key={r} style={styles.gridRow}>
@@ -131,7 +139,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
         ))}
       </View>
 
-      <SectionHeader title="Start with a format" />
+      <SectionHeader title="Start with a format" inset={spacing.screenMargin} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -160,6 +168,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                 options={{ quietZone: false }}
                 width={76}
                 height={52}
+                lazy
               />
             </View>
             <Txt variant="footnote" numberOfLines={1}>
@@ -183,11 +192,11 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
 
       {recent.length > 0 && !lock.locked ? (
         <>
-          <SectionHeader title="Made recently" />
+          <SectionHeader title="Made recently" inset={spacing.screenMargin} />
           <View style={[styles.card, { backgroundColor: colors.card }]}>
             {recent.map((code, i) => (
               <View key={code.id}>
-                {i > 0 && <Separator inset={72} />}
+                {i > 0 && <Separator inset={spacing.rowPadding + 46 + 12} />}
                 <View style={styles.recentRow}>
                   <Pressable
                     accessibilityRole="button"
@@ -210,6 +219,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                         options={{ ...code.renderOptions, quietZone: false }}
                         width={36}
                         height={36}
+                        lazy
                       />
                     </View>
                     <View style={styles.flex}>
@@ -219,28 +229,16 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                       </Txt>
                     </View>
                   </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Duplicate ${displayName(code)}`}
-                    hitSlop={8}
+                  <Button
+                    label="Duplicate"
+                    variant="plain"
                     onPress={() =>
                       router.push({
                         pathname: '/editor',
                         params: editorParams({ kind: 'duplicate', id: code.id }),
                       })
                     }
-                  >
-                    {({ pressed }) => (
-                      <Text
-                        style={[
-                          typography.button,
-                          { color: colors.accentText, opacity: pressed ? 0.5 : 1 },
-                        ]}
-                      >
-                        Duplicate
-                      </Text>
-                    )}
-                  </Pressable>
+                  />
                 </View>
               </View>
             ))}
@@ -261,7 +259,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: radii.tile,
     paddingTop: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: TILE_PADDING,
     paddingBottom: 10,
     justifyContent: 'space-between',
     alignItems: 'flex-start',

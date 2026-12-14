@@ -9,7 +9,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
 import { SettingsProvider } from '@/settings/SettingsProvider';
+import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { useTheme } from '@/ui/theme';
+import { ThemeProvider } from '@/ui/ThemeProvider';
 import { useIsWide } from '@/wide/useIsWide';
 
 // Dev builds only: the zxing test sheet ("zxing test sheet" in the Expo dev menu; a corner
@@ -21,6 +23,7 @@ const ZxingDevSheet: ComponentType | null = __DEV__
 
 function RootStack() {
   const { scheme, colors } = useTheme();
+  const header = useNativeHeaderOptions();
   // Scan is dark in both modes, so its status bar is always light.
   // Show code is white in both modes, so its status bar is always dark.
   const pathname = usePathname();
@@ -53,7 +56,11 @@ function RootStack() {
                 }
           }
         />
-        <Stack.Screen name="code/[id]" />
+        <Stack.Screen
+          name="code/[id]"
+          // The header is part of the screen from its first frame, not added once Detail renders.
+          options={NATIVE_HEADER ? { ...header, headerShown: true, title: '' } : undefined}
+        />
         <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
         <Stack.Screen
           name="show/[id]"
@@ -74,11 +81,13 @@ export default function RootLayout() {
       {/* Native keyboard tracking for the screens with text fields (KeyboardScrollView). */}
       <KeyboardProvider>
         <SettingsProvider>
-          <StoreProvider>
-            <LibraryLockProvider>
-              <RootStack />
-            </LibraryLockProvider>
-          </StoreProvider>
+          <ThemeProvider>
+            <StoreProvider>
+              <LibraryLockProvider>
+                <RootStack />
+              </LibraryLockProvider>
+            </StoreProvider>
+          </ThemeProvider>
         </SettingsProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

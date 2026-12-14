@@ -1,5 +1,6 @@
 // Small controls shared by Create, the Editor and the Format picker: section headers, cards,
 // segmented switches, choice chips, pills and the top-bar capsules (DESIGN.md, "Visual system").
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import {
@@ -13,12 +14,32 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { GlassSurface } from '@/ui/GlassButton';
 import { SegmentedControl } from '@/ui/grouped';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
 
-export function SectionHeader({ title, first = false }: { title: string; first?: boolean }) {
-  return <SectionTitle title={title} style={[styles.sectionHeader, first && { paddingTop: 18 }]} />;
+export function SectionHeader({
+  title,
+  first = false,
+  inset,
+}: {
+  title: string;
+  first?: boolean;
+  /** How far in from the screen edge. Create's headers all start at the tiles' left edge, so
+   * the screen has one left edge. */
+  inset?: number;
+}) {
+  return (
+    <SectionTitle
+      title={title}
+      style={[
+        styles.sectionHeader,
+        first && { paddingTop: 18 },
+        inset !== undefined && { paddingHorizontal: inset },
+      ]}
+    />
+  );
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -26,10 +47,15 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[styles.card, { backgroundColor: colors.card }, style]}>{children}</View>;
 }
 
-export function Separator({ inset = 16 }: { inset?: number }) {
+export function Separator({ inset = spacing.rowPadding }: { inset?: number }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.separator, { marginLeft: inset, backgroundColor: colors.separator }]} />
+    <View
+      style={[
+        styles.separator,
+        { marginLeft: inset, marginRight: spacing.rowPadding, backgroundColor: colors.separator },
+      ]}
+    />
   );
 }
 
@@ -151,6 +177,9 @@ export function BarButton({
   );
 }
 
+/** iOS 26: the Editor's own controls are Liquid Glass, as the system's buttons are. */
+export const LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
+
 /** A capsule action under the Editor's form (Share, Print, Save as copy). */
 export function CapsuleButton({
   children,
@@ -167,7 +196,7 @@ export function CapsuleButton({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const content =
     typeof children === 'string' ? (
       <Text
@@ -179,6 +208,31 @@ export function CapsuleButton({
     ) : (
       children
     );
+  // iOS 26: the capsule is Liquid Glass, as the system's own buttons are.
+  if (LIQUID_GLASS) {
+    const surface = (
+      <GlassSurface
+        tone={scheme}
+        interactive={!!onPress && !disabled}
+        style={[styles.capsule, styles.glassCapsule, disabled && styles.disabled, style]}
+      >
+        {content}
+      </GlassSurface>
+    );
+    if (!onPress) return surface;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled }}
+        onPress={onPress}
+        disabled={disabled}
+        style={styles.glassPress}
+      >
+        {surface}
+      </Pressable>
+    );
+  }
   if (!onPress) {
     return (
       <View
@@ -310,6 +364,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 8,
   },
+  // GlassSurface rounds to a top-bar button; the capsule keeps its own height and ends.
+  glassCapsule: { borderRadius: radii.capsule, alignSelf: 'stretch' },
+  glassPress: { flex: 1, flexDirection: 'row' },
   capsuleText: typography.button,
   disabled: { opacity: 0.4 },
 });

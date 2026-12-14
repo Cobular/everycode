@@ -1,6 +1,7 @@
 # Design
 
-> Locked 1 December 2026; revised 1 December 2026 for native controls (see "Native
+> Locked 1 December 2026; revised 1 December 2026 for native controls and 13 December 2026
+> for native lists, buttons and Material 3 Expressive shape on Android (see "Native
 > first"). Visual reference: the Everycode design canvas (claude.ai artifact
 > `WntRvMbSm9jAHkHuHA7VLE`). Every code drawn on the canvas is real and scannable. Where
 > this file and the canvas disagree, this file wins. The canvas draws iOS in HTML, so its
@@ -9,7 +10,7 @@
 
 ## Native first
 
-The app should feel like it was built for the platform it runs on. Three rules:
+The app should feel like it was built for the platform it runs on. Four rules:
 
 1. **Chrome is native.** Headers, toolbar buttons, search fields, menus, segmented
    controls, switches, sheets and tab bars are the platform's own components, never
@@ -17,7 +18,13 @@ The app should feel like it was built for the platform it runs on. Three rules:
    Material 3 Expressive. This file names chrome by component, not by pixel size.
 2. **Type follows each platform's standard scale**, including the user's text size
    (Dynamic Type on iOS, font scale on Android). Web uses the iOS scale.
-3. **Quiet by default.** One filled button per screen at most. The accent tints
+3. **Controls and lists are native too.** Buttons are the platform's own (SwiftUI on iOS,
+   in Liquid Glass on iOS 26; Material 3 on Android). Screens that are only a
+   grouped list of standard rows (Settings and its sub-screens) are built from the
+   platform's list itself: a SwiftUI Form on iOS, a Material 3 Expressive list on Android.
+   Screens that mix a list with their own content (Detail, the Editor) follow the same
+   list shape per platform. Web draws the iOS look.
+4. **Quiet by default.** One filled button per screen at most. The accent tints
    interactive text and icons; it is not a background for chips, tiles or badges. Plain
    secondary text beats a pill.
 
@@ -29,6 +36,7 @@ native header.
 
 - **Phone:** three tabs in the native tab bar (Liquid Glass on iOS 26, a Material
   navigation bar on Android): **Scan**, **Library**, **Create**. Scan is the launch tab.
+  On iOS 26 the tab bar minimises as a list scrolls down and returns on the way back up.
 - **Headers:** Library and Create have a native large-title header that collapses on
   scroll. Detail, the Editor, the Format picker and Settings use the native header with
   toolbar buttons. Scan and Show code have no header.
@@ -88,13 +96,20 @@ from the surface roles, the accent from `primary`, tints from `primaryContainer`
 the selected tab). At most one filled accent button per screen, for the main action.
 Everything else is a plain or tinted button. No accent-filled chips, tiles or badges.
 
-**Shape.** Grouped cards 20 radius, hero cards 24, code thumbnails 10, tiles 20. Buttons
-are capsules on iOS and web, Material shapes on Android. Grouped cards sit 20 from the
-screen edge on iOS and web (16 on Android), rows pad their text 16 in, and section
-headers and footers line up with the row text. Native components keep their own shapes.
+**Shape.** Custom lists take their measurements from the platform's own list, so they
+sit beside native ones (Settings) without a seam. iOS and web: grouped and hero cards 26
+radius, cards 16 from the screen edge, rows 52 tall with text 20 in, and hairlines inset
+20 at both ends. Android is Material 3 Expressive's segmented list: each row is its own
+surface, 2 apart, with 4 inner corners and 20 on the list's outer corners (Material's
+spec says 16; 20 matches the native list Settings uses), no hairlines, a ripple on press,
+rows 56 tall with text 16 in, cards 16 from the screen edge, hero cards 28. Code
+thumbnails 10, tiles 20. Buttons are capsules on iOS and web, Material shapes on Android.
+Section headers and footers line up with the row text. Native components keep their own
+shapes.
 
-**Glass.** Native chrome provides it. On the camera, controls are Liquid Glass on iOS 26
-and dark blur (`rgba(40,40,44,0.55)`) elsewhere.
+**Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button, the
+Editor's export capsules and the scan result sheet. Before iOS 26, camera controls are a
+dark blur (`rgba(40,40,44,0.55)`) and buttons are the system's bordered styles.
 
 **Icons.** SF Symbols on iOS, Material Symbols on Android, and a matching outline set
 drawn in the style of SF Symbols on web.
@@ -102,6 +117,14 @@ drawn in the style of SF Symbols on web.
 **Copy.** Minimal. No explanatory footnotes; a label should explain itself. A code's
 secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 `Code 128 · Text · created`.
+
+## Speed
+
+- A screen opens with its content in its first frame. Detail shows the code its list
+  already loaded; it never pushes blank and fills in.
+- A code is drawn once, however many places and sizes show it. List thumbnails draw
+  after their row appears, one at a time, so scrolling and transitions keep their frames.
+- Screen transitions are the platform's own (the iOS push; Android's system transition).
 
 ## Dark mode
 
@@ -116,21 +139,26 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 ### Scan
 
 - The camera fills the screen. Every code in frame gets a rounded outline with a small
-  `<format> · <type>` chip above it.
+  `<format> · <type>` chip above it. An outline fades in when its code is first read
+  and glides to each new reading, so it follows the code instead of jumping.
 - **Top bar:** torch on the left; an "All formats" filter in the middle; scan from a
   photo on the right.
 - **Above the result card:** a Batch toggle on the left; zoom (.5 / 1× / 2) on the
-  right.
-- **Result sheet** (single mode): a native sheet (SwiftUI on iOS, Material 3 on
-  Android) rises over the camera when a code is read and sizes to its content. The
-  camera keeps scanning behind it, and on iOS the frame stays tappable. It shows:
+  right. Pinch the frame to zoom, as in the system camera.
+- **Result sheet** (single mode): rises over the camera when a code is read and sizes to
+  its content. The camera keeps scanning, and the frame and the controls stay usable. On
+  iOS it is a native SwiftUI sheet, in Liquid Glass on iOS 26, following the theme (opaque
+  white before iOS 26). On Android it is a card docked above the navigation
+  bar: Material's bottom sheet is modal and would block the camera and the Batch and zoom
+  controls. It shows:
   - the type's icon, the code's name and `<format> · <type>`
   - the type's actions, which change with the content: the main one is the screen's
     one filled button (Join for Wi-Fi, Open for links, Add for contacts), then up to
     two plain ones (Copy password, Copy link…) and Details
   - a footer line "Saved to Library · Add label".
-  Swipe it down to dismiss; the next code brings it back. The Batch toggle and zoom
-  ride just above it.
+  Swipe it down and it stays down, as a pill above the tab bar naming the code; tap the
+  pill (or a code in the frame) to bring it back. Codes read meanwhile wait behind the
+  pill instead of raising the sheet. The Batch toggle and zoom ride just above it.
 - **Batch mode:** the sheet becomes a running tray ("Batch · 4 codes") listing each code
   with its format and a repeat counter (×3), plus Done.
 - **Several codes in frame** (single mode): each code gets a numbered outline, and the
@@ -226,6 +254,9 @@ in order:
 - **Name:** empty by default, with the automatic name shown as the placeholder.
 - **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
   WEP · None), Hidden network.
+- **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
+  the compact picker in the row on iOS, Material's date and time dialogs on Android. An
+  empty date shows "Add". Web keeps a text field. Number-only fields get the number pad.
 - **Symbol:**
   - Format (opens the format picker, filtered to formats that can carry this data)
   - Error correction (L / M / Q / H, with its recovery percentage)
@@ -253,7 +284,8 @@ in order:
 
 ### Settings (sheet)
 
-- Native header with a Done button; native switches and segmented controls.
+- Native header with a Done button, over the platform's own grouped list (a SwiftUI Form on
+  iOS, a Material 3 Expressive list on Android) with native switches and pickers.
 - **Scanning:**
   - Save every scan
   - Merge repeat scans
@@ -265,7 +297,7 @@ in order:
 - **Creating:** Add quiet zone. There is no default format: each data type starts in
   its natural format (Wi-Fi and links as QR, product numbers as EAN-13), then
   remembers the last format picked for that type.
-- **Appearance:** Theme (System / Light / Dark).
+- **Appearance:** Theme (System / Light / Dark), a native menu picker.
 - **Privacy:** Lock library with Face ID, with the footer "Everything stays on this
   device. No account, no analytics, no network calls."
 - **Library:** Export library…, Import…, Delete all codes… (destructive).

@@ -1,15 +1,7 @@
 // Detail 4 and 5 (DESIGN.md): the raw text with the parser's fields highlighted and hidden
 // characters made visible, and the bytes as hex, Base64 or binary.
 import { useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  type TextStyle,
-  View,
-} from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, type TextStyle, View } from 'react-native';
 
 import {
   binaryBytesPerRow,
@@ -23,7 +15,8 @@ import {
 import { SegmentedControl } from '@/ui/grouped';
 import { SelectableText } from '@/ui/SelectableText';
 import { SectionTitle } from '@/ui/SectionTitle';
-import { emphasized, font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { Button } from '@/ui/Button';
+import { emphasized, font, monoFontFamily, radii, spacing, useTheme } from '@/ui/theme';
 
 const breakAll = Platform.select<TextStyle>({
   web: { wordBreak: 'break-all' } as TextStyle,
@@ -80,14 +73,7 @@ export function TextSection({
             );
           })}
         </SelectableText>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onCopy}
-          hitSlop={6}
-          style={({ pressed }) => [styles.copy, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <Text style={[styles.copyText, { color: colors.accentText }]}>Copy text</Text>
-        </Pressable>
+        <Button label="Copy text" variant="plain" onPress={onCopy} style={styles.copy} />
       </View>
     </View>
   );
@@ -204,11 +190,10 @@ function HexBlock({
 const styles = StyleSheet.create({
   header: { paddingTop: 20 },
   card: { marginHorizontal: spacing.screenMargin, borderRadius: radii.groupedCard },
-  padded: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  padded: { paddingHorizontal: spacing.rowPadding, paddingVertical: 14, gap: 10 },
   raw: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
-  copy: { alignSelf: 'flex-end', paddingVertical: 4 },
-  copyText: typography.button,
-  bytesCard: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14, gap: 12 },
+  copy: { alignSelf: 'flex-end' },
+  bytesCard: { paddingHorizontal: spacing.rowPadding, paddingTop: 12, paddingBottom: 14, gap: 12 },
   measure: { position: 'absolute', opacity: 0, left: 0, top: 0 },
   rows: { gap: 3 },
   hexRow: { flexDirection: 'row' },

@@ -23,7 +23,7 @@ export default function TabsLayout() {
   if (wide) return <WideShell initialPath={lastTab.current} />;
   if (Platform.OS === 'web') return <WebTabs scanning={pathname === '/'} />;
   return (
-    <NativeTabs tintColor={colors.accentText}>
+    <NativeTabs tintColor={colors.accentText} minimizeBehavior="onScrollDown">
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Scan</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="barcode.viewfinder" md="qr_code_scanner" />

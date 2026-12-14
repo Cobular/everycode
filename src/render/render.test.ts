@@ -1,7 +1,9 @@
 import { buildCreatedCode, latin1Decode, scannedCodeFields, utf8Decode, type Code } from '@/core';
 import { GS1_128_SCAN, WIFI_SCAN } from '@/core/test-fixtures';
 
-import { renderCached, renderKey } from './cache';
+import { renderCode } from '@/core';
+
+import { peekDisplay, renderCached, renderForDisplay, renderKey, renderLater } from './cache';
 import { exportBytes, exportCode, printCode, shareCode } from './export';
 import { exportFilename, exportSourceFromCode, printHtml } from './export-shared';
 import { codeBox } from './layout';
@@ -79,6 +81,72 @@ describe('renderCached', () => {
     expect(renderKey({ format: 'qr', text: '', bytes: Uint8Array.from([255, 0]) })).toContain(
       'FF00'
     );
+  });
+});
+
+describe('renderForDisplay', () => {
+  const GTIN = '5901234123457';
+  const BOARDING = 'M1DESMARAIS/LUC       EABC123 YULFRAAC 0834 326J001A0025 100';
+
+  it('crops the quiet zone off the one drawing instead of drawing again', () => {
+    for (const [format, text] of [
+      ['qr', WIFI],
+      ['ean13', GTIN],
+      ['pdf417', BOARDING],
+    ] as const) {
+      const full = renderForDisplay({ format, text });
+      const cropped = renderForDisplay({ format, text, options: { quietZone: false } });
+      const direct = renderCode({ format, text, options: { quietZone: false } });
+      if (!full.ok || !cropped.ok || !direct.ok) throw new Error(`${format} did not draw`);
+      // The same size as drawing it without a quiet zone, from the same paths as the full one.
+      expect([cropped.width, cropped.height]).toEqual([direct.width, direct.height]);
+      expect(cropped.width).toBeLessThan(full.width);
+      const paths = (svg: string) => svg.slice(svg.indexOf('<path'));
+      expect(paths(cropped.svg)).toBe(paths(full.svg));
+      const pad = (full.width - cropped.width) / 2;
+      expect(cropped.svg).toContain(`viewBox="${pad} `);
+    }
+  });
+
+  it('shares one drawing between quiet zone on, off and unset', () => {
+    const text = 'https://everycode.example/shared';
+    const unset = renderForDisplay({ format: 'qr', text, options: {} });
+    const on = renderForDisplay({ format: 'qr', text, options: { quietZone: true } });
+    expect(on).toBe(unset);
+    expect(peekDisplay({ format: 'qr', text, options: { quietZone: false } })).toBeUndefined();
+  });
+
+  it('keeps a failure as it is', () => {
+    const bad = renderForDisplay({ format: 'ean13', text: 'abc', options: { quietZone: false } });
+    expect(bad.ok).toBe(false);
+  });
+});
+
+describe('renderLater', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('draws after the current work, once for every tile waiting on the same code', () => {
+    const input = { format: 'code128', text: 'LATER-0001', options: { quietZone: false } };
+    const a = jest.fn();
+    const b = jest.fn();
+    renderLater(input, a);
+    renderLater({ ...input }, b);
+    expect(peekDisplay(input)).toBeUndefined();
+    expect(a).not.toHaveBeenCalled();
+    jest.runAllTimers();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledWith(a.mock.calls[0][0]);
+    expect(peekDisplay(input)).toBe(a.mock.calls[0][0]);
+  });
+
+  it('skips a tile that went away before its turn', () => {
+    const input = { format: 'code128', text: 'LATER-0002' };
+    const done = jest.fn();
+    renderLater(input, done)();
+    jest.runAllTimers();
+    expect(done).not.toHaveBeenCalled();
+    expect(peekDisplay(input)).toBeUndefined();
   });
 });
 
