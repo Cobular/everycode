@@ -816,7 +816,7 @@ function FieldShell({
     );
   }
   return (
-    <View style={[styles.row, styles.fieldRow]}>
+    <View style={[styles.row, styles.fieldRow, fitLabel && styles.pickerRow]}>
       <Text
         style={[
           typography.body,
@@ -883,6 +883,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fieldRow: { gap: 12, paddingRight: 8 },
+  // A picker has no padding of its own, as a text field does: it ends where the switches do.
+  pickerRow: { paddingRight: spacing.rowPadding },
   fieldLabel: { width: 128, flexShrink: 0 },
   fitLabel: { flexShrink: 0 },
   inlineInput: { flex: 1, minWidth: 0, textAlign: 'right', minHeight: 36, paddingRight: 8 },
