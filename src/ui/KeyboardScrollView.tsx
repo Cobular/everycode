@@ -6,6 +6,7 @@
 // into view itself.
 import { type Ref, useCallback, useEffect, useRef } from 'react';
 import type { ScrollViewProps } from 'react-native';
+import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewProps,
@@ -13,6 +14,7 @@ import {
   KeyboardEvents,
   useFocusedInputHandler,
 } from 'react-native-keyboard-controller';
+import Reanimated from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 /** Room between the top of the keyboard and the line being typed. */
@@ -73,7 +75,18 @@ export function KeyboardScrollView({ ref, ...props }: KeyboardScrollViewProps) {
   );
 }
 
-/** A list's `renderScrollComponent`, so rows under the keyboard can still be scrolled to. */
+// A list's rows swipe with a gesture-handler pan. On Android a plain ScrollView taking the touch
+// no longer cancels it, so a scroll that drifts sideways opened a row (#46). Scrolling through
+// gesture handler's ScrollView lets the list and the swipe arbitrate: whichever starts wins.
+// (The cast: the prop is typed as a forwardRef component; this one takes `ref` as a prop.)
+const GestureAnimatedScrollView = Reanimated.createAnimatedComponent(
+  GestureScrollView
+) as NonNullable<KeyboardAwareScrollViewProps['ScrollViewComponent']>;
+
+/**
+ * A list's `renderScrollComponent`: rows under the keyboard can still be scrolled to, and
+ * swipeable rows don't take over the list's scrolling.
+ */
 export function renderKeyboardScrollView(props: ScrollViewProps) {
-  return <KeyboardScrollView {...props} />;
+  return <KeyboardScrollView {...props} ScrollViewComponent={GestureAnimatedScrollView} />;
 }

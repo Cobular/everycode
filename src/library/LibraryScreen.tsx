@@ -3,8 +3,7 @@
 // then month. Web and the wide layout's list pane draw their own bar.
 import { Stack, useRouter } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import { type ScrollViewProps, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
+import { SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -33,11 +32,6 @@ import { Txt } from '@/ui/Txt';
 
 import { EmptyLibrary } from './EmptyLibrary';
 import { LibraryRow } from './LibraryRow';
-
-// The rows' swipe is a gesture-handler pan. On Android a plain ScrollView taking the touch no
-// longer cancels it, so a scroll that drifts sideways opened a row (#46). Scrolling through
-// gesture handler's ScrollView lets the list and the swipe arbitrate: whichever starts wins.
-const renderScrollComponent = (props: ScrollViewProps) => <GestureScrollView {...props} />;
 
 /** The library's search field, which the wide layout focuses on ⌘F. */
 export type SearchInput = ComponentRef<typeof TextInput>;
@@ -484,12 +478,12 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
         ref={listRef}
         nativeID={pane ? LIBRARY_LIST_ID : undefined}
         sections={sections}
-        renderScrollComponent={renderScrollComponent}
         onScrollToIndexFailed={() => {}}
         keyExtractor={(c) => c.id}
         ListHeaderComponent={header}
         stickySectionHeadersEnabled={false}
-        // Search results under the keyboard can still be scrolled up into view.
+        // Search results under the keyboard can still be scrolled up into view, and a scroll
+        // that drifts sideways doesn't open a row.
         renderScrollComponent={renderKeyboardScrollView}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
