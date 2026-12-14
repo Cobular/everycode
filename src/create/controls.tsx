@@ -177,7 +177,8 @@ export function BarButton({
   );
 }
 
-const LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
+/** iOS 26: the Editor's own controls are Liquid Glass, as the system's buttons are. */
+export const LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
 /** A capsule action under the Editor's form (Share, Print, Save as copy). */
 export function CapsuleButton({

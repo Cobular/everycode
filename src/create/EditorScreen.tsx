@@ -84,8 +84,10 @@ import {
   SectionHeader,
   Segmented,
   Separator,
+  LIQUID_GLASS,
 } from './controls';
 import { useToolbarIcons } from '@/ui/toolbarIcon';
+import { GlassSurface } from '@/ui/GlassButton';
 import { Txt } from '@/ui/Txt';
 
 import { DateField, HAS_DATE_PICKER } from './DateField';
@@ -479,7 +481,7 @@ function SymbolOptions({
   update(fn: (s: EditorState) => EditorState): void;
 }) {
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const ec = errorCorrectionChoices(state.format);
   const sizes = sizeChoices(state.format);
   const rendered = useMemo(() => renderCached(renderInput(state)), [state]);
@@ -570,14 +572,27 @@ function SymbolOptions({
                 onPress={() => update((s) => setColors(s, p.bar, p.background))}
                 style={[styles.swatchRing, { borderColor: on ? colors.accentText : 'transparent' }]}
               >
-                <View
-                  style={[
-                    styles.swatch,
-                    { backgroundColor: `#${p.background}`, borderColor: colors.separator },
-                  ]}
-                >
-                  <View style={[styles.swatchDot, { backgroundColor: `#${p.bar}` }]} />
-                </View>
+                {LIQUID_GLASS ? (
+                  <GlassSurface tone={scheme} interactive style={styles.swatchGlass}>
+                    <View
+                      style={[
+                        styles.swatch,
+                        { backgroundColor: `#${p.background}`, borderColor: colors.separator },
+                      ]}
+                    >
+                      <View style={[styles.swatchDot, { backgroundColor: `#${p.bar}` }]} />
+                    </View>
+                  </GlassSurface>
+                ) : (
+                  <View
+                    style={[
+                      styles.swatch,
+                      { backgroundColor: `#${p.background}`, borderColor: colors.separator },
+                    ]}
+                  >
+                    <View style={[styles.swatchDot, { backgroundColor: `#${p.bar}` }]} />
+                  </View>
+                )}
               </Pressable>
             );
           })}
@@ -652,7 +667,7 @@ function Field({
   state: EditorState;
   onChange(value: string | boolean): void;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const [revealed, setRevealed] = useState(false);
   const value = state.fields[spec.key];
 
@@ -772,12 +787,22 @@ function Field({
           accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
           onPress={() => onChange(toggleSign(text))}
           hitSlop={6}
-          style={({ pressed }) => [
-            styles.signKey,
-            { backgroundColor: colors.controlFill, opacity: pressed ? 0.6 : 1 },
-          ]}
+          style={({ pressed }) =>
+            LIQUID_GLASS
+              ? styles.signKeyGlass
+              : [
+                  styles.signKey,
+                  { backgroundColor: colors.controlFill, opacity: pressed ? 0.6 : 1 },
+                ]
+          }
         >
-          <Text style={[typography.body, { color: colors.text }]}>±</Text>
+          {LIQUID_GLASS ? (
+            <GlassSurface tone={scheme} interactive style={styles.signKeySurface}>
+              <Text style={[typography.body, { color: colors.text }]}>±</Text>
+            </GlassSurface>
+          ) : (
+            <Text style={[typography.body, { color: colors.text }]}>±</Text>
+          )}
         </Pressable>
       ) : null}
       {spec.kind === 'secret' ? (
@@ -899,6 +924,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  signKeyGlass: { marginLeft: 8 },
+  signKeySurface: { minWidth: 36, height: 30, borderRadius: 15 },
   stackRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   labelLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   bleed: { marginHorizontal: -spacing.rowPadding },
@@ -921,6 +948,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  swatchGlass: { width: 28, height: 28, borderRadius: 14 },
   swatchDot: { width: 12, height: 12, borderRadius: 6 },
   inlineProblem: { paddingHorizontal: spacing.rowPadding, paddingBottom: 10 },
   payloadCard: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
