@@ -3,7 +3,16 @@
 // then month. Web and the wide layout's list pane draw their own bar.
 import { Stack, useRouter } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import { SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  type ScrollViewProps,
+  SectionList,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -21,7 +30,11 @@ import { useOpenSettings } from '@/settings/navigation';
 import { confirm, notify } from '@/ui/dialogs';
 import { hapticSelection, hapticWarning } from '@/ui/haptics';
 import { Icon } from '@/ui/Icon';
-import { renderKeyboardScrollView } from '@/ui/KeyboardScrollView';
+import {
+  KeyboardScrollView,
+  type KeyboardScrollViewProps,
+  renderKeyboardScrollView,
+} from '@/ui/KeyboardScrollView';
 import { MenuButton, type MenuItem } from '@/ui/Menu';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
@@ -33,6 +46,21 @@ import { Txt } from '@/ui/Txt';
 
 import { EmptyLibrary } from './EmptyLibrary';
 import { LibraryRow } from './LibraryRow';
+
+// The list's scroll view. Search results under the keyboard can still be scrolled up into view
+// (KeyboardScrollView). The rows' swipe is a gesture-handler pan: on Android a plain ScrollView
+// taking the touch no longer cancels it, so a scroll that drifts sideways opened a row (#46).
+// Scrolling through gesture handler's ScrollView there lets the list and the swipe arbitrate:
+// whichever starts wins.
+const renderScrollComponent =
+  Platform.OS === 'android'
+    ? (props: ScrollViewProps) => (
+        <KeyboardScrollView
+          {...props}
+          ScrollViewComponent={GestureScrollView as KeyboardScrollViewProps['ScrollViewComponent']}
+        />
+      )
+    : renderKeyboardScrollView;
 
 /** The library's search field, which the wide layout focuses on ⌘F. */
 export type SearchInput = ComponentRef<typeof TextInput>;
@@ -484,8 +512,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
       keyExtractor={(c) => c.id}
       ListHeaderComponent={header}
       stickySectionHeadersEnabled={false}
-      // Search results under the keyboard can still be scrolled up into view.
-      renderScrollComponent={renderKeyboardScrollView}
+      renderScrollComponent={renderScrollComponent}
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
