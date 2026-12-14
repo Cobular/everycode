@@ -474,55 +474,69 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
 
   const sections = (data?.groups ?? []).map((g) => ({ title: g.title, data: g.items }));
 
+  const list = (
+    <SectionList
+      ref={listRef}
+      style={{ backgroundColor: colors.background }}
+      nativeID={pane ? LIBRARY_LIST_ID : undefined}
+      sections={sections}
+      onScrollToIndexFailed={() => {}}
+      keyExtractor={(c) => c.id}
+      ListHeaderComponent={header}
+      stickySectionHeadersEnabled={false}
+      // Search results under the keyboard can still be scrolled up into view.
+      renderScrollComponent={renderKeyboardScrollView}
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
+      contentContainerStyle={{ paddingBottom: native ? 24 : insets.bottom + (pane ? 24 : 120) }}
+      renderSectionHeader={({ section }) =>
+        section.title ? (
+          <SectionTitle title={section.title} style={styles.sectionHeader} />
+        ) : (
+          <View style={styles.untitled} />
+        )
+      }
+      renderItem={({ item, index, section }) => (
+        <LibraryRow
+          code={item}
+          now={data?.now ?? new Date()}
+          first={index === 0}
+          last={index === section.data.length - 1}
+          selecting={selecting}
+          selected={selected.has(item.id)}
+          active={!selecting && item.id === activeId}
+          onOpen={open}
+          onShow={show}
+          onToggleSelect={toggleSelect}
+          onStar={(c) => void star(c)}
+          onDelete={(c) => void remove(c)}
+        />
+      )}
+      ListEmptyComponent={
+        data ? (
+          <Txt color={colors.secondaryText} style={styles.noMatches}>
+            No matches
+          </Txt>
+        ) : undefined
+      }
+    />
+  );
+
+  // The list is the screen's own first view on a phone, with no wrapper: iOS collapses the large
+  // title, blurs the bar and minimises the tab bar by tracking that view.
+  if (native) {
+    return (
+      <>
+        {list}
+        {nativeHeader}
+      </>
+    );
+  }
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {nativeHeader}
       {topBar}
-      <SectionList
-        ref={listRef}
-        nativeID={pane ? LIBRARY_LIST_ID : undefined}
-        sections={sections}
-        onScrollToIndexFailed={() => {}}
-        keyExtractor={(c) => c.id}
-        ListHeaderComponent={header}
-        stickySectionHeadersEnabled={false}
-        // Search results under the keyboard can still be scrolled up into view.
-        renderScrollComponent={renderKeyboardScrollView}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
-        contentContainerStyle={{ paddingBottom: native ? 24 : insets.bottom + (pane ? 24 : 120) }}
-        renderSectionHeader={({ section }) =>
-          section.title ? (
-            <SectionTitle title={section.title} style={styles.sectionHeader} />
-          ) : (
-            <View style={styles.untitled} />
-          )
-        }
-        renderItem={({ item, index, section }) => (
-          <LibraryRow
-            code={item}
-            now={data?.now ?? new Date()}
-            first={index === 0}
-            last={index === section.data.length - 1}
-            selecting={selecting}
-            selected={selected.has(item.id)}
-            active={!selecting && item.id === activeId}
-            onOpen={open}
-            onShow={show}
-            onToggleSelect={toggleSelect}
-            onStar={(c) => void star(c)}
-            onDelete={(c) => void remove(c)}
-          />
-        )}
-        ListEmptyComponent={
-          data ? (
-            <Txt color={colors.secondaryText} style={styles.noMatches}>
-              No matches
-            </Txt>
-          ) : undefined
-        }
-      />
+      {list}
     </View>
   );
 }
