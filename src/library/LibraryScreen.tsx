@@ -15,6 +15,7 @@ import {
   type LibrarySort,
 } from '@/core';
 import { exportLibraryFile, importLibraryFile, importSummary } from '@/data/backupActions';
+import { rememberCodes } from '@/data/codeMemory';
 import { notifyLibraryChanged, useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
 import { useOpenSettings } from '@/settings/navigation';
 import { confirm, notify } from '@/ui/dialogs';
@@ -105,7 +106,10 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
     const now = new Date();
     void Promise.all([store.listCodes({ search, filter, sort, now }), store.counts()]).then(
       ([list, counts]) => {
-        if (!cancelled) setData({ groups: list.groups, total: counts.all, now });
+        if (cancelled) return;
+        // Detail opens a code from here in its first frame.
+        rememberCodes(list.groups.flatMap((g) => g.items));
+        setData({ groups: list.groups, total: counts.all, now });
       }
     );
     return () => {

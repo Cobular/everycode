@@ -18,6 +18,7 @@ import {
 } from '@/core';
 import { SectionHeader, Separator } from '@/create/controls';
 import { TypeIcon } from '@/create/TypeIcon';
+import { rememberCodes } from '@/data/codeMemory';
 import { useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
 import { useLibraryLock } from '@/lock/LibraryLock';
 import { CodeImage, StoredCodeImage } from '@/render';
@@ -50,7 +51,12 @@ function useRecentCreated(): Code[] {
     let cancelled = false;
     store
       .listCodes({ filter: 'created', sort: 'recent', limit: RECENT_LIMIT * 2 })
-      .then((r) => !cancelled && setCodes(recentCreated(r.codes)))
+      .then((r) => {
+        if (cancelled) return;
+        const recent = recentCreated(r.codes);
+        rememberCodes(recent);
+        setCodes(recent);
+      })
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -160,6 +166,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                 options={{ quietZone: false }}
                 width={76}
                 height={52}
+                lazy
               />
             </View>
             <Txt variant="footnote" numberOfLines={1}>
@@ -210,6 +217,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                         options={{ ...code.renderOptions, quietZone: false }}
                         width={36}
                         height={36}
+                        lazy
                       />
                     </View>
                     <View style={styles.flex}>

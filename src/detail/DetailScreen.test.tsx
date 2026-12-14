@@ -46,6 +46,8 @@ jest.mock('@/data/StoreProvider', () => ({
   useLibraryRevision: () => 0,
   notifyLibraryChanged: jest.fn(),
 }));
+// The native button is a SwiftUI view; the drawn web one has the same label and press.
+jest.mock('@/ui/Button', () => jest.requireActual('@/ui/Button.web'));
 jest.mock('@/render', () => {
   const { View } = jest.requireActual('react-native');
   return {
