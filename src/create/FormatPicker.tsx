@@ -167,6 +167,7 @@ function FormatRow({
             options={{ quietZone: false }}
             width={46}
             height={34}
+            lazy
             accessibilityLabel={row.name}
           />
         </View>

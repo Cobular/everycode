@@ -152,6 +152,7 @@ export const LibraryRow = memo(function LibraryRow({
               options={NO_QUIET_ZONE}
               width={THUMB - 11}
               height={THUMB - 11}
+              lazy
               accessibilityLabel=""
             />
           </View>

@@ -2,9 +2,11 @@
  * A code drawn on its white tile (iOS and Android): bwip-js SVG through react-native-svg.
  * The web build uses CodeImage.web.tsx, which draws the same SVG inline.
  */
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { type JsxAST, parse, SvgAst } from 'react-native-svg';
+
+import type { RenderResult } from '@/core';
 
 import { useTheme } from '@/ui/theme';
 
@@ -15,11 +17,32 @@ import {
   type StoredCodeImageProps,
 } from './useCodeRender';
 
+// Parsing the SVG text is the slow part of mounting a code, so each drawing is parsed once and
+// its tree reused by every tile that shows it.
+const parsed = new WeakMap<RenderResult, JsxAST | null>();
+
+function svgTree(result: RenderResult): JsxAST | null {
+  if (!result.ok) return null;
+  let ast = parsed.get(result);
+  if (ast === undefined) {
+    ast = parse(result.svg);
+    parsed.set(result, ast);
+  }
+  return ast;
+}
+
 export const CodeImage = memo(function CodeImage(props: CodeImageProps) {
   const { colors } = useTheme();
   const { result, box, label } = useCodeRender(props);
   const { onRender } = props;
-  useEffect(() => onRender?.(result), [onRender, result]);
+  useEffect(() => {
+    if (result) onRender?.(result);
+  }, [onRender, result]);
+  const ast = useMemo(() => (result ? svgTree(result) : null), [result]);
+  const size = useMemo(
+    () => ({ width: box.symbolWidth, height: box.symbolHeight }),
+    [box.symbolWidth, box.symbolHeight]
+  );
   return (
     <View
       accessible
@@ -36,11 +59,11 @@ export const CodeImage = memo(function CodeImage(props: CodeImageProps) {
         props.style,
       ]}
     >
-      {result.ok ? (
-        <SvgXml xml={result.svg} width={box.symbolWidth} height={box.symbolHeight} />
-      ) : (
+      {ast ? (
+        <SvgAst ast={ast} override={size} />
+      ) : result && !result.ok ? (
         (props.fallback ?? null)
-      )}
+      ) : null}
     </View>
   );
 });

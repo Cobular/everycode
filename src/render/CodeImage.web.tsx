@@ -18,9 +18,12 @@ export const CodeImage = memo(function CodeImage(props: CodeImageProps) {
   const { colors } = useTheme();
   const { result, box, label } = useCodeRender(props);
   const { onRender } = props;
-  useEffect(() => onRender?.(result), [onRender, result]);
+  useEffect(() => {
+    if (result) onRender?.(result);
+  }, [onRender, result]);
   const src = useMemo(
-    () => (result.ok ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}` : null),
+    () =>
+      result?.ok ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}` : null,
     [result]
   );
   return (
@@ -47,9 +50,9 @@ export const CodeImage = memo(function CodeImage(props: CodeImageProps) {
           height={box.symbolHeight}
           style={{ display: 'block', width: box.symbolWidth, height: box.symbolHeight }}
         />
-      ) : (
+      ) : result ? (
         (props.fallback ?? null)
-      )}
+      ) : null}
     </View>
   );
 });
