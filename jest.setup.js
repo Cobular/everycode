@@ -8,3 +8,5 @@ jest.mock('react-native-keyboard-controller', () =>
 );
 // react-native-worklets' own stand-in: its native module cannot load under Jest.
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
+// react-native-gesture-handler's own stand-ins for its native module and components.
+require('react-native-gesture-handler/jestSetup');

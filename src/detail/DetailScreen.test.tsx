@@ -35,8 +35,12 @@ jest.mock('expo-router', () => {
   return { useRouter: () => mockRouter, Stack: { Screen: nothing(), Toolbar } };
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
-// The Reanimated babel plugin asks about a `.value` in a style (colors.value) in dev.
-jest.mock('react-native-reanimated', () => ({ getUseOfValueInStyleWarning: () => undefined }));
+// The Reanimated babel plugin asks about a `.value` in a style (colors.value) in dev, and
+// KeyboardScrollView wraps a list's ScrollView when it loads.
+jest.mock('react-native-reanimated', () => ({
+  getUseOfValueInStyleWarning: () => undefined,
+  createAnimatedComponent: <T,>(component: T) => component,
+}));
 jest.mock('./mainAction', () => ({ hasMainAction: () => false, runMainAction: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
