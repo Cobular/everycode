@@ -36,9 +36,7 @@ const rows = <T,>(list: readonly T[], n: number): T[][] =>
 
 /** Room above the large title, where a navigation bar would sit. */
 const TOP_CLEARANCE = 44;
-/** A tile pads its icon and name this far in; the headers above the tiles line up with them. */
 const TILE_PADDING = 12;
-const TILE_TEXT_INSET = spacing.screenMargin + TILE_PADDING;
 
 /** Room for the floating tab bar (DESIGN.md, "Glass"). */
 const BOTTOM_CLEARANCE = Platform.select({
@@ -109,7 +107,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
         </Text>
       )}
 
-      <SectionHeader title="Start with a data type" first inset={TILE_TEXT_INSET} />
+      <SectionHeader title="Start with a data type" first inset={spacing.screenMargin} />
       <View style={styles.grid}>
         {rows(DATA_TYPES, 3).map((row, r) => (
           <View key={r} style={styles.gridRow}>
@@ -141,7 +139,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
         ))}
       </View>
 
-      <SectionHeader title="Start with a format" inset={TILE_TEXT_INSET} />
+      <SectionHeader title="Start with a format" inset={spacing.screenMargin} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

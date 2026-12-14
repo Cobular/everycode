@@ -24,8 +24,8 @@ export function SectionHeader({
 }: {
   title: string;
   first?: boolean;
-  /** How far in from the screen edge, when the content below is not a list: a header lines up
-   * with the text of what it heads. */
+  /** How far in from the screen edge, when the content below is not a list: a header above
+   * tiles starts at the tiles' left edge. */
   inset?: number;
 }) {
   return (
