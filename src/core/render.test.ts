@@ -97,6 +97,25 @@ describe('renderCode', () => {
     });
   });
 
+  it('draws a scanned EAN add-on beside the main symbol', () => {
+    const plain = renderCode({ format: 'isbn', text: '9780062936066' });
+    for (const [format, text] of [
+      ['isbn', '9780062936066 13208'],
+      ['isbn', '978-0-06-293606-6 13208'],
+      ['ean13', '9780062936066 13208'],
+      ['upca', '016291441316 12'],
+    ] as const) {
+      const drawn = renderCode({ format, text });
+      expect(drawn).toMatchObject({ ok: true });
+      // Wider than the main symbol alone: the add-on is there.
+      if (drawn.ok && plain.ok && format !== 'upca')
+        expect(drawn.width).toBeGreaterThan(plain.width);
+    }
+    // The main number still has to be right, and other formats keep their spaces as data.
+    expect(renderCode({ format: 'ean13', text: '97800629 13208' })).toMatchObject({ ok: false });
+    expect(renderCode({ format: 'code128', text: 'AB 12' })).toMatchObject({ ok: true });
+  });
+
   it('reports bwip-js’s reason when a fixed size is too small', () => {
     const r = renderCode({ format: 'qr', text: VCARD, options: { version: '1' } });
     expect(r.ok).toBe(false);
