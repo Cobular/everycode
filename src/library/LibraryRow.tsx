@@ -11,7 +11,7 @@ import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reani
 import { type Code, codeSecondaryLine, displayName, rowTimeLabel } from '@/core';
 import { StoredCodeImage } from '@/render';
 import { Icon, type IconName } from '@/ui/Icon';
-import { radii, spacing, useTheme } from '@/ui/theme';
+import { groupedList, radii, rowPressFeedback, spacing, useTheme } from '@/ui/theme';
 import { Txt } from '@/ui/Txt';
 
 const THUMB = 46;
@@ -84,11 +84,15 @@ export const LibraryRow = memo(function LibraryRow({
   const background = active ? colors.accent : colors.card;
   const titleColor = active ? colors.onAccent : colors.text;
   const secondaryColor = active ? ACTIVE_SECONDARY : colors.secondaryText;
+  const press = rowPressFeedback(colors.controlFill);
+  const top = first ? radii.groupedCard : groupedList.innerRadius;
+  const bottom = last ? radii.groupedCard : groupedList.innerRadius;
   const corners = {
-    borderTopLeftRadius: first ? radii.groupedCard : 0,
-    borderTopRightRadius: first ? radii.groupedCard : 0,
-    borderBottomLeftRadius: last ? radii.groupedCard : 0,
-    borderBottomRightRadius: last ? radii.groupedCard : 0,
+    borderTopLeftRadius: top,
+    borderTopRightRadius: top,
+    borderBottomLeftRadius: bottom,
+    borderBottomRightRadius: bottom,
+    marginTop: first ? 0 : groupedList.rowGap,
   };
 
   const action = (kind: 'star' | 'delete', progress: SharedValue<number>) => (
@@ -107,7 +111,9 @@ export const LibraryRow = memo(function LibraryRow({
 
   return (
     <View style={[styles.outer, corners, { backgroundColor: background }]}>
-      {!first && <View style={[styles.separator, { backgroundColor: colors.separator }]} />}
+      {!first && !groupedList.segmented && (
+        <View style={[styles.separator, { backgroundColor: colors.separator }]} />
+      )}
       <ReanimatedSwipeable
         ref={swipe}
         enabled={!selecting}
@@ -126,9 +132,12 @@ export const LibraryRow = memo(function LibraryRow({
           onPress={() => (selecting ? onToggleSelect(code) : onOpen(code))}
           onLongPress={selecting ? undefined : () => onShow(code)}
           delayLongPress={400}
+          {...press.ripple}
           style={({ pressed }) => [
             styles.row,
-            { backgroundColor: pressed && !active ? colors.controlFill : background },
+            {
+              backgroundColor: pressed && !active ? (press.pressedFill ?? background) : background,
+            },
           ]}
         >
           {selecting && (

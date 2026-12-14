@@ -42,6 +42,29 @@ export const spacing = {
   sectionHeaderInset: SCREEN_MARGIN + ROW_PADDING,
 } as const;
 
+/**
+ * Grouped lists (DESIGN.md, "Shape"). iOS and web: one card with hairlines between rows.
+ * Android: Material 3 Expressive's segmented list, where each row is its own surface, 2 apart,
+ * with small inner corners and the card's radius on the outside.
+ */
+export const groupedList =
+  Platform.OS === 'android'
+    ? ({ segmented: true, rowGap: 2, innerRadius: 4 } as const)
+    : ({ segmented: false, rowGap: 0, innerRadius: 0 } as const);
+
+/**
+ * Press feedback for a row: Material's ripple on Android, a fill while pressed elsewhere.
+ * Spread `ripple` onto the Pressable and use `pressedFill` in its style.
+ */
+export function rowPressFeedback(fill: string): {
+  ripple: { android_ripple?: { color: string } };
+  pressedFill: string | undefined;
+} {
+  return Platform.OS === 'android'
+    ? { ripple: { android_ripple: { color: fill } }, pressedFill: undefined }
+    : { ripple: {}, pressedFill: fill };
+}
+
 export const glass = {
   tabBar: { width: 300, height: 62, bottomOffset: 24 },
   topBarButton: 36,
