@@ -45,11 +45,12 @@ const MAX_TEXT_SCALE = 1.6;
 const DECIMAL = (1.1).toLocaleString().replace(/\d/g, '').charAt(0) || '.';
 
 export function ZoomControl({ zoom }: { zoom: ZoomHandle }) {
-  const { value, octaves, range, stops, moveBy, rampTo, step } = zoom;
-  // Tenths, as shown: this small control renders when the label changes, not on every frame.
-  const [tenths, setTenths] = useState(() => toTenths(value.get()));
+  const { shown, octaves, range, stops, moveBy, rampTo, step } = zoom;
+  // Tenths, as shown: this small control renders when the label changes, not on every frame. A
+  // tapped button has its value at once, while the camera glides there.
+  const [tenths, setTenths] = useState(() => toTenths(shown.get()));
   useAnimatedReaction(
-    () => toTenths(value.get()),
+    () => toTenths(shown.get()),
     (now, before) => {
       if (now !== before) scheduleOnRN(setTenths, now);
     }

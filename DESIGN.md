@@ -148,7 +148,7 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   from where it is, up to 10×. One button for each lens the phone has (.5 / 1× / 5), plus
   2× where no lens is near it; Android does not name its lenses, so there it is the
   widest, 1×, 2 and 5. The active button shows the live value ("2.4×"). A tap glides to
-  that lens. Hold the buttons, or drag along them, for a fine scale: on iOS the scale
+  that lens, and its button and value change at once. Hold the buttons, or drag along them, for a fine scale: on iOS the scale
   slides under a fixed mark, on Android the mark follows the finger. A light tick at each
   lens. To VoiceOver and TalkBack it is one adjustable control. Under Reduce Motion a tap
   jumps instead of gliding.
