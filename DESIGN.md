@@ -245,26 +245,64 @@ in order:
 
 ### Editor
 
-- Native header: Cancel, a title, and Save (the platform's confirm button).
+- Native header: Cancel, a title, and Save (the platform's confirm button). Closing with
+  unsaved changes (Cancel, a swipe down, Android's Back) asks first: an action sheet on iOS,
+  a dialog on Android and web.
 - The title is the type ("Wi-Fi network") for a new code, "Edit code" otherwise.
+- Order: preview, the type's fields, Name, Symbol, Payload, actions. What the code says comes
+  before what it is called.
 - **Live preview card:** the code plus one secondary line with the format, version and
-  size, and error correction.
+  size, and error correction. Until there is a code to draw, the type's icon holds its place.
+- **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
+  WEP · None), Hidden network.
+- **Field rows:**
+  - The whole row belongs to its field: a tap on the label or the padding focuses it.
+  - iOS and web: label, then the value, both leading, with the values in one column. Large
+    text and multiline fields put the label above. Android: the label above the value, in
+    the primary colour while focused, as in Material's text fields.
+  - A type with one field (Text, Link, Phone, Product no., Raw bytes) drops the row label:
+    the section header is the label.
+  - A new code opens with its first field focused.
+  - Return goes to the next field and is Done on the last. iOS keypads have no Return, so
+    they get a Next or Done button above the keyboard.
+  - Each field gets its own keyboard, capitals and autofill. Names, passwords and serials
+    are never autocorrected. A product number follows its format (an ISBN takes dashes
+    and X).
+- **Problems** show under the type's fields, never in an alert: secondary while a value is
+  only too short and still being typed, destructive otherwise. Save stays off until the code
+  can be drawn.
+- **Picker row** (Choose a contact, Choose an event, Use current location): one row that
+  fills the fields instead of typing them.
+  - The first row of the type's fields card, above the first field, in the same list shape.
+    A leading icon and a label, both in the accent; no chevron and no fill. iOS: an SF Symbol
+    and Body, 52 tall. Android: a Material list item with a 24 icon, 56 tall, with a ripple.
+  - Idle: `person.crop.circle` "Choose a contact" (Contact, Phone, Message, Email),
+    `calendar` "Choose an event", `location` "Use current location".
+  - Working: the platform's spinner takes the icon's place, the label stays, and the row
+    ignores taps. The fields stay editable.
+  - Access denied: "Contacts access is off", "Calendar access is off" or "Location access is
+    off" in secondary, with "Open Settings" trailing in the accent. The whole row opens
+    Settings, and goes back to idle when the app returns with access.
+  - No picker on this platform: no row.
+  - Large text: the label wraps and the row grows; "Open Settings" moves under the label.
+  - A button to screen readers, read before the first field. Working is announced as busy.
+    It is not part of the Return order. Tapping it puts the keyboard away, and nothing is
+    focused after it fills the fields, so the result can be seen.
+- **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
+  the compact picker in the row on iOS, Material's date and time dialogs on Android. An
+  empty date shows "Add". Web keeps a text field.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.
-- **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
-  WEP · None), Hidden network.
-- **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
-  the compact picker in the row on iOS, Material's date and time dialogs on Android. An
-  empty date shows "Add". Web keeps a text field. Number-only fields get the number pad.
 - **Symbol:**
   - Format (opens the format picker, filtered to formats that can carry this data)
   - Error correction (L / M / Q / H, with its recovery percentage)
   - Size (Auto, or a version)
   - Colors
   - Quiet zone
-- **Payload:** the exact text that will be encoded, editable. Editing it updates the
-  fields above.
+- **Payload:** the exact text that will be encoded, editable, with its byte count below.
+  Editing it updates the fields above. Text, Product no. and Raw bytes have no Payload
+  section: their field is the payload, and the byte count sits under it.
 - Share, PNG · SVG · PDF, Print.
 - **Modes:**
   - New code: Save.

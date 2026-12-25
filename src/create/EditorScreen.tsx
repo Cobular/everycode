@@ -1,29 +1,22 @@
-// The Editor (DESIGN.md, "Editor"): Cancel, the title and Save; the live preview with its
-// pills; Name; the data type's fields; Symbol (format, error correction, size, colours, quiet
-// zone); the payload; Share, PNG · SVG · PDF and Print. All state lives in src/core/editor.
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+// The Editor (DESIGN.md, "Editor"): Cancel, the title and Save; the live preview; the data type's
+// fields; Name; Symbol (format, error correction, size, colours, quiet zone); the payload; Share,
+// Print and Export. All state lives in src/core/editor.
 import {
-  type ComponentRef,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+  Stack,
+  useLocalSearchParams,
+  useNavigation,
+  usePreventRemove,
+  useRouter,
+} from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
-  type StyleProp,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
-  type TextInputProps,
-  type TextStyle,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -60,9 +53,8 @@ import {
   setSize,
   sizeChoices,
   maskEventTime,
-  payloadEntry,
+  type RenderResult,
   toggleSign,
-  type PayloadEntry,
 } from '@/core';
 import { notifyLibraryChanged, useCodeStore, useStoreState } from '@/data/StoreProvider';
 import {
@@ -78,47 +70,48 @@ import { notify } from '@/ui/dialogs';
 import { fieldToDate } from '@/core/date-fields';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
-import { MenuRow } from '@/ui/grouped';
+import { GroupedSection, MenuRow, SegmentedControl, SegmentedRow, SwitchRow } from '@/ui/grouped';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
-import { font, monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import {
+  font,
+  lightColors,
+  radii,
+  rowPressFeedback,
+  spacing,
+  typography,
+  useTheme,
+} from '@/ui/theme';
 import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 import { handOffSavedCode } from '@/wide/savedCode';
 import { useIsWide } from '@/wide/useIsWide';
 
-import {
-  BarButton,
-  CapsuleButton,
-  Card,
-  type Choice,
-  EyeIcon,
-  SectionHeader,
-  Segmented,
-  Separator,
-  LIQUID_GLASS,
-} from './controls';
 import { useToolbarIcons } from '@/ui/toolbarIcon';
-import { GlassSurface } from '@/ui/GlassButton';
 import { Txt } from '@/ui/Txt';
 
+import { confirmDiscard } from './confirmDiscard';
+import { BarButton, CapsuleButton, EyeIcon } from './controls';
 import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { EventTimePicker } from './EventTimePicker';
+import {
+  fieldIsPayload,
+  fieldKeyboard,
+  isOnlyField,
+  payloadKeyboard,
+  typedFields,
+} from './fieldEntry';
 import { openFormatMemory } from './formatMemory';
-
-type TextInputRef = ComponentRef<typeof TextInput>;
+import { TextFieldRow } from './TextFieldRow';
+import { TypeIcon } from './TypeIcon';
+import { hasUnsavedChanges } from './unsaved';
+import { type FieldFocus, useFieldFocus } from './useFieldFocus';
 
 const FIELDS_HEADER: Partial<Record<EditorState['type'], string>> = {
   wifi: 'Network',
   bytes: 'Bytes',
 };
 
-const PLACEHOLDERS: Partial<Record<FieldSpec['kind'], string>> = {
-  url: 'example.com',
-  email: 'name@example.com',
-  number: '0.0',
-  yymmdd: 'YYMMDD',
-  hex: '48 65 6C 6C 6F',
-};
+const ONLY_PLACEHOLDER = 'Text to encode';
 
 /** Loads what the route opens into the session, once. */
 function useLoadEditor(): 'loading' | 'ready' | 'missing' {
@@ -220,6 +213,7 @@ export function EditorScreen() {
 
 function EditorForm({ state, top, onClose }: { state: EditorState; top: number; onClose(): void }) {
   const router = useRouter();
+  const navigation = useNavigation();
   const store = useCodeStore();
   const { setState } = useEditorSession();
   const { colors } = useTheme();
@@ -228,7 +222,18 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const [busy, setBusy] = useState(false);
-  const payloadInput = useRef<TextInputRef>(null);
+  const [opened] = useState(state);
+  // Set when it is settled that the Editor closes: saved, or its changes discarded.
+  const [leave, setLeave] = useState<(() => void) | null>(null);
+
+  // Cancel, a swipe down and Android's Back all come through here.
+  usePreventRemove(!leave && hasUnsavedChanges(opened, state), ({ data }) => {
+    Keyboard.dismiss();
+    void confirmDiscard().then((discard) => {
+      if (discard) setLeave(() => () => navigation.dispatch(data.action));
+    });
+  });
+  useEffect(() => leave?.(), [leave]);
 
   const update = (fn: (s: EditorState) => EditorState) => setState((s) => (s ? fn(s) : s));
 
@@ -262,15 +267,17 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           .catch(() => {});
       }
       notifyLibraryChanged();
-      if (wide) {
-        // The wide layout has no full-screen Detail: back in the shell, the code opens in the
-        // detail pane, selected in the list.
-        handOffSavedCode(code);
-        if (router.canGoBack()) router.back();
-        else router.replace('/library');
-      } else {
-        router.dismissTo({ pathname: '/code/[id]', params: { id: code.id } });
-      }
+      setLeave(() => () => {
+        if (wide) {
+          // The wide layout has no full-screen Detail: back in the shell, the code opens in the
+          // detail pane, selected in the list.
+          handOffSavedCode(code);
+          if (router.canGoBack()) router.back();
+          else router.replace('/library');
+        } else {
+          router.dismissTo({ pathname: '/code/[id]', params: { id: code.id } });
+        }
+      });
     } catch (e) {
       notify('Can’t save this code', e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -333,7 +340,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
       )}
       <KeyboardScrollView
         contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={[styles.form, { paddingBottom: insets.bottom + 40 }]}
         keyboardDismissMode="interactive"
       >
         <Preview state={state} />
@@ -343,58 +350,38 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           </Text>
         ) : null}
 
-        <SectionHeader title="Name" />
-        <Card>
-          <TextInput
+        <TypeFields state={state} rendered={rendered} update={update} />
+
+        <GroupedSection title="Name">
+          <TextFieldRow
+            label="Code name"
+            hideLabel
             value={state.name}
             onChangeText={(v) => update((s) => setName(s, v))}
             placeholder={namePlaceholder(state)}
-            placeholderTextColor={colors.secondaryText}
-            accessibilityLabel="Code name"
-            style={[typography.body, styles.nameInput, NO_OUTLINE, { color: colors.text }]}
+            returnKeyType="done"
           />
-        </Card>
+        </GroupedSection>
 
-        <SectionHeader title={FIELDS_HEADER[state.type] ?? dataTypeInfo(state.type).title} />
-        <Card style={!state.fieldsInSync && styles.outOfSync}>
-          {FIELD_SPECS[state.type].map((spec, i) => (
-            <View key={spec.key}>
-              {i > 0 && <Separator />}
-              <Field
-                spec={spec}
-                state={state}
-                onChange={(v) => update((s) => setField(s, spec.key, v))}
-              />
-            </View>
-          ))}
-        </Card>
-
-        <SectionHeader title="Symbol" />
         <SymbolOptions state={state} update={update} />
 
-        <SectionHeader title="Payload" />
-        <Card>
-          <FieldTapArea input={payloadInput} style={styles.payloadRow}>
-            <TextInput
-              ref={payloadInput}
+        {fieldIsPayload(state.type) ? null : (
+          <GroupedSection title="Payload" footer={byteCount(state)}>
+            <TextFieldRow
+              label="Payload"
+              hideLabel
+              mono
+              multiline
+              placeholder="Text to encode"
+              {...payloadKeyboard(state.format)}
+              autoCapitalize={payloadKeyboard(state.format).autoCapitalize ?? 'none'}
+              autoCorrect={false}
+              spellCheck={false}
               value={state.payload}
               onChangeText={(v) => update((s) => setPayload(s, v))}
-              multiline
-              autoCapitalize="none"
-              autoCorrect={false}
-              {...PAYLOAD_KEYBOARD[payloadEntry(state.format)]}
-              spellCheck={false}
-              accessibilityLabel="Payload"
-              placeholder="Text to encode"
-              placeholderTextColor={colors.secondaryText}
-              style={[styles.payloadInput, NO_OUTLINE, { color: colors.text }]}
             />
-            <Text style={[typography.secondary, { color: colors.secondaryText }]}>
-              {encodedBytes(state).length} bytes
-              {state.fieldsInSync ? '' : ' · fields can’t follow'}
-            </Text>
-          </FieldTapArea>
-        </Card>
+          </GroupedSection>
+        )}
 
         <View style={styles.actions}>
           <CapsuleButton
@@ -460,7 +447,6 @@ function Preview({ state }: { state: EditorState }) {
     shape === 'matrix'
       ? { width: 196, height: 196 }
       : { width: Math.min(300, screen - 2 * spacing.screenMargin - 32), height: 150 };
-  const empty = state.payload.trim() === '';
   return (
     <View style={[styles.preview, { backgroundColor: colors.card }]}>
       <CodeImage
@@ -468,23 +454,13 @@ function Preview({ state }: { state: EditorState }) {
         width={box.width}
         height={box.height}
         style={styles.previewTile}
+        // Nothing to draw yet: the type's icon holds the code's place.
+        fallback={<TypeIcon type={state.type} size={64} color={lightColors.separator} />}
         accessibilityLabel={`${formatName(state.format)} preview`}
       />
-      <View style={styles.pills}>
-        {[previewPills(state, rendered).join(' · ')].map((p) => (
-          <Txt key={p} variant="footnote" color={colors.secondaryText}>
-            {p}
-          </Txt>
-        ))}
-      </View>
-      {!rendered.ok && !empty ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[typography.secondary, styles.error, { color: colors.destructive }]}
-        >
-          {rendered.message}
-        </Text>
-      ) : null}
+      <Txt variant="footnote" color={colors.secondaryText}>
+        {previewPills(state, rendered).join(' · ')}
+      </Txt>
     </View>
   );
 }
@@ -497,7 +473,8 @@ function SymbolOptions({
   update(fn: (s: EditorState) => EditorState): void;
 }) {
   const router = useRouter();
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
+  const press = rowPressFeedback(colors.controlFill);
   const ec = errorCorrectionChoices(state.format);
   const sizes = sizeChoices(state.format);
   const rendered = useMemo(() => renderCached(renderInput(state)), [state]);
@@ -509,58 +486,55 @@ function SymbolOptions({
         : 'Auto'
       : (sizes.find((s) => s.value === state.options.version)?.label ?? state.options.version);
   const problem = colorProblem(state);
-  const ecOptions: Choice<string>[] = ec.map((l) => ({ value: l.value, label: l.label }));
 
   return (
-    <Card>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Format, ${formatName(state.format)}`}
-        onPress={() => router.push('/editor/formats')}
-        style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.controlFill }]}
-      >
-        <Text style={[typography.body, styles.flex, { color: colors.text }]}>Format</Text>
-        <Text style={[typography.body, { color: colors.secondaryText }]} numberOfLines={1}>
-          {formatName(state.format)}
-        </Text>
-        <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
-      </Pressable>
+    <>
+      <GroupedSection title="Symbol">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Format, ${formatName(state.format)}`}
+          onPress={() => {
+            Keyboard.dismiss();
+            router.push('/editor/formats');
+          }}
+          {...press.ripple}
+          style={({ pressed }) => [styles.row, pressed && { backgroundColor: press.pressedFill }]}
+        >
+          <Txt>Format</Txt>
+          <Txt color={colors.secondaryText} style={styles.value}>
+            {formatName(state.format)}
+          </Txt>
+          <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+        </Pressable>
 
-      {ec.length > 0 ? (
-        <>
-          <Separator />
-          {ec.length <= 5 ? (
-            <View style={styles.stackRow}>
-              <View style={styles.labelLine}>
-                <Txt>Error correction</Txt>
-                {ecNow?.recovery ? (
-                  <Txt variant="footnote" color={colors.secondaryText}>
-                    Recovers {ecNow.recovery}
-                  </Txt>
-                ) : null}
-              </View>
-              <Segmented
-                options={ecOptions}
-                value={state.options.eclevel}
-                onChange={(v) => update((s) => setErrorCorrection(s, v))}
-                accessibilityLabel="Error correction"
-              />
+        {ec.length === 0 ? null : ec.length <= 5 ? (
+          <View style={styles.stackRow}>
+            <View style={styles.labelLine}>
+              <Txt>Error correction</Txt>
+              {ecNow?.recovery ? (
+                <Txt variant="footnote" color={colors.secondaryText}>
+                  Recovers {ecNow.recovery}
+                </Txt>
+              ) : null}
             </View>
-          ) : (
-            <MenuRow
-              label="Error correction"
-              detail={ecNow?.recovery ? `Recovers ${ecNow.recovery}` : undefined}
-              options={ecOptions}
+            <SegmentedControl
+              options={ec}
               value={state.options.eclevel}
               onChange={(v) => update((s) => setErrorCorrection(s, v))}
+              accessibilityLabel="Error correction"
             />
-          )}
-        </>
-      ) : null}
+          </View>
+        ) : (
+          <MenuRow
+            label="Error correction"
+            detail={ecNow?.recovery ? `Recovers ${ecNow.recovery}` : undefined}
+            options={ec}
+            value={state.options.eclevel}
+            onChange={(v) => update((s) => setErrorCorrection(s, v))}
+          />
+        )}
 
-      {sizes.length > 1 ? (
-        <>
-          <Separator />
+        {sizes.length > 1 ? (
           <MenuRow
             label="Size"
             options={sizes.map((z) => ({ value: z.value ?? 'auto', label: z.label }))}
@@ -568,28 +542,29 @@ function SymbolOptions({
             valueLabel={sizeLabel}
             onChange={(v) => update((s) => setSize(s, v === 'auto' ? null : v))}
           />
-        </>
-      ) : null}
+        ) : null}
 
-      <Separator />
-      <View style={styles.row}>
-        <Text style={[typography.body, styles.flex, { color: colors.text }]}>Colors</Text>
-        <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Colors">
-          {CODE_COLOR_PRESETS.map((p) => {
-            const on =
-              p.bar === state.options.barcolor && p.background === state.options.backgroundcolor;
-            return (
-              <Pressable
-                key={p.id}
-                accessibilityRole="radio"
-                accessibilityLabel={p.id}
-                accessibilityState={{ checked: on }}
-                hitSlop={3}
-                onPress={() => update((s) => setColors(s, p.bar, p.background))}
-                style={[styles.swatchRing, { borderColor: on ? colors.accentText : 'transparent' }]}
-              >
-                {LIQUID_GLASS ? (
-                  <GlassSurface tone={scheme} interactive style={styles.swatchGlass}>
+        <View style={[styles.row, styles.wrap]}>
+          <Txt style={styles.grow}>Colors</Txt>
+          <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Colors">
+            {CODE_COLOR_PRESETS.map((p) => {
+              const on =
+                p.bar === state.options.barcolor && p.background === state.options.backgroundcolor;
+              return (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="radio"
+                  accessibilityLabel={p.id}
+                  accessibilityState={{ checked: on }}
+                  onPress={() => update((s) => setColors(s, p.bar, p.background))}
+                  style={styles.swatchTarget}
+                >
+                  <View
+                    style={[
+                      styles.swatchRing,
+                      { borderColor: on ? colors.accentText : 'transparent' },
+                    ]}
+                  >
                     <View
                       style={[
                         styles.swatch,
@@ -598,123 +573,125 @@ function SymbolOptions({
                     >
                       <View style={[styles.swatchDot, { backgroundColor: `#${p.bar}` }]} />
                     </View>
-                  </GlassSurface>
-                ) : (
-                  <View
-                    style={[
-                      styles.swatch,
-                      { backgroundColor: `#${p.background}`, borderColor: colors.separator },
-                    ]}
-                  >
-                    <View style={[styles.swatchDot, { backgroundColor: `#${p.bar}` }]} />
                   </View>
-                )}
-              </Pressable>
-            );
-          })}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
-      {problem ? (
-        <Text style={[typography.secondary, styles.inlineProblem, { color: colors.destructive }]}>
-          {problem}
-        </Text>
-      ) : null}
 
-      <Separator />
-      <View style={styles.row}>
-        <Text style={[typography.body, styles.flex, { color: colors.text }]}>Quiet zone</Text>
-        <Switch
-          accessibilityLabel="Quiet zone"
+        <SwitchRow
+          label="Quiet zone"
           value={state.options.quietZone}
           onValueChange={(v) => update((s) => setQuietZone(s, v))}
-          trackColor={{ true: colors.switchOn, false: colors.searchField }}
-          thumbColor="#FFFFFF"
-          {...{ activeThumbColor: '#FFFFFF' }}
         />
-      </View>
-    </Card>
+      </GroupedSection>
+      {problem ? <FieldNote text={problem} error /> : null}
+    </>
   );
 }
 
-const PAYLOAD_KEYBOARD: Record<PayloadEntry, Partial<TextInputProps>> = {
-  digits: { keyboardType: 'number-pad' },
-  'digits-dashes': { keyboardType: 'numbers-and-punctuation', autoCapitalize: 'characters' },
-  capitals: { autoCapitalize: 'characters' },
-  text: {},
+/** A line under a section: what is wrong with it, or what it still needs. */
+function FieldNote({ text, error }: { text: string; error: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <Txt
+      variant="footnote"
+      accessibilityLiveRegion="polite"
+      color={error ? colors.destructive : colors.secondaryText}
+      style={styles.fieldNote}
+    >
+      {text}
+    </Txt>
+  );
+}
+
+const byteCount = (state: EditorState) => {
+  const n = encodedBytes(state).length;
+  return `${n} ${n === 1 ? 'byte' : 'bytes'}${state.fieldsInSync ? '' : ' · fields can’t follow'}`;
 };
 
-function keyboardFor(kind: FieldSpec['kind']): Partial<TextInputProps> {
-  switch (kind) {
-    case 'url':
-      return { keyboardType: 'url', autoCapitalize: 'none', autoCorrect: false };
-    case 'email':
-      return { keyboardType: 'email-address', autoCapitalize: 'none', autoCorrect: false };
-    case 'phone':
-      return { keyboardType: 'phone-pad', autoCorrect: false };
-    case 'number':
-      // A number pad. Android's has a minus key; iOS's and the web's don't, so the field
-      // gets a ± key there (SIGN_KEY).
-      return {
-        keyboardType: Platform.OS === 'android' ? 'numeric' : 'decimal-pad',
-        autoCorrect: false,
-      };
-    case 'digits':
-    case 'yymmdd':
-      return { keyboardType: 'number-pad', autoCorrect: false };
-    case 'hex':
-      return { autoCapitalize: 'characters', autoCorrect: false, spellCheck: false };
-    case 'datetime':
-      // The web's typed event time (iOS and Android pick it): maskEventTime adds the dashes,
-      // space and colon.
-      return { keyboardType: 'number-pad', autoCorrect: false };
-    case 'secret':
-      return { autoCapitalize: 'none', autoCorrect: false, spellCheck: false };
-    default:
-      return {};
-  }
+/** The data type's own fields: what the code will say. */
+function TypeFields({
+  state,
+  rendered,
+  update,
+}: {
+  state: EditorState;
+  rendered: RenderResult;
+  update(fn: (s: EditorState) => EditorState): void;
+}) {
+  const { type } = state;
+  const specs = FIELD_SPECS[type];
+  const order = useMemo(() => typedFields(type, Platform.OS !== 'web'), [type]);
+  const focus = useFieldFocus(order);
+  const [editing, setEditing] = useState(false);
+  const only = isOnlyField(type);
+
+  // Too short is only wrong once typing stops; a wrong character or check digit is wrong now.
+  const problem = rendered.ok || state.payload.trim() === '' ? null : rendered;
+  return (
+    <>
+      <View style={!state.fieldsInSync && styles.outOfSync}>
+        <GroupedSection
+          title={FIELDS_HEADER[type] ?? dataTypeInfo(type).title}
+          footer={!problem && fieldIsPayload(type) && state.payload ? byteCount(state) : undefined}
+        >
+          {specs.map((spec) => (
+            <Field
+              key={spec.key}
+              spec={spec}
+              state={state}
+              only={only}
+              focus={focus}
+              autoFocus={state.mode === 'new' && spec.key === order[0]}
+              onEditing={setEditing}
+              onChange={(v) => update((s) => setField(s, spec.key, v))}
+            />
+          ))}
+        </GroupedSection>
+      </View>
+      {problem ? (
+        <FieldNote text={problem.message} error={!(editing && problem.problem === 'length')} />
+      ) : null}
+    </>
+  );
 }
 
 function Field({
   spec,
   state,
+  only,
+  focus,
+  autoFocus,
+  onEditing,
   onChange,
 }: {
   spec: FieldSpec;
   state: EditorState;
+  /** The type's only field, which the section header names. */
+  only: boolean;
+  focus: FieldFocus;
+  autoFocus: boolean;
+  onEditing(editing: boolean): void;
   onChange(value: string | boolean): void;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const [revealed, setRevealed] = useState(false);
-  const input = useRef<TextInputRef>(null);
   const value = state.fields[spec.key];
+  const text = typeof value === 'string' ? value : '';
 
   if (spec.kind === 'toggle') {
-    return (
-      <View style={styles.row}>
-        <Text style={[typography.body, styles.flex, { color: colors.text }]}>{spec.label}</Text>
-        <Switch
-          accessibilityLabel={spec.label}
-          value={value === true}
-          onValueChange={onChange}
-          trackColor={{ true: colors.switchOn, false: colors.searchField }}
-          thumbColor="#FFFFFF"
-          {...{ activeThumbColor: '#FFFFFF' }}
-        />
-      </View>
-    );
+    return <SwitchRow label={spec.label} value={value === true} onValueChange={onChange} />;
   }
-
   if (spec.kind === 'choice') {
     return (
-      <View style={styles.stackRow}>
-        <Text style={[typography.body, { color: colors.text }]}>{spec.label}</Text>
-        <Segmented
-          options={spec.options ?? []}
-          value={typeof value === 'string' ? value : null}
-          onChange={onChange}
-          accessibilityLabel={spec.label}
-        />
-      </View>
+      <SegmentedRow
+        label={spec.label}
+        options={spec.options ?? []}
+        value={text}
+        onChange={onChange}
+      />
     );
   }
 
@@ -722,20 +699,19 @@ function Field({
   if (spec.kind === 'datetime' && Platform.OS !== 'web') {
     const start = state.fields.start;
     return (
-      <FieldShell label={spec.label} fitLabel>
+      <View style={[styles.row, styles.wrap]}>
+        <Txt>{spec.label}</Txt>
         <EventTimePicker
           label={spec.label}
           field={spec.key === 'end' ? 'end' : 'start'}
-          value={typeof value === 'string' ? value : ''}
+          value={text}
           start={typeof start === 'string' ? start : ''}
           allDay={state.fields.allDay === true}
           onChange={onChange}
         />
-      </FieldShell>
+      </View>
     );
   }
-
-  const text = typeof value === 'string' ? value : '';
   // A GS1 date gets the system's picker too. Text that is not a date it can read (from an
   // unusual code) stays in a text field, where it can be seen and fixed.
   if (
@@ -753,169 +729,56 @@ function Field({
       />
     );
   }
-  const placeholder =
-    spec.kind === 'datetime'
-      ? state.fields.allDay === true
-        ? 'YYYY-MM-DD'
-        : 'YYYY-MM-DD HH:MM'
-      : PLACEHOLDERS[spec.kind];
 
-  if (spec.kind === 'multiline' || spec.kind === 'hex') {
-    return (
-      <FieldShell label={spec.label} stacked input={input}>
-        <TextInput
-          ref={input}
-          value={text}
-          onChangeText={onChange}
-          multiline
-          accessibilityLabel={spec.label}
-          placeholder={placeholder}
-          placeholderTextColor={colors.secondaryText}
-          {...keyboardFor(spec.kind)}
-          style={[
-            spec.kind === 'hex' ? styles.monoInput : typography.body,
-            styles.multiline,
-            NO_OUTLINE,
-            { color: colors.text },
-          ]}
-        />
-      </FieldShell>
-    );
-  }
-
+  const allDay = state.fields.allDay === true;
+  const multiline = spec.kind === 'multiline' || spec.kind === 'hex';
+  const typed = fieldKeyboard(state.type, spec, state.format);
   return (
-    <FieldShell label={spec.label} input={input}>
-      <TextInput
-        ref={input}
-        value={text}
-        onChangeText={
-          spec.kind === 'datetime'
-            ? (v) => onChange(maskEventTime(v, state.fields.allDay === true))
-            : onChange
-        }
-        accessibilityLabel={spec.label}
-        placeholder={placeholder}
-        placeholderTextColor={colors.secondaryText}
-        secureTextEntry={spec.kind === 'secret' && !revealed}
-        {...keyboardFor(spec.kind)}
-        style={[typography.body, styles.inlineInput, NO_OUTLINE, { color: colors.text }]}
-      />
-      {spec.kind === 'number' && SIGN_KEY ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
-          onPress={() => onChange(toggleSign(text))}
-          hitSlop={6}
-          style={({ pressed }) =>
-            LIQUID_GLASS
-              ? styles.signKeyGlass
-              : [
-                  styles.signKey,
-                  { backgroundColor: colors.controlFill, opacity: pressed ? 0.6 : 1 },
-                ]
-          }
-        >
-          {LIQUID_GLASS ? (
-            <GlassSurface tone={scheme} interactive style={styles.signKeySurface}>
-              <Text style={[typography.body, { color: colors.text }]}>±</Text>
-            </GlassSurface>
-          ) : (
-            <Text style={[typography.body, { color: colors.text }]}>±</Text>
-          )}
-        </Pressable>
-      ) : null}
-      {spec.kind === 'secret' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
-          onPress={() => setRevealed((r) => !r)}
-          style={styles.reveal}
-        >
-          <EyeIcon open={revealed} color={colors.secondaryText} />
-        </Pressable>
-      ) : null}
-    </FieldShell>
-  );
-}
-
-/**
- * A row that belongs to a text field: a tap on its label or padding focuses the field. Screen
- * readers go straight to the field, which has the row's name.
- */
-function FieldTapArea({
-  input,
-  style,
-  children,
-}: {
-  input: RefObject<TextInputRef | null>;
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-}) {
-  return (
-    <Pressable
-      accessible={false}
-      focusable={false}
-      tabIndex={-1}
-      onPress={() => input.current?.focus()}
-      style={style}
-    >
-      {children}
-    </Pressable>
-  );
-}
-
-function FieldShell({
-  label,
-  stacked = false,
-  fitLabel = false,
-  input,
-  children,
-}: {
-  label: string;
-  stacked?: boolean;
-  /** Size the label to its text, leaving the row to a wide control (the date pickers). */
-  fitLabel?: boolean;
-  /** The row's text field; none for a picker. */
-  input?: RefObject<TextInputRef | null>;
-  children: ReactNode;
-}) {
-  const { colors } = useTheme();
-  const style = stacked
-    ? styles.stackRow
-    : [styles.row, styles.fieldRow, fitLabel && styles.pickerRow];
-  const content = (
-    <>
-      <Text
-        style={
-          stacked
-            ? [typography.secondary, { color: colors.secondaryText }]
-            : [
-                typography.body,
-                fitLabel ? styles.fitLabel : styles.fieldLabel,
-                { color: colors.text },
-              ]
-        }
-      >
-        {label}
-      </Text>
-      {children}
-    </>
-  );
-  return input ? (
-    <FieldTapArea input={input} style={style}>
-      {content}
-    </FieldTapArea>
-  ) : (
-    <View style={style}>{content}</View>
+    <TextFieldRow
+      ref={focus.register(spec.key)}
+      label={spec.label}
+      hideLabel={only}
+      labelWidth={state.type === 'gs1' ? 140 : undefined}
+      mono={spec.kind === 'hex'}
+      {...typed}
+      {...(spec.kind === 'datetime' && {
+        placeholder: allDay ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:MM',
+      })}
+      {...(only && !typed.placeholder && { placeholder: ONLY_PLACEHOLDER })}
+      {...(multiline ? { multiline } : focus.returnProps(spec.key))}
+      autoFocus={autoFocus}
+      secureTextEntry={spec.kind === 'secret' && !revealed}
+      value={text}
+      onChangeText={spec.kind === 'datetime' ? (v) => onChange(maskEventTime(v, allDay)) : onChange}
+      onFocus={() => onEditing(true)}
+      onBlur={() => onEditing(false)}
+      trailing={
+        spec.kind === 'number' && SIGN_KEY ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
+            onPress={() => onChange(toggleSign(text))}
+            style={({ pressed }) => [styles.trailing, pressed && styles.pressed]}
+          >
+            <Txt color={colors.accentText}>±</Txt>
+          </Pressable>
+        ) : spec.kind === 'secret' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
+            onPress={() => setRevealed((r) => !r)}
+            style={({ pressed }) => [styles.trailing, pressed && styles.pressed]}
+          >
+            <EyeIcon open={revealed} color={colors.secondaryText} />
+          </Pressable>
+        ) : null
+      }
+    />
   );
 }
 
 /** iOS and web number pads have no minus key. */
 const SIGN_KEY = Platform.OS !== 'android';
-
-// Web draws a focus ring around inputs; the card is the field here, as on iOS. React Native's
-// types only know solid, dotted and dashed outlines.
-const NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -927,6 +790,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.screenMargin,
     gap: 8,
   },
+  // Wide windows: fields no longer than what goes in them.
+  form: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   navTitle: { ...font('headline'), flex: 1, textAlign: 'center' },
   missing: { textAlign: 'center', marginTop: 80 },
   preview: {
@@ -939,9 +804,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  previewTile: { borderRadius: 12 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
-  error: { textAlign: 'center' },
+  previewTile: { borderRadius: 12, overflow: 'hidden' },
   note: {
     marginHorizontal: spacing.screenMargin,
     marginTop: 10,
@@ -951,8 +814,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...font('footnote'),
   },
-  nameInput: { minHeight: spacing.rowMinHeight, paddingHorizontal: spacing.rowPadding },
   outOfSync: { opacity: 0.5 },
+  fieldNote: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 7 },
   row: {
     minHeight: spacing.rowMinHeight,
     paddingHorizontal: spacing.rowPadding,
@@ -961,31 +824,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  fieldRow: { gap: 12, paddingRight: 8 },
-  // A picker has no padding of its own, as a text field does: it ends where the switches do.
-  pickerRow: { paddingRight: spacing.rowPadding },
-  fieldLabel: { width: 128, flexShrink: 0 },
-  fitLabel: { flexShrink: 0 },
-  inlineInput: { flex: 1, minWidth: 0, textAlign: 'right', minHeight: 36, paddingRight: 8 },
-  multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
-  monoInput: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
-  reveal: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  signKey: {
-    marginLeft: 8,
-    minWidth: 36,
-    height: 30,
-    borderRadius: 15,
+  wrap: { flexWrap: 'wrap' },
+  grow: { flexGrow: 1 },
+  value: { flex: 1, textAlign: 'right' },
+  // 44 to touch, and the drawing ends where the row's other values do.
+  trailing: {
+    width: 44,
+    height: 44,
+    marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  signKeyGlass: { marginLeft: 8 },
-  signKeySurface: { minWidth: 36, height: 30, borderRadius: 15 },
+  pressed: { opacity: 0.5 },
   stackRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
-  labelLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  bleed: { marginHorizontal: -spacing.rowPadding },
-  sizeChips: { paddingBottom: 12 },
-  flex: { flex: 1 },
-  swatches: { flexDirection: 'row', gap: 4 },
+  labelLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  swatches: { flexDirection: 'row', marginRight: -4 },
+  swatchTarget: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   swatchRing: {
     width: 32,
     height: 32,
@@ -1002,18 +861,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  swatchGlass: { width: 28, height: 28, borderRadius: 14 },
   swatchDot: { width: 12, height: 12, borderRadius: 6 },
-  inlineProblem: { paddingHorizontal: spacing.rowPadding, paddingBottom: 10 },
-  payloadRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
-  payloadInput: {
-    fontFamily: monoFontFamily,
-    fontSize: font('footnote').fontSize,
-    lineHeight: 19,
-    minHeight: 40,
-    textAlignVertical: 'top',
-    padding: 0,
-  },
   actions: {
     flexDirection: 'row',
     gap: 8,

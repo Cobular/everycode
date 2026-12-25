@@ -117,7 +117,7 @@ export function EventTimePicker({
 }
 
 const styles = StyleSheet.create({
-  trailing: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  trailing: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   clear: {
     flexShrink: 0,
     marginLeft: 8,

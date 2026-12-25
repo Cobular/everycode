@@ -1,8 +1,10 @@
 import { act } from 'react';
-import { TextInput } from 'react-native';
+import { StyleSheet, TextInput } from 'react-native';
 import { createRoot, type TestInstance } from 'test-renderer';
 
 import { type DataType, FIELD_SPECS } from '@/core';
+
+import { lightColors } from '@/ui/theme';
 
 import { EditorScreen } from './EditorScreen';
 import { EditorSessionProvider } from './EditorSession';
@@ -16,6 +18,9 @@ const mockRouter = {
   canGoBack: () => true,
 };
 
+let mockFontScale = 1;
+const mockPreventRemove = jest.fn();
+
 // The native header and its toolbar draw nothing here.
 jest.mock('expo-router', () => {
   const nothing = () => () => null;
@@ -23,6 +28,8 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockParams,
+    useNavigation: () => ({ dispatch: jest.fn() }),
+    usePreventRemove: (prevent: boolean) => mockPreventRemove(prevent),
     Stack: { Screen: nothing(), Toolbar },
   };
 });
@@ -34,6 +41,10 @@ jest.mock('react-native-reanimated', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 402, height: 874, scale: 3, fontScale: mockFontScale }),
 }));
 jest.mock('@/data/StoreProvider', () => ({
   useCodeStore: () => null,
@@ -62,9 +73,12 @@ jest.mock('@/render', () => {
   };
 });
 
+const roots: ReturnType<typeof createRoot>[] = [];
+
 async function open(params: Record<string, string>) {
   mockParams = params;
   const root = createRoot();
+  roots.push(root);
   await act(async () =>
     root.render(
       <EditorSessionProvider>
@@ -80,6 +94,10 @@ async function open(params: Record<string, string>) {
     return found;
   };
   return { root, field };
+}
+
+async function type(field: TestInstance, text: string) {
+  await act(async () => field.props.onChangeText(text));
 }
 
 /** Taps a view as a finger would: the nearest pressable at or above it answers. */
@@ -103,20 +121,84 @@ describe('Editor fields', () => {
 
   beforeEach(() => {
     focus.mockClear();
+    mockFontScale = 1;
     // The Reanimated plugin warns about every `colors.value` in a style, a dev-only false alarm.
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    jest.restoreAllMocks();
+  });
 
   // #47: only the text field itself took a tap, not its label or the row around it.
   it.each(TYPES)('%s: a tap anywhere in a row focuses its field', async (type) => {
     const { field } = await open({ type });
     const labels = [
       ...FIELD_SPECS[type].filter((spec) => !PICKED.has(spec.kind)).map((spec) => spec.label),
-      'Payload',
+      'Code name',
+      // Shown unless the type's one field is the payload.
+      ...(['text', 'product', 'bytes'].includes(type) ? [] : ['Payload']),
     ];
     for (const label of labels) await tap(field(label).parent);
     expect(focusedLabels()).toEqual(labels);
+  });
+
+  it('starts a new code in its first field, and an empty form can be left freely', async () => {
+    const { root, field } = await open({ type: 'contact' });
+    expect(field('First name').props.autoFocus).toBe(true);
+    expect(root.container.queryAll((i) => i.props.autoFocus === true)).toHaveLength(1);
+    expect(mockPreventRemove).toHaveBeenLastCalledWith(false);
+  });
+
+  it('asks before leaving once something is typed', async () => {
+    const { field } = await open({ type: 'wifi' });
+    await type(field('Password'), 'correct horse battery');
+    expect(mockPreventRemove).toHaveBeenLastCalledWith(true);
+  });
+
+  it('Return walks the fields in order and is Done on the last', async () => {
+    const { field } = await open({ type: 'contact' });
+    const walk = ['First name', 'Last name', 'Company', 'Job title', 'Phone', 'Email', 'Website'];
+    for (const label of walk) {
+      expect(field(label).props.returnKeyType).toBe('next');
+      await act(async () => field(label).props.onSubmitEditing());
+    }
+    expect(focusedLabels()).toEqual([...walk.slice(1), 'Address']);
+  });
+
+  it('skips the switch, the segments and the dates between two typed fields', async () => {
+    const event = await open({ type: 'event' });
+    await act(async () => event.field('Location').props.onSubmitEditing());
+    expect(focusedLabels()).toEqual(['Notes']);
+    const wifi = await open({ type: 'wifi' });
+    expect(wifi.field('Password').props.returnKeyType).toBe('done');
+  });
+
+  it('says what is wrong under the field, in red once it is not just unfinished', async () => {
+    const { root, field } = await open({ type: 'product' });
+    const note = () => {
+      const [found] = root.container.queryAll((i) => i.props.accessibilityLiveRegion === 'polite');
+      return found && [found.children[0], StyleSheet.flatten(found.props.style).color];
+    };
+    expect(note()).toBeUndefined();
+    await act(async () => field('Number').props.onFocus({}));
+    await type(field('Number'), '5012');
+    expect(note()).toEqual(['Use 12 or 13 characters', lightColors.secondaryText]);
+    await act(async () => field('Number').props.onBlur({}));
+    expect(note()).toEqual(['Use 12 or 13 characters', lightColors.destructive]);
+    await act(async () => field('Number').props.onFocus({}));
+    await type(field('Number'), '5012345678901');
+    expect(note()).toEqual(['The check digit is wrong', lightColors.destructive]);
+    await type(field('Number'), '5012345678900');
+    expect(note()).toBeUndefined();
+  });
+
+  it('puts the label beside the value, and above it when the text is large', async () => {
+    const direction = (field: TestInstance) =>
+      StyleSheet.flatten(field.parent?.props.style)?.flexDirection ?? 'column';
+    expect(direction((await open({ type: 'wifi' })).field('Password'))).toBe('row');
+    mockFontScale = 2.35;
+    expect(direction((await open({ type: 'wifi' })).field('Password'))).toBe('column');
   });
 
   it('lets screen readers reach the field, not the row around it', async () => {
