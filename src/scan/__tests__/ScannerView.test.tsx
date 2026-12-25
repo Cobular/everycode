@@ -12,18 +12,22 @@ type FrameCallback = (results: ScanResult[], frame: { width: number; height: num
 const mockCamera = jest.fn();
 let mockReadFrame: FrameCallback | null = null;
 
+// A back camera with one lens and no flash.
+const ONE_LENS = {
+  hasTorch: false,
+  minZoom: 1,
+  maxZoom: 1,
+  physicalDevices: [{ type: 'wide-angle-camera' }],
+  zoomLensSwitchFactors: [] as number[],
+};
+let mockDevice = ONE_LENS;
+
 jest.mock('react-native-vision-camera', () => ({
   Camera: (props: object) => {
     mockCamera(props);
     return null;
   },
-  useCameraDevice: () => ({
-    hasTorch: false,
-    minZoom: 1,
-    maxZoom: 1,
-    physicalDevices: [{ type: 'wide-angle-camera' }],
-    zoomLensSwitchFactors: [],
-  }),
+  useCameraDevice: () => mockDevice,
   useCameraPermission: () => ({ hasPermission: true }),
 }));
 jest.mock('../../../modules/zxing', () => ({
@@ -94,5 +98,28 @@ describe('ScannerView on iOS and Android', () => {
     const scale = 915 / 1280;
     expect(both![0]!.corners[0].x).toBeCloseTo(104 * scale + (412 - 720 * scale) / 2);
     expect(both![0]!.corners[0].y).toBeCloseTo(240 * scale);
+  });
+
+  it('does not ask a camera without a flash for its torch', async () => {
+    await render(jest.fn());
+    expect(mockCamera.mock.lastCall![0].torchMode).toBeUndefined();
+  });
+
+  it('ignores updates cancelled because the camera stopped, and logs every other error', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await render(jest.fn());
+    const { onError } = mockCamera.mock.lastCall![0];
+    // As CameraX words them, through VisionCamera.
+    onError(
+      new Error(
+        'androidx.camera.core.CameraControl$OperationCanceledException: Camera is not active.\n' +
+          '\tat androidx.camera.camera2.impl.TorchControl.setTorchAsync(TorchControl.kt:115)'
+      )
+    );
+    expect(log).not.toHaveBeenCalled();
+    const real = new Error('java.lang.IllegalStateException: No flash unit');
+    onError(real);
+    expect(log).toHaveBeenCalledWith(real);
+    log.mockRestore();
   });
 });

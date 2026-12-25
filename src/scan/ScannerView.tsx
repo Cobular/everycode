@@ -10,6 +10,7 @@ import {
 } from 'react-native-vision-camera';
 
 import { useZxingFrameOutput } from '../../modules/zxing';
+import { logCameraError } from './cameraError';
 import type { Size } from './geometry';
 import { codesInView, createCodeTracker } from './tracker';
 import type { ScannerViewProps } from './types';
@@ -106,7 +107,8 @@ export function ScannerView({
           // default follows the phone's tilt, which turns every outline whenever the phone and
           // the screen disagree: rotation lock on, upside down, or tilted over a table.
           orientationSource="interface"
-          torchMode={torch && device.hasTorch ? 'on' : 'off'}
+          torchMode={device.hasTorch ? (torch ? 'on' : 'off') : undefined}
+          onError={logCameraError}
           zoom={deviceZoom}
           resizeMode="cover"
         />
