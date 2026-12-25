@@ -2,10 +2,19 @@
 // pills; Name; the data type's fields; Symbol (format, error correction, size, colours, quiet
 // zone); the payload; Share, PNG · SVG · PDF and Print. All state lives in src/core/editor.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Platform,
   Pressable,
+  type StyleProp,
   StyleSheet,
   Switch,
   Text,
@@ -14,6 +23,7 @@ import {
   type TextStyle,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -94,6 +104,8 @@ import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { EventTimePicker } from './EventTimePicker';
 import { openFormatMemory } from './formatMemory';
+
+type TextInputRef = ComponentRef<typeof TextInput>;
 
 const FIELDS_HEADER: Partial<Record<EditorState['type'], string>> = {
   wifi: 'Network',
@@ -216,6 +228,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const [busy, setBusy] = useState(false);
+  const payloadInput = useRef<TextInputRef>(null);
 
   const update = (fn: (s: EditorState) => EditorState) => setState((s) => (s ? fn(s) : s));
 
@@ -337,7 +350,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
             onChangeText={(v) => update((s) => setName(s, v))}
             placeholder={namePlaceholder(state)}
             placeholderTextColor={colors.secondaryText}
-            accessibilityLabel="Name"
+            accessibilityLabel="Code name"
             style={[typography.body, styles.nameInput, NO_OUTLINE, { color: colors.text }]}
           />
         </Card>
@@ -360,24 +373,27 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
         <SymbolOptions state={state} update={update} />
 
         <SectionHeader title="Payload" />
-        <Card style={styles.payloadCard}>
-          <TextInput
-            value={state.payload}
-            onChangeText={(v) => update((s) => setPayload(s, v))}
-            multiline
-            autoCapitalize="none"
-            autoCorrect={false}
-            {...PAYLOAD_KEYBOARD[payloadEntry(state.format)]}
-            spellCheck={false}
-            accessibilityLabel="Payload"
-            placeholder="Text to encode"
-            placeholderTextColor={colors.secondaryText}
-            style={[styles.payloadInput, NO_OUTLINE, { color: colors.text }]}
-          />
-          <Text style={[typography.secondary, { color: colors.secondaryText }]}>
-            {encodedBytes(state).length} bytes
-            {state.fieldsInSync ? '' : ' · fields can’t follow'}
-          </Text>
+        <Card>
+          <FieldTapArea input={payloadInput} style={styles.payloadRow}>
+            <TextInput
+              ref={payloadInput}
+              value={state.payload}
+              onChangeText={(v) => update((s) => setPayload(s, v))}
+              multiline
+              autoCapitalize="none"
+              autoCorrect={false}
+              {...PAYLOAD_KEYBOARD[payloadEntry(state.format)]}
+              spellCheck={false}
+              accessibilityLabel="Payload"
+              placeholder="Text to encode"
+              placeholderTextColor={colors.secondaryText}
+              style={[styles.payloadInput, NO_OUTLINE, { color: colors.text }]}
+            />
+            <Text style={[typography.secondary, { color: colors.secondaryText }]}>
+              {encodedBytes(state).length} bytes
+              {state.fieldsInSync ? '' : ' · fields can’t follow'}
+            </Text>
+          </FieldTapArea>
         </Card>
 
         <View style={styles.actions}>
@@ -669,6 +685,7 @@ function Field({
 }) {
   const { colors, scheme } = useTheme();
   const [revealed, setRevealed] = useState(false);
+  const input = useRef<TextInputRef>(null);
   const value = state.fields[spec.key];
 
   if (spec.kind === 'toggle') {
@@ -745,8 +762,9 @@ function Field({
 
   if (spec.kind === 'multiline' || spec.kind === 'hex') {
     return (
-      <FieldShell label={spec.label} stacked>
+      <FieldShell label={spec.label} stacked input={input}>
         <TextInput
+          ref={input}
           value={text}
           onChangeText={onChange}
           multiline
@@ -766,8 +784,9 @@ function Field({
   }
 
   return (
-    <FieldShell label={spec.label}>
+    <FieldShell label={spec.label} input={input}>
       <TextInput
+        ref={input}
         value={text}
         onChangeText={
           spec.kind === 'datetime'
@@ -819,40 +838,75 @@ function Field({
   );
 }
 
+/**
+ * A row that belongs to a text field: a tap on its label or padding focuses the field. Screen
+ * readers go straight to the field, which has the row's name.
+ */
+function FieldTapArea({
+  input,
+  style,
+  children,
+}: {
+  input: RefObject<TextInputRef | null>;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessible={false}
+      focusable={false}
+      tabIndex={-1}
+      onPress={() => input.current?.focus()}
+      style={style}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 function FieldShell({
   label,
   stacked = false,
   fitLabel = false,
+  input,
   children,
 }: {
   label: string;
   stacked?: boolean;
   /** Size the label to its text, leaving the row to a wide control (the date pickers). */
   fitLabel?: boolean;
+  /** The row's text field; none for a picker. */
+  input?: RefObject<TextInputRef | null>;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
-  if (stacked) {
-    return (
-      <View style={styles.stackRow}>
-        <Text style={[typography.secondary, { color: colors.secondaryText }]}>{label}</Text>
-        {children}
-      </View>
-    );
-  }
-  return (
-    <View style={[styles.row, styles.fieldRow, fitLabel && styles.pickerRow]}>
+  const style = stacked
+    ? styles.stackRow
+    : [styles.row, styles.fieldRow, fitLabel && styles.pickerRow];
+  const content = (
+    <>
       <Text
-        style={[
-          typography.body,
-          fitLabel ? styles.fitLabel : styles.fieldLabel,
-          { color: colors.text },
-        ]}
+        style={
+          stacked
+            ? [typography.secondary, { color: colors.secondaryText }]
+            : [
+                typography.body,
+                fitLabel ? styles.fitLabel : styles.fieldLabel,
+                { color: colors.text },
+              ]
+        }
       >
         {label}
       </Text>
       {children}
-    </View>
+    </>
+  );
+  return input ? (
+    <FieldTapArea input={input} style={style}>
+      {content}
+    </FieldTapArea>
+  ) : (
+    <View style={style}>{content}</View>
   );
 }
 
@@ -951,7 +1005,7 @@ const styles = StyleSheet.create({
   swatchGlass: { width: 28, height: 28, borderRadius: 14 },
   swatchDot: { width: 12, height: 12, borderRadius: 6 },
   inlineProblem: { paddingHorizontal: spacing.rowPadding, paddingBottom: 10 },
-  payloadCard: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
+  payloadRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   payloadInput: {
     fontFamily: monoFontFamily,
     fontSize: font('footnote').fontSize,
