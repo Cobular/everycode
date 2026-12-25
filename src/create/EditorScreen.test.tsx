@@ -8,6 +8,7 @@ import { lightColors } from '@/ui/theme';
 
 import { EditorScreen } from './EditorScreen';
 import { EditorSessionProvider } from './EditorSession';
+import { SETTLE_MS } from './useSettled';
 
 let mockParams: Record<string, string> = {};
 const mockRouter = {
@@ -96,8 +97,10 @@ async function open(params: Record<string, string>) {
   return { root, field };
 }
 
+/** Types into a field, then pauses long enough for the code to be drawn. */
 async function type(field: TestInstance, text: string) {
   await act(async () => field.props.onChangeText(text));
+  await act(async () => jest.advanceTimersByTime(SETTLE_MS));
 }
 
 /** Taps a view as a finger would: the nearest pressable at or above it answers. */
@@ -120,6 +123,7 @@ describe('Editor fields', () => {
     );
 
   beforeEach(() => {
+    jest.useFakeTimers();
     focus.mockClear();
     mockFontScale = 1;
     // The Reanimated plugin warns about every `colors.value` in a style, a dev-only false alarm.
@@ -128,6 +132,7 @@ describe('Editor fields', () => {
   afterEach(async () => {
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   // #47: only the text field itself took a tap, not its label or the row around it.
@@ -163,6 +168,19 @@ describe('Editor fields', () => {
       await act(async () => field(label).props.onSubmitEditing());
     }
     expect(focusedLabels()).toEqual([...walk.slice(1), 'Address']);
+  });
+
+  // The bar's native button leaves the touch to whatever is around it: inside the row, a tap on
+  // Next also focused the row's own field, and could leave the row holding the next touches.
+  it('gives every keypad a Next or Done that is not part of its row', async () => {
+    const { root, field } = await open({ type: 'product' });
+    for (const label of ['Number', 'Payload']) {
+      const id = field(label).props.inputAccessoryViewID;
+      const [bar] = root.container.queryAll((i) => id && i.props.nativeID === id);
+      expect(bar).toBeDefined();
+      await tap(bar!);
+    }
+    expect(focusedLabels()).toEqual([]);
   });
 
   it('skips the switch, the segments and the dates between two typed fields', async () => {

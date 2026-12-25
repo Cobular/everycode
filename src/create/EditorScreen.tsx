@@ -101,6 +101,17 @@ import { TextFieldRow } from './TextFieldRow';
 import { TypeIcon } from './TypeIcon';
 import { hasUnsavedChanges } from './unsaved';
 import { type FieldFocus, useFieldFocus } from './useFieldFocus';
+import { useSettled } from './useSettled';
+
+/** What a screen reader calls each colour pair. */
+const COLOR_NAMES: Record<string, string> = {
+  black: 'Black',
+  navy: 'Navy',
+  accent: 'Blue',
+  green: 'Green',
+  maroon: 'Maroon',
+  cream: 'Black on cream',
+};
 
 const FIELDS_HEADER: Partial<Record<EditorState['type'], string>> = {
   wifi: 'Network',
@@ -234,12 +245,15 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
 
   const update = (fn: (s: EditorState) => EditorState) => setState((s) => (s ? fn(s) : s));
 
-  const input = useMemo(() => renderInput(state), [state]);
+  const drawn = useSettled(state);
+  const input = useMemo(() => renderInput(drawn), [drawn]);
   const rendered = useMemo(() => renderCached(input), [input]);
   const empty = state.payload.trim() === '';
+  const problem = rendered.ok || empty || drawn.payload.trim() === '' ? null : rendered;
   const actions = saveActions(state);
   const primary: SaveAction = actions[0];
-  const source = { ...input, name: state.name.trim() || namePlaceholder(state) };
+  // What has been typed, not what was last drawn.
+  const source = { ...renderInput(state), name: state.name.trim() || namePlaceholder(state) };
 
   const save = async (action: SaveAction) => {
     if (busy || !store) return;
@@ -282,7 +296,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   };
 
   const run = (task: () => Promise<unknown>) => {
-    if (!rendered.ok) return;
+    if (!renderCached(source).ok) return;
     task().catch((e: unknown) =>
       notify('Something went wrong', e instanceof Error ? e.message : String(e))
     );
@@ -342,14 +356,14 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
         contentContainerStyle={[styles.form, { paddingBottom: insets.bottom + 40 }]}
         keyboardDismissMode="interactive"
       >
-        <Preview state={state} />
+        <Preview state={drawn} rendered={rendered} />
         {state.mode === 'edit-scanned' ? (
           <Text style={[styles.note, { backgroundColor: colors.accentTint, color: colors.text }]}>
             The original stays as scanned.
           </Text>
         ) : null}
 
-        <TypeFields state={state} rendered={rendered} update={update} />
+        <TypeFields state={state} problem={problem} update={update} />
 
         <GroupedSection title="Name">
           <TextFieldRow
@@ -362,7 +376,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           />
         </GroupedSection>
 
-        <SymbolOptions state={state} update={update} />
+        <SymbolOptions state={state} rendered={rendered} update={update} />
 
         <GroupedSection title="Payload" footer={byteCount(state)}>
           <TextFieldRow
@@ -425,11 +439,10 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   );
 }
 
-function Preview({ state }: { state: EditorState }) {
+function Preview({ state, rendered }: { state: EditorState; rendered: RenderResult }) {
   const { colors } = useTheme();
   const { width: screen } = useWindowDimensions();
   const input = useMemo(() => renderInput(state), [state]);
-  const rendered = useMemo(() => renderCached(input), [input]);
   const shape = getFormat(state.format)?.shape ?? 'matrix';
   const box =
     shape === 'matrix'
@@ -455,9 +468,11 @@ function Preview({ state }: { state: EditorState }) {
 
 function SymbolOptions({
   state,
+  rendered,
   update,
 }: {
   state: EditorState;
+  rendered: RenderResult;
   update(fn: (s: EditorState) => EditorState): void;
 }) {
   const router = useRouter();
@@ -465,7 +480,6 @@ function SymbolOptions({
   const press = rowPressFeedback(colors.controlFill);
   const ec = errorCorrectionChoices(state.format);
   const sizes = sizeChoices(state.format);
-  const rendered = useMemo(() => renderCached(renderInput(state)), [state]);
   const ecNow = ec.find((l) => l.value === state.options.eclevel);
   const sizeLabel =
     state.options.version === null
@@ -542,7 +556,7 @@ function SymbolOptions({
                 <Pressable
                   key={p.id}
                   accessibilityRole="radio"
-                  accessibilityLabel={p.id}
+                  accessibilityLabel={COLOR_NAMES[p.id] ?? p.id}
                   accessibilityState={{ checked: on }}
                   onPress={() => update((s) => setColors(s, p.bar, p.background))}
                   style={styles.swatchTarget}
@@ -602,11 +616,11 @@ const byteCount = (state: EditorState) => {
 /** The data type's own fields: what the code will say. */
 function TypeFields({
   state,
-  rendered,
+  problem,
   update,
 }: {
   state: EditorState;
-  rendered: RenderResult;
+  problem: Extract<RenderResult, { ok: false }> | null;
   update(fn: (s: EditorState) => EditorState): void;
 }) {
   const { type } = state;
@@ -617,7 +631,6 @@ function TypeFields({
   const only = isOnlyField(type);
 
   // Too short is only wrong once typing stops; a wrong character or check digit is wrong now.
-  const problem = rendered.ok || state.payload.trim() === '' ? null : rendered;
   return (
     <>
       <View style={!state.fieldsInSync && styles.outOfSync}>

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   InputAccessoryView,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -46,7 +47,7 @@ export interface TextFieldRowProps extends TextInputProps {
   mono?: boolean;
   /** A control at the end of the row (reveal, ±). */
   trailing?: ReactNode;
-  /** Return's action, for the iOS keypads that have no Return key. */
+  /** Return's action, for the iOS keypads that have no Return key. Without it, Done. */
   onNext?(): void;
 }
 
@@ -75,68 +76,78 @@ export function TextFieldRow({
     [ref]
   );
   const accessory = `keypad-${useId()}`;
-  const keypad = !!onNext && lacksReturn(input);
+  const keypad = lacksReturn(input);
 
   const beside = !hideLabel && !MATERIAL && !input.multiline && fontScale < LARGE_TEXT;
 
   return (
-    <Pressable
-      // The text field is the control; this only widens where a tap reaches it.
-      accessible={false}
-      focusable={false}
-      tabIndex={-1}
-      onPress={() => field.current?.focus()}
-      style={styles.row}
-    >
-      <View style={[styles.field, beside && styles.beside]}>
-        {hideLabel ? null : (
-          <Txt
-            aria-hidden
-            variant={beside ? 'body' : 'footnote'}
-            color={
-              beside ? colors.text : MATERIAL && focused ? colors.accentText : colors.secondaryText
-            }
-            style={beside && { width: labelWidth * fontScale }}
-          >
-            {label}
-          </Txt>
-        )}
-        <TextInput
-          ref={setRef}
-          accessibilityLabel={label}
-          placeholderTextColor={colors.secondaryText}
-          clearButtonMode={trailing ? 'never' : 'while-editing'}
-          cursorColor={colors.accent}
-          selectionColor={colors.accent}
-          {...input}
-          inputAccessoryViewID={keypad ? accessory : undefined}
-          onFocus={(e) => {
-            setFocused(true);
-            onFocus?.(e);
-          }}
-          onBlur={(e) => {
-            setFocused(false);
-            onBlur?.(e);
-          }}
-          style={[
-            mono ? styles.mono : typography.body,
-            styles.input,
-            beside && styles.flex,
-            input.multiline ? styles.multiline : styles.singleLine,
-            NO_OUTLINE,
-            { color: colors.text },
-          ]}
-        />
-      </View>
-      {trailing}
+    <>
+      <Pressable
+        // The text field is the control; this only widens where a tap reaches it.
+        accessible={false}
+        focusable={false}
+        tabIndex={-1}
+        onPress={() => field.current?.focus()}
+        style={styles.row}
+      >
+        <View style={[styles.field, beside && styles.beside]}>
+          {hideLabel ? null : (
+            <Txt
+              aria-hidden
+              variant={beside ? 'body' : 'footnote'}
+              color={
+                beside
+                  ? colors.text
+                  : MATERIAL && focused
+                    ? colors.accentText
+                    : colors.secondaryText
+              }
+              style={beside && { width: labelWidth * fontScale }}
+            >
+              {label}
+            </Txt>
+          )}
+          <TextInput
+            ref={setRef}
+            accessibilityLabel={label}
+            placeholderTextColor={colors.secondaryText}
+            clearButtonMode={trailing ? 'never' : 'while-editing'}
+            cursorColor={colors.accent}
+            selectionColor={colors.accent}
+            {...input}
+            inputAccessoryViewID={keypad ? accessory : undefined}
+            onFocus={(e) => {
+              setFocused(true);
+              onFocus?.(e);
+            }}
+            onBlur={(e) => {
+              setFocused(false);
+              onBlur?.(e);
+            }}
+            style={[
+              mono ? styles.mono : typography.body,
+              styles.input,
+              beside && styles.flex,
+              input.multiline ? styles.multiline : styles.singleLine,
+              NO_OUTLINE,
+              { color: colors.text },
+            ]}
+          />
+        </View>
+        {trailing}
+      </Pressable>
+      {/* Beside the row, not in it: a tap on the bar must not count as a tap on the row. */}
       {keypad ? (
         <InputAccessoryView nativeID={accessory}>
           <View style={styles.keypadBar}>
-            <Button label={input.returnKeyType === 'next' ? 'Next' : 'Done'} onPress={onNext} />
+            <Button
+              label={input.returnKeyType === 'next' ? 'Next' : 'Done'}
+              onPress={onNext ?? Keyboard.dismiss}
+            />
           </View>
         </InputAccessoryView>
       ) : null}
-    </Pressable>
+    </>
   );
 }
 
@@ -157,9 +168,17 @@ const styles = StyleSheet.create({
   beside: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   flex: { flex: 1, minWidth: 0 },
   input: { padding: 0 },
-  singleLine: { minHeight: MATERIAL ? 24 : 36 },
+  // iOS sets a one-line field's text low in a line height taller than its own.
+  singleLine: {
+    minHeight: MATERIAL ? 24 : 36,
+    lineHeight: MATERIAL ? 24 : undefined,
+  },
   multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
-  mono: { fontFamily: monoFontFamily, fontSize: font('footnote').fontSize, lineHeight: 20 },
+  mono: {
+    fontFamily: monoFontFamily,
+    fontSize: font('footnote').fontSize,
+    lineHeight: 20,
+  },
   // A set height: the accessory is measured before the SwiftUI button is.
   keypadBar: {
     height: 60,

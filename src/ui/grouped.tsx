@@ -75,6 +75,8 @@ export function SwitchRow({
         trackColor={{ true: colors.switchOn, false: colors.searchField }}
         thumbColor="#FFFFFF"
         {...{ activeThumbColor: '#FFFFFF' }}
+        // React Native's iOS Switch sits at the top of its row unless told otherwise.
+        style={styles.switch}
       />
     </View>
   );
@@ -350,6 +352,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { flex: 1 },
+  switch: { alignSelf: 'center' },
   disabled: { opacity: 0.4 },
   segmentRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },
