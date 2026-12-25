@@ -1,11 +1,13 @@
 // The row of a date in the Editor (DESIGN.md, "Editor"). Empty, all of it adds one, as a tap
 // anywhere in a text row starts typing. Set, it holds the platform's picker and a clear button.
 import type { ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Icon } from '@/ui/Icon';
 import { rowPressFeedback, spacing, useTheme } from '@/ui/theme';
 import { Txt } from '@/ui/Txt';
+
+import { ACCESSIBILITY_TEXT } from './textSize';
 
 export function DateRow({
   label,
@@ -20,6 +22,7 @@ export function DateRow({
   children?: ReactNode;
 }) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const press = rowPressFeedback(colors.controlFill);
   if (!children) {
     return (
@@ -38,24 +41,30 @@ export function DateRow({
       </Pressable>
     );
   }
+  const clear = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Clear ${label.toLowerCase()}`}
+      hitSlop={12}
+      onPress={onClear}
+      style={({ pressed }) => [
+        styles.clear,
+        { backgroundColor: colors.controlFill },
+        pressed && styles.pressed,
+      ]}
+    >
+      <Icon name="xmark" size={10} color={colors.secondaryText} weight={2.6} />
+    </Pressable>
+  );
+  // The largest dates need the whole width, so there the button goes up beside the label.
+  const wholeWidth = fontScale >= ACCESSIBILITY_TEXT;
   return (
     <View style={styles.row}>
       <Txt style={styles.label}>{label}</Txt>
-      <View style={styles.value}>
+      {wholeWidth ? clear : null}
+      <View style={[styles.value, wholeWidth && styles.wholeWidth]}>
         {children}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Clear ${label.toLowerCase()}`}
-          hitSlop={12}
-          onPress={onClear}
-          style={({ pressed }) => [
-            styles.clear,
-            { backgroundColor: colors.controlFill },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Icon name="xmark" size={10} color={colors.secondaryText} weight={2.6} />
-        </Pressable>
+        {wholeWidth ? null : clear}
       </View>
     </View>
   );
@@ -81,6 +90,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 12,
   },
+  wholeWidth: { width: '100%', justifyContent: 'flex-start' },
   clear: {
     width: 20,
     height: 20,

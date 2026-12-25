@@ -29,12 +29,11 @@ import { font, monoFontFamily, spacing, typography, useTheme } from '@/ui/theme'
 import { Txt } from '@/ui/Txt';
 
 import { lacksReturn } from './fieldEntry';
+import { LARGE_TEXT } from './textSize';
 
 export type TextInputRef = ComponentRef<typeof TextInput>;
 
 const MATERIAL = Platform.OS === 'android';
-/** Past this text size a label and a value no longer share a line. */
-const LARGE_TEXT = 1.35;
 
 export interface TextFieldRowProps extends TextInputProps {
   ref?: Ref<TextInputRef>;

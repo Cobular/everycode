@@ -99,6 +99,7 @@ import { EventTimePicker } from './EventTimePicker';
 import { fieldKeyboard, isOnlyField, payloadKeyboard, typedFields } from './fieldEntry';
 import { openFormatMemory } from './formatMemory';
 import { TextFieldRow } from './TextFieldRow';
+import { ACCESSIBILITY_TEXT } from './textSize';
 import { TypeIcon } from './TypeIcon';
 import { hasUnsavedChanges } from './unsaved';
 import { type FieldFocus, useFieldFocus } from './useFieldFocus';
@@ -226,6 +227,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const store = useCodeStore();
   const { setState } = useEditorSession();
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const headerOptions = useNativeHeaderOptions();
   const icons = useToolbarIcons({ close: 'xmark' }, colors.text);
   const insets = useSafeAreaInsets();
@@ -305,7 +307,11 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const exportAs = (kind: ExportKind) =>
     run(() => (Platform.OS === 'web' ? exportCode(source, kind) : shareCode(source, kind)));
   // Web draws its buttons, and their fill is too close to the page's.
-  const action = [styles.action, Platform.OS === 'web' && { backgroundColor: colors.card }];
+  const stacked = fontScale >= ACCESSIBILITY_TEXT;
+  const action = [
+    !stacked && styles.action,
+    Platform.OS === 'web' && { backgroundColor: colors.card },
+  ];
   const saveLabel = primary === 'save' ? 'Save' : 'Save as copy';
   const saveDisabled = busy || !store || !rendered.ok;
 
@@ -353,6 +359,8 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
         </View>
       )}
       <KeyboardScrollView
+        // Stay where the person scrolled to, instead of going back to where typing began.
+        disableScrollOnKeyboardHide
         contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
         contentContainerStyle={[styles.form, { paddingBottom: insets.bottom + 40 }]}
         keyboardDismissMode="interactive"
@@ -395,7 +403,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           />
         </GroupedSection>
 
-        <View style={styles.actions}>
+        <View style={[styles.actions, stacked && styles.stacked]}>
           <Button
             label="Share"
             fill
@@ -412,7 +420,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           />
         </View>
         {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
-          <View style={styles.actions}>
+          <View style={[styles.actions, stacked && styles.stacked]}>
             <Button
               label="Save as copy"
               fill
@@ -423,7 +431,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           </View>
         ) : null}
         <SectionTitle title="Export" style={styles.exportTitle} />
-        <View style={styles.exports}>
+        <View style={[styles.exports, stacked && styles.stacked]}>
           {EXPORT_KINDS.map((kind) => (
             <Button
               key={kind}
@@ -460,7 +468,7 @@ function Preview({ state, rendered }: { state: EditorState; rendered: RenderResu
         fallback={<TypeIcon type={state.type} size={64} color={lightColors.separator} />}
         accessibilityLabel={`${formatName(state.format)} preview`}
       />
-      <Txt variant="footnote" color={colors.secondaryText}>
+      <Txt variant="footnote" color={colors.secondaryText} style={styles.caption}>
         {previewPills(state, rendered).join(' · ')}
       </Txt>
     </View>
@@ -807,6 +815,7 @@ const styles = StyleSheet.create({
   // Wide windows: fields no longer than what goes in them.
   form: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   navTitle: { ...font('headline'), flex: 1, textAlign: 'center' },
+  caption: { textAlign: 'center' },
   missing: { textAlign: 'center', marginTop: 80 },
   preview: {
     marginHorizontal: spacing.screenMargin,
@@ -883,6 +892,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   action: { flex: 1 },
+  stacked: { flexDirection: 'column' },
   exportTitle: { paddingTop: 20 },
   exports: { flexDirection: 'row', gap: 8, marginHorizontal: spacing.screenMargin },
 });

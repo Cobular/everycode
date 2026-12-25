@@ -141,7 +141,7 @@ export function MenuRow<T extends string>({
   }));
   const content = (
     <>
-      <View style={styles.label}>
+      <View style={styles.menuLabel}>
         <Txt>{label}</Txt>
         {detail ? (
           <Txt variant="footnote" color={colors.secondaryText}>
@@ -149,8 +149,12 @@ export function MenuRow<T extends string>({
           </Txt>
         ) : null}
       </View>
-      <Txt color={colors.secondaryText}>{current}</Txt>
-      <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+      <View style={styles.menuValue}>
+        <Txt color={colors.secondaryText} style={styles.menuText}>
+          {current}
+        </Txt>
+        <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+      </View>
     </>
   );
   return (
@@ -162,13 +166,17 @@ export function MenuRow<T extends string>({
             accessibilityLabel={`${label}, ${current}`}
             onPress={open}
             {...press.ripple}
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: press.pressedFill }]}
+            style={({ pressed }) => [
+              styles.row,
+              styles.menuRow,
+              pressed && { backgroundColor: press.pressedFill },
+            ]}
           >
             {content}
           </Pressable>
         ) : (
           <View
-            style={styles.row}
+            style={[styles.row, styles.menuRow]}
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${current}`}
           >
@@ -353,6 +361,11 @@ const styles = StyleSheet.create({
   },
   label: { flex: 1 },
   switch: { alignSelf: 'center' },
+  // The value goes under its label when large text leaves no room beside it.
+  menuRow: { flexWrap: 'wrap', alignContent: 'center' },
+  menuLabel: { flexGrow: 1 },
+  menuValue: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  menuText: { flexShrink: 1 },
   disabled: { opacity: 0.4 },
   segmentRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },
