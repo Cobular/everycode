@@ -1,4 +1,4 @@
-// Settings → Privacy → "Lock library with Face ID". While the setting is on, library content
+// Settings → Privacy → "Lock library". While the setting is on, library content
 // (the Library tab, and later Detail) stays hidden until the user authenticates; it locks
 // again whenever the app goes to the background.
 import * as LocalAuthentication from 'expo-local-authentication';
