@@ -37,6 +37,7 @@ import {
   formatToRemember,
   getFormat,
   namePlaceholder,
+  payloadBytes,
   newEditor,
   newEditorForFormat,
   previewPills,
@@ -249,7 +250,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const input = useMemo(() => renderInput(drawn), [drawn]);
   const rendered = useMemo(() => renderCached(input), [input]);
   const empty = state.payload.trim() === '';
-  const problem = rendered.ok || empty || drawn.payload.trim() === '' ? null : rendered;
+  const problem = empty || drawn.payload.trim() === '' ? null : fieldProblem(drawn, rendered);
   const actions = saveActions(state);
   const primary: SaveAction = actions[0];
   // What has been typed, not what was last drawn.
@@ -613,6 +614,24 @@ const byteCount = (state: EditorState) => {
   return `${n} ${n === 1 ? 'byte' : 'bytes'}${state.fieldsInSync ? '' : ' · fields can’t follow'}`;
 };
 
+interface FieldProblem {
+  message: string;
+  /** Wrong only for being too short so far. */
+  unfinished: boolean;
+}
+
+function fieldProblem(state: EditorState, rendered: RenderResult): FieldProblem | null {
+  if (rendered.ok) return null;
+  // Half a byte cannot be drawn at all, which the renderer takes for nothing typed.
+  if (state.type === 'bytes' && !payloadBytes(state)) {
+    return {
+      message: 'Use pairs of hex digits',
+      unfinished: /^[\da-f\s]*$/i.test(state.payload),
+    };
+  }
+  return { message: rendered.message, unfinished: rendered.problem === 'length' };
+}
+
 /** The data type's own fields: what the code will say. */
 function TypeFields({
   state,
@@ -620,7 +639,7 @@ function TypeFields({
   update,
 }: {
   state: EditorState;
-  problem: Extract<RenderResult, { ok: false }> | null;
+  problem: FieldProblem | null;
   update(fn: (s: EditorState) => EditorState): void;
 }) {
   const { type } = state;
@@ -650,7 +669,7 @@ function TypeFields({
         </GroupedSection>
       </View>
       {problem ? (
-        <FieldNote text={problem.message} error={!(editing && problem.problem === 'length')} />
+        <FieldNote text={problem.message} error={!(editing && problem.unfinished)} />
       ) : null}
     </>
   );
@@ -697,17 +716,14 @@ function Field({
   if (spec.kind === 'datetime' && Platform.OS !== 'web') {
     const start = state.fields.start;
     return (
-      <View style={[styles.row, styles.wrap]}>
-        <Txt>{spec.label}</Txt>
-        <EventTimePicker
-          label={spec.label}
-          field={spec.key === 'end' ? 'end' : 'start'}
-          value={text}
-          start={typeof start === 'string' ? start : ''}
-          allDay={state.fields.allDay === true}
-          onChange={onChange}
-        />
-      </View>
+      <EventTimePicker
+        label={spec.label}
+        field={spec.key === 'end' ? 'end' : 'start'}
+        value={text}
+        start={typeof start === 'string' ? start : ''}
+        allDay={state.fields.allDay === true}
+        onChange={onChange}
+      />
     );
   }
   // A GS1 date gets the system's picker too. Text that is not a date it can read (from an

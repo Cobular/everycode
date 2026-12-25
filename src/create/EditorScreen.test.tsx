@@ -103,6 +103,12 @@ async function type(field: TestInstance, text: string) {
   await act(async () => jest.advanceTimersByTime(SETTLE_MS));
 }
 
+/** The message under the fields, and its colour. */
+function noteIn(root: ReturnType<typeof createRoot>) {
+  const [found] = root.container.queryAll((i) => i.props.accessibilityLiveRegion === 'polite');
+  return found && [found.children[0], StyleSheet.flatten(found.props.style).color];
+}
+
 /** Taps a view as a finger would: the nearest pressable at or above it answers. */
 async function tap(target: TestInstance | null) {
   let at = target;
@@ -193,10 +199,7 @@ describe('Editor fields', () => {
 
   it('says what is wrong under the field, in red once it is not just unfinished', async () => {
     const { root, field } = await open({ type: 'product' });
-    const note = () => {
-      const [found] = root.container.queryAll((i) => i.props.accessibilityLiveRegion === 'polite');
-      return found && [found.children[0], StyleSheet.flatten(found.props.style).color];
-    };
+    const note = () => noteIn(root);
     expect(note()).toBeUndefined();
     await act(async () => field('Number').props.onFocus({}));
     await type(field('Number'), '5012');
@@ -207,6 +210,19 @@ describe('Editor fields', () => {
     await type(field('Number'), '5012345678901');
     expect(note()).toEqual(['The check digit is wrong', lightColors.destructive]);
     await type(field('Number'), '5012345678900');
+    expect(note()).toBeUndefined();
+  });
+
+  it('treats half a byte as unfinished, not as nothing typed', async () => {
+    const { root, field } = await open({ type: 'bytes' });
+    const note = () => noteIn(root);
+    const [spec] = FIELD_SPECS.bytes;
+    await act(async () => field(spec!.label).props.onFocus({}));
+    await type(field(spec!.label), '48 6');
+    expect(note()).toEqual(['Use pairs of hex digits', lightColors.secondaryText]);
+    await type(field(spec!.label), '48 6Z');
+    expect(note()).toEqual(['Use pairs of hex digits', lightColors.destructive]);
+    await type(field(spec!.label), '48 65');
     expect(note()).toBeUndefined();
   });
 

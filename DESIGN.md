@@ -290,7 +290,7 @@ in order:
     focused after it fills the fields, so the result can be seen.
 - **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
   the compact picker in the row on iOS, Material's date and time dialogs on Android. An
-  empty date shows "Add". Web keeps a text field.
+  empty date shows "Add", and a tap anywhere in its row adds one. Web keeps a text field.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.
