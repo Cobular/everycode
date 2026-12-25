@@ -16,6 +16,7 @@ export * from './vector';
 export * from './png';
 export * from './pdf';
 export * from './editor';
+export * from './import';
 export * from './detail';
 export * from './create';
 export * from './titleCase';
