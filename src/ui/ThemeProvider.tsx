@@ -1,7 +1,9 @@
 // Works the theme out once for the whole app (see `useResolvedTheme`) and hands every screen the
 // same object, so a theme change is the only thing that re-renders them.
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { AppState } from 'react-native';
+import { Appearance, AppState, Platform } from 'react-native';
+
+import { useSetting } from '@/settings/SettingsProvider';
 
 import { type Theme, ThemeContext, useResolvedTheme } from './theme';
 
@@ -14,6 +16,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.remove();
   }, []);
+
+  // Android: what the system draws for the app (alerts, the date and time dialogs, the window
+  // behind a screen transition) follows the activity's own night mode, so Settings → Theme sets
+  // that too. Left alone, it kept the phone's theme.
+  const preference = useSetting('theme');
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    Appearance.setColorScheme(preference === 'system' ? 'unspecified' : preference);
+  }, [preference]);
 
   const resolved = useResolvedTheme();
   const key = `${resolved.scheme}|${Object.values(resolved.colors).join('|')}`;
