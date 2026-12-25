@@ -143,8 +143,18 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   and glides to each new reading, so it follows the code instead of jumping.
 - **Top bar:** torch on the left; an "All formats" filter in the middle; scan from a
   photo on the right.
-- **Above the result card:** a Batch toggle on the left; zoom (.5 / 1× / 2) on the
-  right. Pinch the frame to zoom, as in the system camera.
+- **Above the result card:** a Batch toggle on the left; zoom on the right.
+- **Zoom:** as in the phone's camera app. Pinch the frame, and zoom follows the fingers
+  from where it is, up to 10×. One button for each lens the phone has (.5 / 1× / 5), plus
+  2× where no lens is near it; Android does not name its lenses, so there it is the
+  widest, 1×, 2 and 5. The active button shows the live value ("2.4×"). A tap glides to
+  that lens, and its button and value change at once. Hold the buttons, or drag along them, for a fine scale: on iOS the scale
+  slides under a fixed mark, on Android the mark follows the finger. A light tick at each
+  lens. To VoiceOver and TalkBack it is one adjustable control. Under Reduce Motion a tap
+  jumps instead of gliding.
+- **Focus:** tap the frame to focus there: a yellow square on iOS, a white circle on
+  Android, edged dark so it shows on white paper. A tap on a code that is waiting to be
+  picked, or whose sheet is down, goes to the code instead.
 - **Result sheet** (single mode): rises over the camera when a code is read and sizes to
   its content. The camera keeps scanning, and the frame and the controls stay usable. On
   iOS it is a native SwiftUI sheet, in Liquid Glass on iOS 26, following the theme (opaque

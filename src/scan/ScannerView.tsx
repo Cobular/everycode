@@ -1,18 +1,28 @@
 // Live scanner for iOS and Android: VisionCamera preview plus the zxing-cpp frame output.
 // The web build uses ScannerView.web.tsx with the same props.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import {
+  type SharedValue,
+  useAnimatedReaction,
+  useDerivedValue,
+  useSharedValue,
+} from 'react-native-reanimated';
 import {
   Camera,
   useCameraDevice,
   useCameraPermission as useVisionCameraPermission,
   type CameraDevice,
+  type CameraRef,
 } from 'react-native-vision-camera';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { useZxingFrameOutput } from '../../modules/zxing';
+import { logCameraError, logUpdateError } from './cameraError';
 import type { Size } from './geometry';
 import { codesInView, createCodeTracker } from './tracker';
 import type { ScannerViewProps } from './types';
+import { clamp } from './zoom';
 
 /**
  * Device zoom factor of the main (1×) lens. On a virtual device that includes an
@@ -23,12 +33,23 @@ export function neutralZoom(device: CameraDevice): number {
   return hasUltraWide ? (device.zoomLensSwitchFactors[0] ?? 1) : 1;
 }
 
+/**
+ * Where each lens takes over, in lens units, from the widest; null if the camera does not say
+ * (VisionCamera has no lens factors on Android).
+ */
+export function lensFactors(device: CameraDevice): number[] | null {
+  if (Platform.OS === 'android') return null;
+  const neutral = neutralZoom(device);
+  return [device.minZoom, ...device.zoomLensSwitchFactors].map((z) => z / neutral);
+}
+
 export function ScannerView({
+  ref,
   onCodes,
   paused = false,
   active = true,
   torch = false,
-  zoom = 1,
+  zoom,
   formats,
   style,
   onCameraInfo,
@@ -78,7 +99,11 @@ export function ScannerView({
       hasTorch: device.hasTorch,
       zoom:
         device.maxZoom > device.minZoom
-          ? { min: device.minZoom / neutral, max: device.maxZoom / neutral }
+          ? {
+              min: device.minZoom / neutral,
+              max: device.maxZoom / neutral,
+              lenses: lensFactors(device),
+            }
           : null,
     });
     // Report once per device.
@@ -90,14 +115,48 @@ export function ScannerView({
     setView({ width, height });
   };
 
-  const deviceZoom = device
-    ? Math.min(device.maxZoom, Math.max(device.minZoom, zoom * neutral))
-    : undefined;
+  const minZoom = device?.minZoom ?? 1;
+  const maxZoom = device?.maxZoom ?? 1;
+  const still = useSharedValue(1);
+  const wanted = zoom ?? still;
+  const deviceZoom = useDerivedValue(() => clamp(wanted.get() * neutral, minZoom, maxZoom));
+
+  const camera = useRef<CameraRef>(null);
+  useImperativeHandle(ref, () => ({
+    focusAt: (point) =>
+      device?.supportsFocusMetering && camera.current
+        ? camera.current.focusTo(point, { responsiveness: 'snappy' })
+        : null,
+  }));
+  // On Android each zoom is sent on a thread of its own, so the last two of a movement can arrive
+  // the wrong way round. Once zoom has been still for a moment, its value is sent again.
+  const settling = useSharedValue<ReturnType<typeof setTimeout> | null>(null);
+  const resendZoom = () => {
+    camera.current?.controller?.setZoom(deviceZoom.get()).catch(logUpdateError);
+  };
+  useAnimatedReaction(
+    () => deviceZoom.get(),
+    (now, before) => {
+      if (before === null || now === before) return;
+      const timer = settling.get();
+      if (timer !== null) clearTimeout(timer);
+      settling.set(setTimeout(() => scheduleOnRN(resendZoom), 100));
+    }
+  );
+
+  // CameraX drops zoom and torch when the camera stops, so they are set again when it is back.
+  const onStarted = () => {
+    const controller = camera.current?.controller;
+    if (!device || !controller) return;
+    controller.setZoom(deviceZoom.get()).catch(logUpdateError);
+    if (torch && device.hasTorch) controller.setTorchMode('on').catch(logUpdateError);
+  };
 
   return (
     <View style={[styles.container, style]} onLayout={onLayout}>
       {device !== undefined && hasPermission && (
         <Camera
+          ref={camera}
           style={StyleSheet.absoluteFill}
           device={device}
           isActive={active}
@@ -106,9 +165,11 @@ export function ScannerView({
           // default follows the phone's tilt, which turns every outline whenever the phone and
           // the screen disagree: rotation lock on, upside down, or tilted over a table.
           orientationSource="interface"
-          torchMode={torch && device.hasTorch ? 'on' : 'off'}
-          zoom={deviceZoom}
+          torchMode={device.hasTorch ? (torch ? 'on' : 'off') : undefined}
+          zoom={deviceZoom as SharedValue<number>}
           resizeMode="cover"
+          onStarted={onStarted}
+          onError={logCameraError}
         />
       )}
     </View>
