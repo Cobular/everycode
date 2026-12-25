@@ -95,13 +95,7 @@ import { BarButton, EyeIcon } from './controls';
 import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { EventTimePicker } from './EventTimePicker';
-import {
-  fieldIsPayload,
-  fieldKeyboard,
-  isOnlyField,
-  payloadKeyboard,
-  typedFields,
-} from './fieldEntry';
+import { fieldKeyboard, isOnlyField, payloadKeyboard, typedFields } from './fieldEntry';
 import { openFormatMemory } from './formatMemory';
 import { TextFieldRow } from './TextFieldRow';
 import { TypeIcon } from './TypeIcon';
@@ -370,23 +364,21 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
 
         <SymbolOptions state={state} update={update} />
 
-        {fieldIsPayload(state.type) ? null : (
-          <GroupedSection title="Payload" footer={byteCount(state)}>
-            <TextFieldRow
-              label="Payload"
-              hideLabel
-              mono
-              multiline
-              placeholder="Text to encode"
-              {...payloadKeyboard(state.format)}
-              autoCapitalize={payloadKeyboard(state.format).autoCapitalize ?? 'none'}
-              autoCorrect={false}
-              spellCheck={false}
-              value={state.payload}
-              onChangeText={(v) => update((s) => setPayload(s, v))}
-            />
-          </GroupedSection>
-        )}
+        <GroupedSection title="Payload" footer={byteCount(state)}>
+          <TextFieldRow
+            label="Payload"
+            hideLabel
+            mono
+            multiline
+            placeholder="Text to encode"
+            {...payloadKeyboard(state.format)}
+            autoCapitalize={payloadKeyboard(state.format).autoCapitalize ?? 'none'}
+            autoCorrect={false}
+            spellCheck={false}
+            value={state.payload}
+            onChangeText={(v) => update((s) => setPayload(s, v))}
+          />
+        </GroupedSection>
 
         <View style={styles.actions}>
           <Button
@@ -629,10 +621,7 @@ function TypeFields({
   return (
     <>
       <View style={!state.fieldsInSync && styles.outOfSync}>
-        <GroupedSection
-          title={FIELDS_HEADER[type] ?? dataTypeInfo(type).title}
-          footer={!problem && fieldIsPayload(type) && state.payload ? byteCount(state) : undefined}
-        >
+        <GroupedSection title={FIELDS_HEADER[type] ?? dataTypeInfo(type).title}>
           {specs.map((spec) => (
             <Field
               key={spec.key}

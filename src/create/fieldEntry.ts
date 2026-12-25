@@ -69,10 +69,6 @@ const BY_FIELD: Partial<Record<`${DataType}.${string}`, Partial<TextInputProps>>
   'gs1.more': { ...CAPITALS, placeholder: '(3103)001250' },
 };
 
-/** Types whose one field is the payload itself, so the form shows it once. */
-const FIELD_IS_PAYLOAD: ReadonlySet<DataType> = new Set(['text', 'product', 'bytes']);
-export const fieldIsPayload = (type: DataType) => FIELD_IS_PAYLOAD.has(type);
-
 /** One field needs no label of its own: the section header names it. */
 export const isOnlyField = (type: DataType) => FIELD_SPECS[type].length === 1;
 

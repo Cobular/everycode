@@ -136,8 +136,7 @@ describe('Editor fields', () => {
     const labels = [
       ...FIELD_SPECS[type].filter((spec) => !PICKED.has(spec.kind)).map((spec) => spec.label),
       'Code name',
-      // Shown unless the type's one field is the payload.
-      ...(['text', 'product', 'bytes'].includes(type) ? [] : ['Payload']),
+      'Payload',
     ];
     for (const label of labels) await tap(field(label).parent);
     expect(focusedLabels()).toEqual(labels);

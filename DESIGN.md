@@ -301,8 +301,7 @@ in order:
   - Colors
   - Quiet zone
 - **Payload:** the exact text that will be encoded, editable, with its byte count below.
-  Editing it updates the fields above. Text, Product no. and Raw bytes have no Payload
-  section: their field is the payload, and the byte count sits under it.
+  Editing it updates the fields above. Every type has it, in the same place.
 - **Actions**, all the platform's own tonal buttons: Share and Print, then Export with PNG,
   SVG and PDF.
 - **Modes:**
