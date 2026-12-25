@@ -109,6 +109,13 @@ export function titleCase(s: string): string {
     .replace(/(^|[\s\-'’])([^\s\-'’])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
 }
 
+/** Where the ";;" that ends a WIFI:, MECARD: or MATMSG: payload starts, or -1. */
+export function terminatorStart(text: string): number {
+  let i = text.length;
+  while (text[i - 1] === ';') i--;
+  return i < text.length ? i : -1;
+}
+
 /** Groups an IBAN or reference in fours: "CH58 0079 1123 0008 8901 2". */
 export function groupFours(s: string): string {
   return s.replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ');

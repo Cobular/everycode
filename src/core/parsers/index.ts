@@ -23,6 +23,7 @@ export * from './gs1';
 export * from './gs1-ais';
 export * from './isbn';
 export * from './payments';
+export * from './places';
 export * from './uris';
 export * from './url';
 export * from './wifi';

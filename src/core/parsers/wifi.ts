@@ -4,7 +4,7 @@
  * a backslash; an SSID or password may be wrapped in double quotes.
  */
 import type { ParsedContent } from './types';
-import { Fields, Spans } from './util';
+import { Fields, Spans, terminatorStart } from './util';
 
 export type WifiSecurity = 'WPA' | 'WPA2' | 'WPA3' | 'WEP' | 'nopass' | 'WPA2-EAP';
 
@@ -145,8 +145,8 @@ export function parseWifi(text: string): { data: WifiData; spans: Spans } | null
     }
   }
   // A trailing ";;" terminator.
-  const tail = /;+$/.exec(text);
-  if (tail) spans.punct(tail.index, text.length);
+  const tail = terminatorStart(text);
+  if (tail >= 0) spans.punct(tail, text.length);
   if (!hasSsid) return null;
   if (!hasType && data.password !== '') {
     data.security = 'WPA';

@@ -1,0 +1,238 @@
+/**
+ * Exports for the import tests, shaped like what each app writes (property order, parameters,
+ * folding, escapes), with invented people. They were written by hand from the apps' known
+ * formats, not captured from a device.
+ */
+const crlf = (...lines: string[]) => lines.join('\r\n') + '\r\n';
+
+/** Base64 folded the way Contacts folds it. About 12 KB, a small contact photo. */
+const PHOTO = Array.from(
+  { length: 160 },
+  (_, i) =>
+    `  ${'/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGg'.slice(i % 7)}`
+).join('\r\n');
+
+/** iOS Contacts → Share Contact. */
+export const IOS_CONTACT = crlf(
+  'BEGIN:VCARD',
+  'VERSION:3.0',
+  'PRODID:-//Apple Inc.//iPhone OS 26.1//EN',
+  'N:Okafor;Adaeze;Ngozi;Dr.;PhD',
+  'FN:Dr. Adaeze Ngozi Okafor PhD',
+  'NICKNAME:Ada',
+  'ORG:Hollow Oak Bakery;Front of House',
+  'TITLE:Head baker',
+  'EMAIL;type=INTERNET;type=HOME;type=pref:adaeze@okafor.example',
+  'item1.EMAIL;type=INTERNET:orders@hollowoak.example',
+  'item1.X-ABLabel:Orders',
+  'TEL;type=CELL;type=VOICE;type=pref:\u202a+1\u00a0(415)\u00a0555\u20110100\u202c',
+  'TEL;type=WORK;type=VOICE:+1 (415) 555-0101',
+  'TEL;type=HOME;type=FAX:+1 (415) 555-0102',
+  'item2.ADR;type=WORK;type=pref:;;12 Mill Lane\\nSuite 4;San Francisco;CA;94105;United States',
+  'item2.X-ABADR:us',
+  'item3.URL;type=pref:https\\://hollowoak.example/menu',
+  'item3.X-ABLabel:_$!<HomePage>!$_',
+  'BDAY;value=date:1990-04-15',
+  'NOTE:Closed Mondays\\; ask for rye\\, not wheat.\\nSpeaks Igbo and a little Fren',
+  ' ch.',
+  'X-SOCIALPROFILE;type=twitter:https://social.example/hollowoak',
+  `PHOTO;ENCODING=b;TYPE=JPEG:${PHOTO.slice(2)}`,
+  'X-IMAGETYPE:PHOTO',
+  'REV:2026-11-30T18:22:41Z',
+  'END:VCARD'
+);
+
+/** Google Contacts → Export → vCard (for iOS Contacts), two contacts in the file. */
+export const GOOGLE_CONTACTS = crlf(
+  'BEGIN:VCARD',
+  'VERSION:3.0',
+  'FN:José Ibáñez',
+  'N:Ibáñez;José;;;',
+  'EMAIL;TYPE=INTERNET;TYPE=WORK:jose@cafe-sol.example',
+  'TEL;TYPE=CELL:+34 600 555 012',
+  'ADR;TYPE=HOME:;;Calle Mayor 5;Madrid;;28013;ES;Calle Mayor 5\\n28013 Madrid\\nES',
+  'ORG:Café Sol',
+  'BDAY:--0229',
+  'item1.URL:https\\://cafe-sol.example',
+  'item1.X-ABLabel:PROFILE',
+  'PHOTO:https://lh3.googleusercontent.example/contacts/AbCdEf=s100',
+  'CATEGORIES:myContacts',
+  'END:VCARD',
+  'BEGIN:VCARD',
+  'VERSION:3.0',
+  'FN:Second Person',
+  'N:Person;Second;;;',
+  'TEL;TYPE=CELL:+34 600 555 099',
+  'END:VCARD'
+);
+
+/** Outlook for Windows → Save as vCard: version 2.1, Windows-1252 quoted-printable. */
+export const OUTLOOK_CONTACT = crlf(
+  'BEGIN:VCARD',
+  'VERSION:2.1',
+  'X-MS-SIGNATURE:YES',
+  'N;LANGUAGE=de;CHARSET=Windows-1252;ENCODING=QUOTED-PRINTABLE:M=FCller;J=FCrgen;;Herr',
+  'FN;CHARSET=Windows-1252;ENCODING=QUOTED-PRINTABLE:J=FCrgen M=FCller',
+  'ORG;CHARSET=Windows-1252;ENCODING=QUOTED-PRINTABLE:M=FCller=92s B=E4ckerei;Einkauf',
+  'TITLE:Inhaber',
+  'TEL;WORK;VOICE:+49 (30) 5550 100',
+  'TEL;CELL;VOICE:+49 170 5550 123',
+  'ADR;WORK;PREF;CHARSET=Windows-1252;ENCODING=QUOTED-PRINTABLE:;;Hauptstra=DFe 7=0D=0AHinterhof;Berlin;;10115;Deutschland',
+  'LABEL;WORK;PREF;CHARSET=Windows-1252;ENCODING=QUOTED-PRINTABLE:Hauptstra=DFe 7=0D=0A=',
+  'Hinterhof=0D=0A=',
+  '10115 Berlin',
+  'X-MS-OL-DEFAULT-POSTAL-ADDRESS:2',
+  'URL;WORK:https://baeckerei.example',
+  'BDAY:19750308',
+  'EMAIL;PREF;INTERNET:juergen@baeckerei.example',
+  'PHOTO;TYPE=JPEG;ENCODING=BASE64:',
+  ' /9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof',
+  ' Hh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwh',
+  '',
+  'X-MS-OL-DESIGN;CHARSET=utf-8:<card xmlns="http://schemas.microsoft.com/office/outlook/12/electronicbusinesscards" ver="1.0"/>',
+  'REV:20261201T090000Z',
+  'END:VCARD'
+);
+
+/** Google Calendar → Export: a one-off event in UTC, after the calendar's own time zone. */
+export const GOOGLE_CALENDAR = crlf(
+  'BEGIN:VCALENDAR',
+  'PRODID:-//Google Inc//Google Calendar 70.9054//EN',
+  'VERSION:2.0',
+  'CALSCALE:GREGORIAN',
+  'METHOD:PUBLISH',
+  'X-WR-CALNAME:Hollow Oak',
+  'X-WR-TIMEZONE:America/Los_Angeles',
+  'BEGIN:VTIMEZONE',
+  'TZID:America/Los_Angeles',
+  'X-LIC-LOCATION:America/Los_Angeles',
+  'BEGIN:DAYLIGHT',
+  'TZOFFSETFROM:-0800',
+  'TZOFFSETTO:-0700',
+  'TZNAME:PDT',
+  'DTSTART:19700308T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
+  'END:DAYLIGHT',
+  'BEGIN:STANDARD',
+  'TZOFFSETFROM:-0700',
+  'TZOFFSETTO:-0800',
+  'TZNAME:PST',
+  'DTSTART:19701101T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
+  'END:STANDARD',
+  'END:VTIMEZONE',
+  'BEGIN:VEVENT',
+  'DTSTART;TZID=America/Los_Angeles:20270112T190000',
+  'DTEND;TZID=America/Los_Angeles:20270112T203000',
+  'RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=TU',
+  'DTSTAMP:20261201T201512Z',
+  'ORGANIZER;CN="Okafor: Adaeze":mailto:adaeze@hollowoak.example',
+  'UID:4q1r7h2n8s0k5v3b6m9c@google.com',
+  'ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=jun@pa',
+  ' rk.example;X-NUM-GUESTS=0:mailto:jun@park.example',
+  'CREATED:20261130T101112Z',
+  'DESCRIPTION:Bring an apron\\, and a jar.\\n\\nMenu: https://hollowoak.example/r',
+  ' ye?day=tue&seats=2',
+  'LAST-MODIFIED:20261201T201511Z',
+  'LOCATION:Hollow Oak Bakery\\, 12 Mill Lane\\, San Francisco\\, CA 94105\\, USA',
+  'SEQUENCE:1',
+  'STATUS:CONFIRMED',
+  'SUMMARY:Sourdough workshop',
+  'TRANSP:OPAQUE',
+  'BEGIN:VALARM',
+  'ACTION:DISPLAY',
+  'DESCRIPTION:This is an event reminder',
+  'TRIGGER:-P0DT0H30M0S',
+  'END:VALARM',
+  'END:VEVENT',
+  'BEGIN:VEVENT',
+  'DTSTART:20270201T170000Z',
+  'DTEND:20270201T180000Z',
+  'SUMMARY:Another event',
+  'END:VEVENT',
+  'END:VCALENDAR'
+);
+
+/** Apple Calendar (macOS) → Export: an all-day event over two days, with an alarm. */
+export const APPLE_CALENDAR = crlf(
+  'BEGIN:VCALENDAR',
+  'CALSCALE:GREGORIAN',
+  'PRODID:-//Apple Inc.//macOS 26.1//EN',
+  'VERSION:2.0',
+  'X-APPLE-CALENDAR-COLOR:#34AADC',
+  'BEGIN:VEVENT',
+  'CREATED:20261201T080000Z',
+  'DTEND;VALUE=DATE:20270308',
+  'DTSTAMP:20261201T080112Z',
+  'DTSTART;VALUE=DATE:20270306',
+  'LAST-MODIFIED:20261201T080111Z',
+  'LOCATION:Ferry Building\\nSan Francisco\\, CA 94111\\, United States',
+  'SEQUENCE:0',
+  'SUMMARY:Market weekend',
+  'TRANSP:TRANSPARENT',
+  'UID:3F0B6C1E-7A52-4C1D-9B7E-2A64D1C0E8F1',
+  'URL;VALUE=URI:https://market.example/spring',
+  'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="San Francisco, CA 94111,',
+  '  United States";X-APPLE-RADIUS=70;X-TITLE=Ferry Building:geo:37.795500,-1',
+  ' 22.393700',
+  'BEGIN:VALARM',
+  'ACTION:AUDIO',
+  'TRIGGER;VALUE=DATE-TIME:19760401T005545Z',
+  'UID:9D3E4B0A-0F0C-4E53-8E0B-6B3E5C3B7E11',
+  'END:VALARM',
+  'END:VEVENT',
+  'END:VCALENDAR'
+);
+
+/** An Outlook or Exchange invitation: a Windows time zone name, and the alarm before END. */
+export const OUTLOOK_INVITE = crlf(
+  'BEGIN:VCALENDAR',
+  'METHOD:REQUEST',
+  'PRODID:Microsoft Exchange Server 2010',
+  'VERSION:2.0',
+  'BEGIN:VTIMEZONE',
+  'TZID:Pacific Standard Time',
+  'BEGIN:STANDARD',
+  'DTSTART:16010101T020000',
+  'TZOFFSETFROM:-0700',
+  'TZOFFSETTO:-0800',
+  'RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=1SU;BYMONTH=11',
+  'END:STANDARD',
+  'BEGIN:DAYLIGHT',
+  'DTSTART:16010101T020000',
+  'TZOFFSETFROM:-0800',
+  'TZOFFSETTO:-0700',
+  'RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=2SU;BYMONTH=3',
+  'END:DAYLIGHT',
+  'END:VTIMEZONE',
+  'BEGIN:VEVENT',
+  'ORGANIZER;CN=Jun Park:mailto:jun@park.example',
+  'DESCRIPTION;LANGUAGE=en-US:Quarterly numbers.\\n\\n',
+  'UID:040000008200E00074C5B7101A82E00800000000A0B1C2D3E4F5DA01',
+  'SUMMARY;LANGUAGE=en-US:Budget review',
+  'DTSTART;TZID=Pacific Standard Time:20270118T140000',
+  'DTEND;TZID=Pacific Standard Time:20270118T150000',
+  'CLASS:PUBLIC',
+  'LOCATION;LANGUAGE=en-US:Room 4',
+  'BEGIN:VALARM',
+  'DESCRIPTION:REMINDER',
+  'TRIGGER;RELATED=START:-PT15M',
+  'ACTION:DISPLAY',
+  'END:VALARM',
+  'END:VEVENT',
+  'END:VCALENDAR'
+);
+
+/** Apple Maps → Share: "Ferry Building.loc.vcf". */
+export const APPLE_MAPS_CARD = crlf(
+  'BEGIN:VCARD',
+  'VERSION:3.0',
+  'PRODID:-//Apple Inc.//iPhone OS 26.1//EN',
+  'N:;Ferry Building;;;',
+  'FN:Ferry Building',
+  'item1.ADR;type=WORK;type=pref:;;1 Ferry Building;San Francisco;CA;94111;United States',
+  'item1.X-ABADR:us',
+  'item2.URL;type=pref:https://maps.apple.com/?address=1%20Ferry%20Building,%20San%20Francisco&ll=37.795500,-122.393700&q=Ferry%20Building',
+  'item2.X-ABLabel:map url',
+  'END:VCARD'
+);

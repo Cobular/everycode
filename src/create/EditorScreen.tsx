@@ -33,6 +33,7 @@ import {
   formatName,
   formatToRemember,
   getFormat,
+  importedEditor,
   namePlaceholder,
   newEditor,
   newEditorForFormat,
@@ -92,6 +93,7 @@ import { Txt } from '@/ui/Txt';
 
 import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
+import { takePendingImport } from './pendingImport';
 import { EventTimePicker } from './EventTimePicker';
 import { openFormatMemory } from './formatMemory';
 
@@ -136,9 +138,12 @@ function useLoadEditor(): 'loading' | 'ready' | 'missing' {
             .then((m) => m.load())
             .catch(() => ({}))
         : Promise.resolve({});
-      void lastFormats.then(
-        (last) => !cancelled && setState(newEditor(route.type, { lastFormats: last, quietZone }))
-      );
+      void lastFormats.then((last) => {
+        if (cancelled) return;
+        const options = { lastFormats: last, quietZone };
+        const target = takePendingImport(route.importId);
+        setState(target ? importedEditor(target, options) : newEditor(route.type, options));
+      });
     } else if (store) {
       void store.getCode(route.id).then(
         (code) => {
