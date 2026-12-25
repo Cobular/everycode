@@ -184,6 +184,9 @@ describe('Editor fields', () => {
       const id = field(label).props.inputAccessoryViewID;
       const [bar] = root.container.queryAll((i) => id && i.props.nativeID === id);
       expect(bar).toBeDefined();
+      // iOS attaches the bar as it mounts: after the field, a field that starts focused has none.
+      const mounted = root.container.queryAll((i) => i === bar || i === field(label));
+      expect(mounted[0]).toBe(bar);
       await tap(bar!);
     }
     expect(focusedLabels()).toEqual([]);

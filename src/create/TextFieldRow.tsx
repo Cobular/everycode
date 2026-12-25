@@ -81,6 +81,18 @@ export function TextFieldRow({
 
   return (
     <>
+      {/* Beside the row, not in it, so a tap on the bar is not a tap on the row; and before it,
+          so the bar is attached by the time a field that starts focused brings up its keypad. */}
+      {keypad ? (
+        <InputAccessoryView nativeID={accessory}>
+          <View style={[styles.keypadBar, { height: 40 + 20 * fontScale }]}>
+            <Button
+              label={input.returnKeyType === 'next' ? 'Next' : 'Done'}
+              onPress={onNext ?? Keyboard.dismiss}
+            />
+          </View>
+        </InputAccessoryView>
+      ) : null}
       <Pressable
         // The text field is the control; this only widens where a tap reaches it.
         accessible={false}
@@ -135,17 +147,6 @@ export function TextFieldRow({
         </View>
         {trailing}
       </Pressable>
-      {/* Beside the row, not in it: a tap on the bar must not count as a tap on the row. */}
-      {keypad ? (
-        <InputAccessoryView nativeID={accessory}>
-          <View style={styles.keypadBar}>
-            <Button
-              label={input.returnKeyType === 'next' ? 'Next' : 'Done'}
-              onPress={onNext ?? Keyboard.dismiss}
-            />
-          </View>
-        </InputAccessoryView>
-      ) : null}
     </>
   );
 }
@@ -178,9 +179,8 @@ const styles = StyleSheet.create({
     fontSize: font('footnote').fontSize,
     lineHeight: 20,
   },
-  // A set height: the accessory is measured before the SwiftUI button is.
+  // Its height is set, for the text size, as it is measured before the SwiftUI button is.
   keypadBar: {
-    height: 60,
     justifyContent: 'center',
     alignItems: 'flex-end',
     paddingHorizontal: spacing.screenMargin,
