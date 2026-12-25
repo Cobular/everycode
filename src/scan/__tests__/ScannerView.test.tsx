@@ -22,6 +22,11 @@ const ONE_LENS = {
 };
 let mockDevice = ONE_LENS;
 
+jest.mock('react-native-worklets', () => ({ scheduleOnRN: jest.fn() }));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('../test-reanimated'),
+}));
 jest.mock('react-native-vision-camera', () => ({
   Camera: (props: object) => {
     mockCamera(props);
@@ -98,6 +103,31 @@ describe('ScannerView on iOS and Android', () => {
     const scale = 915 / 1280;
     expect(both![0]!.corners[0].x).toBeCloseTo(104 * scale + (412 - 720 * scale) / 2);
     expect(both![0]!.corners[0].y).toBeCloseTo(240 * scale);
+  });
+
+  it('reports an iPhone’s lenses in the units of its main lens', async () => {
+    // iPhone 16 Pro: the ultra-wide lens is the device's 1, the main one 2 and the 5× one 10.
+    mockDevice = {
+      hasTorch: true,
+      minZoom: 1,
+      maxZoom: 123,
+      physicalDevices: [
+        { type: 'ultra-wide-angle' },
+        { type: 'wide-angle' },
+        { type: 'telephoto' },
+      ],
+      zoomLensSwitchFactors: [2, 10],
+    };
+    const onCameraInfo = jest.fn();
+    const root = createRoot();
+    await act(async () =>
+      root.render(<ScannerView onCodes={jest.fn()} onCameraInfo={onCameraInfo} />)
+    );
+    expect(onCameraInfo).toHaveBeenCalledWith({
+      hasTorch: true,
+      zoom: { min: 0.5, max: 61.5, lenses: [0.5, 1, 5] },
+    });
+    mockDevice = ONE_LENS;
   });
 
   it('does not ask a camera without a flash for its torch', async () => {

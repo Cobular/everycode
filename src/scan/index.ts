@@ -27,5 +27,6 @@ export type {
   CodeInView,
   DecodedImage,
   OpenedImage,
+  ScannerHandle,
   ScannerViewProps,
 } from './types';

@@ -11,3 +11,13 @@ export function logCameraError(error: Error): void {
   if (STOPPED.test(`${error.name}: ${error.message}`)) return;
   console.error(error);
 }
+
+/** CameraX ends a zoom or torch update that a newer one, or the camera stopping, overtakes. */
+const OVERTAKEN =
+  /CameraControl\$OperationCanceledException: (Cancelled due to another zoom value|There is a new enableTorch)/;
+
+/** For the updates ScannerView sends itself, where being overtaken is normal too. */
+export function logUpdateError(error: Error): void {
+  if (OVERTAKEN.test(`${error.name}: ${error.message}`)) return;
+  logCameraError(error);
+}
