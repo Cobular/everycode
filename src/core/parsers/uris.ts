@@ -2,7 +2,7 @@
  * Small URI-style payloads: tel:, geo:, sms:/SMSTO:/MMSTO:, mailto:/MATMSG: and otpauth://.
  */
 import type { ParsedContent } from './types';
-import { Fields, percentDecode, queryPairs, Spans } from './util';
+import { Fields, percentDecode, queryPairs, Spans, terminatorStart } from './util';
 
 // ---------------------------------------------------------------------------------------------
 // tel:
@@ -38,7 +38,7 @@ export interface GeoData {
 
 export function parseGeo(text: string): { data: GeoData; spans: Spans } | null {
   const m =
-    /^geo:(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:,(-?\d+(?:\.\d+)?))?((?:;[^?]*)*)(?:\?(.*))?$/i.exec(
+    /^geo:(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:,(-?\d+(?:\.\d+)?))?((?:;[^?;]*)*)(?:\?(.*))?$/i.exec(
       text
     );
   if (!m) return null;
@@ -93,6 +93,7 @@ export function geoContent(text: string): ParsedContent | null {
 export function encodeGeo(data: GeoData): string {
   let s = `geo:${data.latitude},${data.longitude}`;
   if (data.altitude !== undefined) s += `,${data.altitude}`;
+  if (data.uncertainty !== undefined) s += `;u=${data.uncertainty}`;
   if (data.query) s += `?q=${encodeURIComponent(data.query)}`;
   return s;
 }
@@ -203,8 +204,8 @@ export function parseEmail(text: string): { data: EmailData; spans: Spans } | nu
       else if (key === 'SUB') data.subject = value;
       else data.body = value;
     }
-    const tail = /;+$/.exec(text);
-    if (tail) spans.punct(tail.index, text.length);
+    const tail = terminatorStart(text);
+    if (tail >= 0) spans.punct(tail, text.length);
     return data.to.length || data.subject || data.body ? { data, spans } : null;
   }
   const m = /^mailto:([^?]*)(?:\?([\s\S]*))?$/i.exec(text);

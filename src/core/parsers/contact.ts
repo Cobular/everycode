@@ -1,9 +1,9 @@
 /**
  * Contacts: vCard 2.1, 3.0 and 4.0 (RFC 2426, RFC 6350), and DoCoMo MECARD.
  */
-import { latin1Decode, utf8Decode } from '../bytes';
+import { contentLines } from './content-lines';
 import type { ParsedContent } from './types';
-import { Fields, formatDate, linesWithOffsets, Spans } from './util';
+import { Fields, formatDate, isValidDate, Spans, terminatorStart } from './util';
 
 /** An address's components, in vCard ADR order (MECARD ADR uses the same order). */
 export interface AddressParts {
@@ -25,7 +25,10 @@ export interface ContactData {
   middleName?: string;
   prefix?: string;
   suffix?: string;
+  /** The company and its departments, joined with commas. */
   org: string;
+  /** ORG's components, when it has several (company, department…). */
+  orgParts?: string[];
   title: string;
   phones: { value: string; type: string }[];
   emails: { value: string; type: string }[];
@@ -54,12 +57,6 @@ const emptyContact = (version: string): ContactData => ({
   version,
 });
 
-interface Property {
-  name: string;
-  params: Record<string, string[]>;
-  value: string;
-}
-
 /** Splits on `sep` outside backslash escapes. */
 function splitEscaped(s: string, sep: string): string[] {
   const out: string[] = [];
@@ -78,19 +75,9 @@ function splitEscaped(s: string, sep: string): string[] {
 }
 
 function unescapeText(s: string): string {
-  return s.replace(/\\([nN,;:\\])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
-}
-
-function decodeQuotedPrintable(s: string, charset: string): string {
-  const bytes: number[] = [];
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '=' && /^[0-9A-F]{2}$/i.test(s.slice(i + 1, i + 3))) {
-      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else bytes.push(s.charCodeAt(i) & 0xff);
-  }
-  const arr = Uint8Array.from(bytes);
-  return /^utf-?8$/i.test(charset) || charset === '' ? utf8Decode(arr) : latin1Decode(arr);
+  return s
+    .replace(/\\([nN,;:\\])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c))
+    .replace(/\r\n?/g, '\n');
 }
 
 const TYPE_NAMES: Record<string, string> = {
@@ -105,27 +92,34 @@ const TYPE_NAMES: Record<string, string> = {
 };
 
 function typeOf(params: Record<string, string[]>): string {
-  for (const t of params.TYPE ?? []) {
-    const name = TYPE_NAMES[t.toUpperCase()];
-    if (name) return name;
+  const names = (params.TYPE ?? []).map((t) => TYPE_NAMES[t.trim().toUpperCase()]).filter(Boolean);
+  // "TYPE=HOME;TYPE=FAX" is a fax first: a number nobody should ring.
+  return names.find((n) => n === 'fax' || n === 'pager') ?? names[0] ?? '';
+}
+
+/**
+ * A birthday as text and, when it is a date, as numbers. Without a year it is "--0415" or, from
+ * Apple's Contacts, a stand-in year named by X-APPLE-OMIT-YEAR.
+ */
+function readBirthday(
+  value: string,
+  omitYear?: string
+): Pick<ContactData, 'birthday' | 'birthdayDate'> {
+  const v = value.trim();
+  const m = /^(\d{4}|-)-?(\d{2})-?(\d{2})(?!\d)/.exec(v);
+  if (!m) return { birthday: v };
+  const [month, day] = [Number(m[2]), Number(m[3])];
+  const hasYear = m[1] !== '-' && m[1] !== omitYear;
+  // 2000 is a leap year, so 29 February passes without a year.
+  if (day === 0 || !isValidDate(hasYear ? Number(m[1]) : 2000, month, day)) return { birthday: v };
+  if (!hasYear) {
+    return {
+      birthday: formatDate(0, month, day).replace(/ 0$/, ''),
+      birthdayDate: { month, day },
+    };
   }
-  return '';
-}
-
-function formatBirthday(v: string): string {
-  const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v);
-  if (m) return formatDate(Number(m[1]), Number(m[2]), Number(m[3]));
-  const noYear = /^--(\d{2})-?(\d{2})$/.exec(v);
-  if (noYear) return formatDate(0, Number(noYear[1]), Number(noYear[2])).replace(/ 0$/, '');
-  return v;
-}
-
-function birthdayDate(v: string): ContactData['birthdayDate'] {
-  const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v);
-  if (m) return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
-  const noYear = /^--(\d{2})-?(\d{2})$/.exec(v);
-  if (noYear) return { month: Number(noYear[1]), day: Number(noYear[2]) };
-  return undefined;
+  const year = Number(m[1]);
+  return { birthday: formatDate(year, month, day), birthdayDate: { year, month, day } };
 }
 
 function addressParts(components: string[]): AddressParts {
@@ -141,7 +135,20 @@ function addressParts(components: string[]): AddressParts {
   return { poBox, extended, street, city, region, postcode, country };
 }
 
-function joinName(
+const joinAddress = (components: readonly string[]) =>
+  components.filter((c) => c !== '').join(', ');
+
+const partsList = (p: AddressParts): string[] => [
+  p.poBox,
+  p.extended,
+  p.street,
+  p.city,
+  p.region,
+  p.postcode,
+  p.country,
+];
+
+export function joinName(
   given: string,
   family: string,
   prefix = '',
@@ -155,58 +162,7 @@ function joinName(
 export function parseVCard(text: string): { data: ContactData; spans: Spans } | null {
   if (!/^\s*BEGIN:VCARD/i.test(text)) return null;
   const spans = new Spans();
-  const lines = linesWithOffsets(text);
-  // Unfold: continuation lines start with a space or tab; QP soft breaks end with "=".
-  const logical: { text: string; start: number }[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const { line, start } = lines[i];
-    const last = logical[logical.length - 1];
-    if (last && /^[ \t]/.test(line)) {
-      last.text += line.slice(1);
-      spans.value(start, start + line.length);
-      continue;
-    }
-    if (
-      last &&
-      /ENCODING=QUOTED-PRINTABLE|;QUOTED-PRINTABLE/i.test(last.text) &&
-      last.text.endsWith('=')
-    ) {
-      last.text = last.text.slice(0, -1) + line;
-      spans.value(start, start + line.length);
-      continue;
-    }
-    if (line.trim() === '') continue;
-    logical.push({ text: line, start });
-    const colon = line.indexOf(':');
-    if (colon > 0) {
-      spans.key(start, start + colon).punct(start + colon, start + colon + 1);
-      spans.value(start + colon + 1, start + line.length);
-    }
-  }
-  const props: Property[] = [];
-  for (const { text: l } of logical) {
-    const colon = l.indexOf(':');
-    if (colon <= 0) continue;
-    const [rawName, ...rawParams] = splitEscaped(l.slice(0, colon), ';');
-    const name = rawName.replace(/^[^.]*\./, '').toUpperCase();
-    const params: Record<string, string[]> = {};
-    for (const p of rawParams) {
-      const eq = p.indexOf('=');
-      const key = eq < 0 ? 'TYPE' : p.slice(0, eq).toUpperCase();
-      const values = (eq < 0 ? p : p.slice(eq + 1)).replace(/^"|"$/g, '').split(',');
-      if (eq < 0 && /^(QUOTED-PRINTABLE|BASE64|8BIT)$/i.test(p)) {
-        params.ENCODING = [p.toUpperCase()];
-        continue;
-      }
-      params[key] = [...(params[key] ?? []), ...values];
-    }
-    let value = l.slice(colon + 1);
-    if ((params.ENCODING ?? []).some((e) => /^QUOTED-PRINTABLE$/i.test(e))) {
-      value = decodeQuotedPrintable(value, (params.CHARSET ?? [''])[0]);
-    }
-    props.push({ name, params, value });
-    if (name === 'END') break;
-  }
+  const props = contentLines(text, spans, 'VCARD');
   const version = props.find((p) => p.name === 'VERSION')?.value.trim() ?? '';
   const data = emptyContact(version || '3.0');
   for (const p of props) {
@@ -229,10 +185,9 @@ export function parseVCard(text: string): { data: ContactData; spans: Spans } | 
         break;
       }
       case 'ORG':
-        data.org = splitEscaped(p.value, ';')
-          .map((s) => unescapeText(s).trim())
-          .filter((s) => s !== '')
-          .join(', ');
+        data.orgParts = splitEscaped(p.value, ';').map((s) => unescapeText(s).trim());
+        data.org = joinAddress(data.orgParts);
+        if (data.orgParts.filter((s) => s !== '').length < 2) delete data.orgParts;
         break;
       case 'TITLE':
         data.title = unescapeText(p.value).trim();
@@ -244,9 +199,12 @@ export function parseVCard(text: string): { data: ContactData; spans: Spans } | 
         data.emails.push({ value: unescapeText(p.value).trim(), type });
         break;
       case 'ADR': {
-        const components = splitEscaped(p.value, ';').map((s) => unescapeText(s).trim());
+        // Google adds an eighth: the whole address again.
+        const components = splitEscaped(p.value, ';')
+          .slice(0, 7)
+          .map((s) => unescapeText(s).trim());
         data.addresses.push({
-          value: components.filter((s) => s !== '').join(', '),
+          value: joinAddress(components),
           type,
           parts: addressParts(components),
         });
@@ -255,12 +213,9 @@ export function parseVCard(text: string): { data: ContactData; spans: Spans } | 
       case 'URL':
         data.urls.push(unescapeText(p.value).trim());
         break;
-      case 'BDAY': {
-        data.birthday = formatBirthday(p.value.trim());
-        const date = birthdayDate(p.value.trim());
-        if (date) data.birthdayDate = date;
+      case 'BDAY':
+        Object.assign(data, readBirthday(p.value, p.params['X-APPLE-OMIT-YEAR']?.[0]));
         break;
-      }
       case 'NOTE':
         data.note = unescapeText(p.value);
         break;
@@ -276,7 +231,7 @@ export function parseMecard(text: string): { data: ContactData; spans: Spans } |
   if (!/^MECARD:/i.test(text)) return null;
   const spans = new Spans().key(0, 7);
   const data = emptyContact('MECARD');
-  const re = /([A-Z-]+):((?:\\.|[^;\\])*)(;?)/gi;
+  const re = /([A-Z-]{1,32}):((?:\\.|[^;\\])*)(;?)/gi;
   re.lastIndex = 7;
   let m: RegExpExecArray | null;
   let any = false;
@@ -312,7 +267,7 @@ export function parseMecard(text: string): { data: ContactData; spans: Spans } |
       case 'ADR': {
         const components = splitEscaped(raw, ',').map((s) => s.replace(/\\(.)/g, '$1').trim());
         data.addresses.push({
-          value: components.filter((s) => s !== '').join(', '),
+          value: joinAddress(components),
           type: '',
           parts: addressParts(components),
         });
@@ -321,12 +276,9 @@ export function parseMecard(text: string): { data: ContactData; spans: Spans } |
       case 'URL':
         data.urls.push(value);
         break;
-      case 'BDAY': {
-        data.birthday = formatBirthday(value);
-        const date = birthdayDate(value);
-        if (date) data.birthdayDate = date;
+      case 'BDAY':
+        Object.assign(data, readBirthday(value));
         break;
-      }
       case 'NOTE':
         data.note = value;
         break;
@@ -337,8 +289,8 @@ export function parseMecard(text: string): { data: ContactData; spans: Spans } |
         break;
     }
   }
-  const tail = /;+$/.exec(text);
-  if (tail) spans.punct(tail.index, text.length);
+  const tail = terminatorStart(text);
+  if (tail >= 0) spans.punct(tail, text.length);
   return any ? { data, spans } : null;
 }
 
@@ -402,29 +354,55 @@ const TYPE_OUT: Record<string, string> = {
   main: 'MAIN',
 };
 
+function typed(name: string, type: string): string {
+  return TYPE_OUT[type] ? `${name};TYPE=${TYPE_OUT[type]}` : name;
+}
+
+/** ADR keeps its components unless the address was edited as text; then it is all street. */
+function encodeAddress(a: ContactData['addresses'][number]): string {
+  const parts = a.parts ? partsList(a.parts) : [];
+  const components = joinAddress(parts) === a.value ? parts : ['', '', a.value, '', '', '', ''];
+  return `${typed('ADR', a.type)}:${components.map(escapeVCard).join(';')}`;
+}
+
+function encodeOrg(org: string, parts: readonly string[] = []): string {
+  const components = joinAddress(parts) === org ? parts : [org];
+  return `ORG:${components.map(escapeVCard).join(';')}`;
+}
+
+function encodeBirthday(text: string, date: ContactData['birthdayDate']): string {
+  if (!date) return `BDAY;VALUE=text:${escapeVCard(text)}`;
+  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+  const year = date.year === undefined ? '-' : pad(date.year, 4);
+  return `BDAY:${year}-${pad(date.month)}-${pad(date.day)}`;
+}
+
 /** Builds a vCard 3.0 (CRLF line endings, which every contacts app accepts). */
 export function encodeVCard(data: Partial<ContactData>): string {
   const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
-  const family = data.familyName ?? '';
-  const given = data.givenName ?? '';
-  lines.push(`N:${escapeVCard(family)};${escapeVCard(given)};;;`);
-  lines.push(`FN:${escapeVCard(data.name || joinName(given, family))}`);
-  if (data.org) lines.push(`ORG:${escapeVCard(data.org)}`);
+  const { familyName = '', givenName = '', middleName = '', prefix = '', suffix = '' } = data;
+  const n = [familyName, givenName, middleName, prefix, suffix];
+  lines.push(`N:${n.map(escapeVCard).join(';')}`);
+  // FN is required: a company or a bare number still needs a name to show.
+  const name =
+    data.name ||
+    joinName(givenName, familyName, prefix, middleName, suffix) ||
+    data.org ||
+    data.emails?.[0]?.value ||
+    data.phones?.[0]?.value ||
+    '';
+  lines.push(`FN:${escapeVCard(name)}`);
+  if (data.org) lines.push(encodeOrg(data.org, data.orgParts));
   if (data.title) lines.push(`TITLE:${escapeVCard(data.title)}`);
-  for (const p of data.phones ?? []) {
-    lines.push(`TEL${TYPE_OUT[p.type] ? `;TYPE=${TYPE_OUT[p.type]}` : ''}:${escapeVCard(p.value)}`);
-  }
+  for (const p of data.phones ?? []) lines.push(`${typed('TEL', p.type)}:${escapeVCard(p.value)}`);
   for (const e of data.emails ?? []) {
-    lines.push(
-      `EMAIL${TYPE_OUT[e.type] ? `;TYPE=${TYPE_OUT[e.type]}` : ''}:${escapeVCard(e.value)}`
-    );
+    lines.push(`${typed('EMAIL', e.type)}:${escapeVCard(e.value)}`);
   }
-  for (const a of data.addresses ?? []) {
-    lines.push(
-      `ADR${TYPE_OUT[a.type] ? `;TYPE=${TYPE_OUT[a.type]}` : ''}:;;${escapeVCard(a.value)};;;;`
-    );
-  }
+  for (const a of data.addresses ?? []) lines.push(encodeAddress(a));
   for (const u of data.urls ?? []) lines.push(`URL:${escapeVCard(u)}`);
+  if (data.birthday || data.birthdayDate) {
+    lines.push(encodeBirthday(data.birthday ?? '', data.birthdayDate));
+  }
   if (data.note) lines.push(`NOTE:${escapeVCard(data.note)}`);
   lines.push('END:VCARD');
   return lines.join('\r\n');
