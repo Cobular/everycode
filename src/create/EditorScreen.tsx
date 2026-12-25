@@ -66,11 +66,13 @@ import {
   shareCode,
 } from '@/render';
 import { useSettings } from '@/settings/SettingsProvider';
+import { Button } from '@/ui/Button';
 import { notify } from '@/ui/dialogs';
 import { fieldToDate } from '@/core/date-fields';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { GroupedSection, MenuRow, SegmentedControl, SegmentedRow, SwitchRow } from '@/ui/grouped';
+import { SectionTitle } from '@/ui/SectionTitle';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import {
   font,
@@ -89,7 +91,7 @@ import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
 
 import { confirmDiscard } from './confirmDiscard';
-import { BarButton, CapsuleButton, EyeIcon } from './controls';
+import { BarButton, EyeIcon } from './controls';
 import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { EventTimePicker } from './EventTimePicker';
@@ -112,6 +114,7 @@ const FIELDS_HEADER: Partial<Record<EditorState['type'], string>> = {
 };
 
 const ONLY_PLACEHOLDER = 'Text to encode';
+const EXPORT_KINDS = ['png', 'svg', 'pdf'] as const;
 
 /** Loads what the route opens into the session, once. */
 function useLoadEditor(): 'loading' | 'ready' | 'missing' {
@@ -292,6 +295,8 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   };
   const exportAs = (kind: ExportKind) =>
     run(() => (Platform.OS === 'web' ? exportCode(source, kind) : shareCode(source, kind)));
+  // Web draws its buttons, and their fill is too close to the page's.
+  const action = [styles.action, Platform.OS === 'web' && { backgroundColor: colors.card }];
   const saveLabel = primary === 'save' ? 'Save' : 'Save as copy';
   const saveDisabled = busy || !store || !rendered.ok;
 
@@ -384,54 +389,45 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
         )}
 
         <View style={styles.actions}>
-          <CapsuleButton
+          <Button
+            label="Share"
+            fill
+            style={action}
             disabled={!rendered.ok}
             onPress={() => run(() => shareCode(source, 'png'))}
-          >
-            Share
-          </CapsuleButton>
-          <CapsuleButton disabled={!rendered.ok} style={styles.exportCapsule}>
-            {(['png', 'svg', 'pdf'] as const).map((kind, i) => (
-              <View key={kind} style={styles.exportPart}>
-                {i > 0 && (
-                  <Text style={[styles.exportText, { color: colors.secondaryText }]}>·</Text>
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Export ${kind.toUpperCase()}`}
-                  disabled={!rendered.ok}
-                  hitSlop={{ top: 12, bottom: 12, left: 2, right: 2 }}
-                  onPress={() => exportAs(kind)}
-                >
-                  {({ pressed }) => (
-                    <Text
-                      style={[
-                        styles.exportText,
-                        { color: colors.text, opacity: pressed ? 0.5 : 1 },
-                      ]}
-                    >
-                      {kind.toUpperCase()}
-                    </Text>
-                  )}
-                </Pressable>
-              </View>
-            ))}
-          </CapsuleButton>
-          <CapsuleButton disabled={!rendered.ok} onPress={() => run(() => printCode(source))}>
-            Print
-          </CapsuleButton>
+          />
+          <Button
+            label="Print"
+            fill
+            style={action}
+            disabled={!rendered.ok}
+            onPress={() => run(() => printCode(source))}
+          />
         </View>
         {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
           <View style={styles.actions}>
-            <CapsuleButton
-              accent
-              disabled={busy || !store || !rendered.ok}
+            <Button
+              label="Save as copy"
+              fill
+              style={action}
+              disabled={saveDisabled}
               onPress={() => void save('save-as-copy')}
-            >
-              Save as copy
-            </CapsuleButton>
+            />
           </View>
         ) : null}
+        <SectionTitle title="Export" style={styles.exportTitle} />
+        <View style={styles.exports}>
+          {EXPORT_KINDS.map((kind) => (
+            <Button
+              key={kind}
+              label={kind.toUpperCase()}
+              fill
+              style={action}
+              disabled={!rendered.ok}
+              onPress={() => exportAs(kind)}
+            />
+          ))}
+        </View>
       </KeyboardScrollView>
     </View>
   );
@@ -868,7 +864,7 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.screenMargin,
     marginTop: 16,
   },
-  exportCapsule: { flex: 1.35, gap: 4 },
-  exportPart: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  exportText: typography.button,
+  action: { flex: 1 },
+  exportTitle: { paddingTop: 20 },
+  exports: { flexDirection: 'row', gap: 8, marginHorizontal: spacing.screenMargin },
 });

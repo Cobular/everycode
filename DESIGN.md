@@ -107,8 +107,8 @@ thumbnails 10, tiles 20. Buttons are capsules on iOS and web, Material shapes on
 Section headers and footers line up with the row text. Native components keep their own
 shapes.
 
-**Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button, the
-Editor's export capsules and the scan result sheet. Before iOS 26, camera controls are a
+**Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button and
+the scan result sheet. Before iOS 26, camera controls are a
 dark blur (`rgba(40,40,44,0.55)`) and buttons are the system's bordered styles.
 
 **Icons.** SF Symbols on iOS, Material Symbols on Android, and a matching outline set
@@ -303,7 +303,8 @@ in order:
 - **Payload:** the exact text that will be encoded, editable, with its byte count below.
   Editing it updates the fields above. Text, Product no. and Raw bytes have no Payload
   section: their field is the payload, and the byte count sits under it.
-- Share, PNG · SVG · PDF, Print.
+- **Actions**, all the platform's own tonal buttons: Share and Print, then Export with PNG,
+  SVG and PDF.
 - **Modes:**
   - New code: Save.
   - Editing a created code: Save, plus Save as copy.
