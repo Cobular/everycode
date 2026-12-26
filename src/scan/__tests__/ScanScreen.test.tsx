@@ -6,7 +6,7 @@ import { scanResult, WIFI_SCAN } from '@/core/test-fixtures';
 
 import type { Size } from '../geometry';
 import { ScanScreen } from '../ScanScreen';
-import type { CodeInView, DecodedImage, OpenedImage } from '../types';
+import type { CodeInView, DecodedImage, OpenedImage, Point, ScannerViewProps } from '../types';
 import type { ImagePasteAndDropOptions } from '../useImagePasteAndDrop';
 import type { OutlineItem } from '../ui/Outlines';
 
@@ -68,7 +68,20 @@ const mockStore = {
 const mockCamera: {
   active?: boolean;
   onCodes?: (codes: CodeInView[], frame: Size) => void;
+  onCameraInfo?: ScannerViewProps['onCameraInfo'];
+  zoom?: ScannerViewProps['zoom'];
 } = {};
+const mockFocusAt = jest.fn<Promise<void> | null, [Point]>();
+type GestureConfig = {
+  enabled?: boolean;
+  onActivate?: (e: Point) => void;
+  onUpdate?: (e: { scaleChange: number }) => void;
+};
+const mockGestures: Record<'pinch' | 'tap' | 'longPress', GestureConfig> = {
+  pinch: {},
+  tap: {},
+  longPress: {},
+};
 const mockSheet: { open: boolean[]; onDismiss?: () => void } = { open: [] };
 const mockOutlines: { items: readonly OutlineItem[] } = { items: [] };
 const mockPaste: { options?: ImagePasteAndDropOptions } = {};
@@ -88,9 +101,10 @@ jest.mock('@/data/StoreProvider', () => ({
   notifyLibraryChanged: jest.fn(),
 }));
 jest.mock('../ScannerView', () => ({
-  ScannerView: (props: typeof mockCamera) => {
-    mockCamera.active = props.active;
-    mockCamera.onCodes = props.onCodes;
+  ScannerView: ({ ref, ...props }: ScannerViewProps) => {
+    const { useImperativeHandle } = jest.requireActual('react');
+    useImperativeHandle(ref, () => ({ focusAt: mockFocusAt }));
+    Object.assign(mockCamera, props);
     return null;
   },
 }));
@@ -119,17 +133,25 @@ jest.mock('@/ui/Button', () => jest.requireActual('@/ui/Button.web'));
 jest.mock('../ui/DockedCard', () => ({
   DockedCard: ({ children }: { children: unknown }) => children,
 }));
-// Pinch to zoom needs the native gesture module; the tests only press.
-jest.mock('react-native-gesture-handler', () => {
-  const chain: Record<string, unknown> = {};
-  for (const step of ['runOnJS', 'enabled', 'onStart', 'onUpdate', 'onEnd']) {
-    chain[step] = () => chain;
-  }
-  return {
-    Gesture: { Pinch: () => chain, Pan: () => chain },
-    GestureDetector: ({ children }: { children: unknown }) => children,
-  };
-});
+// Gestures need the native module; the tests call what each one does.
+jest.mock('react-native-gesture-handler', () => ({
+  usePinchGesture: (config: GestureConfig) => (mockGestures.pinch = config),
+  useTapGesture: (config: GestureConfig) => (mockGestures.tap = config),
+  useLongPressGesture: (config: GestureConfig) => {
+    // The zoom control has a hold of its own, with a duration.
+    if (!('minDuration' in config)) mockGestures.longPress = config;
+    return config;
+  },
+  usePanGesture: () => ({}),
+  useSimultaneousGestures: () => ({}),
+  useCompetingGestures: () => ({}),
+  GestureDetector: ({ children }: { children: unknown }) => children,
+}));
+jest.mock('react-native-worklets', () => ({ scheduleOnRN: jest.fn() }));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('../test-reanimated'),
+}));
 // The native sheet: shows its content while open, and reports a swipe through onDismiss.
 jest.mock('../ui/ResultSheet', () => ({
   ResultSheet: ({
@@ -191,26 +213,29 @@ async function layOutPhoto(root: ReturnType<typeof createRoot>, uri = SHOT.uri) 
   await act(async () => frame!.props.onLayout({ nativeEvent: { layout: FRAME } }));
 }
 
+const tapFrame = (at: Point) => act(async () => mockGestures.tap.onActivate!(at));
+
+const roots: ReturnType<typeof createRoot>[] = [];
+async function render() {
+  const root = createRoot();
+  roots.push(root);
+  await act(async () => root.render(<ScanScreen />));
+  return root;
+}
+
+beforeEach(() => {
+  mockPick.mockReset();
+  mockFocusAt.mockReset();
+  mockStore.insertScan.mockClear();
+  mockSheet.open = [];
+  mockOutlines.items = [];
+});
+// Unmounting stops timers still running, such as a camera code waiting to be saved.
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+});
+
 describe('Scan from a photo', () => {
-  const roots: ReturnType<typeof createRoot>[] = [];
-  async function render() {
-    const root = createRoot();
-    roots.push(root);
-    await act(async () => root.render(<ScanScreen />));
-    return root;
-  }
-
-  beforeEach(() => {
-    mockPick.mockReset();
-    mockStore.insertScan.mockClear();
-    mockSheet.open = [];
-    mockOutlines.items = [];
-  });
-  // Unmounting stops timers still running, such as a camera code waiting to be saved.
-  afterEach(async () => {
-    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-  });
-
   it('shows the photo in the camera’s place, outlines its code, and goes back to the camera', async () => {
     const root = await render();
     expect(mockCamera.active).toBe(true);
@@ -294,7 +319,7 @@ describe('Scan from a photo', () => {
     }
   });
 
-  it('selects a code by clicking it in the photo on web, where a click has no locationX/Y', async () => {
+  it('selects a code tapped in the photo', async () => {
     const root = await render();
     mockPick.mockImplementationOnce(async (_options, onOpened) => {
       onOpened(DESK);
@@ -307,17 +332,17 @@ describe('Scan from a photo', () => {
     // The EAN-13's centre, (1159, 580) in the photo, where the photo is fitted into FRAME.
     const scale = FRAME.width / DESK.width;
     const top = FRAME.y + (FRAME.height - DESK.height * scale) / 2;
-    const click = { offsetX: FRAME.x + 1159 * scale, offsetY: top + 580 * scale };
-    const [frame] = root.container.queryAll(
-      (i) => i.props.accessible === false && typeof i.props.onClick === 'function'
-    );
-    await act(async () => frame!.props.onClick({ nativeEvent: click }));
+    await tapFrame({ x: FRAME.x + 1159 * scale, y: top + 580 * scale });
 
     expect(showsText(root, 'Open 2')).toBe(true);
     expect(mockOutlines.items.find((o) => o.selected)).toMatchObject({
       id: 'photo-1',
       label: 'EAN-13',
     });
+    // There is no camera to focus behind a photo.
+    await tapFrame({ x: FRAME.x + 4, y: top + 4 });
+    expect(mockFocusAt).not.toHaveBeenCalled();
+    expect(mockGestures.pinch.enabled).toBe(false);
   });
 
   it('reads images pasted several at once as before, without opening them', async () => {
@@ -331,5 +356,73 @@ describe('Scan from a photo', () => {
       { result: WIFI_IN_SHOT, source: 'paste' },
       { merge: true }
     );
+  });
+});
+
+describe('Zoom and focus on the frame', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const LINK_IN_VIEW: CodeInView = {
+    id: '1',
+    result: LINK_SCAN,
+    corners: [
+      { x: 120, y: 300 },
+      { x: 270, y: 300 },
+      { x: 270, y: 450 },
+      { x: 120, y: 450 },
+    ],
+  };
+  const marks = (root: ReturnType<typeof createRoot>) =>
+    root.container.queryAll((i) => i.props.testID === 'focus-mark');
+
+  it('focuses where an empty part of the frame is tapped, and leaves the card up', async () => {
+    mockFocusAt.mockReturnValue(new Promise(() => {}));
+    const root = await render();
+    await act(async () => mockCamera.onCodes!([LINK_IN_VIEW], { width: 720, height: 1280 }));
+    await tapFrame({ x: 60, y: 620 });
+    expect(mockFocusAt).toHaveBeenCalledWith({ x: 60, y: 620 });
+    expect(marks(root)).toHaveLength(1);
+    expect(showsText(root, 'QR Code · Link')).toBe(true);
+  });
+
+  it('shows no mark where the camera cannot focus on a point', async () => {
+    mockFocusAt.mockReturnValue(null);
+    const root = await render();
+    await tapFrame({ x: 60, y: 620 });
+    expect(marks(root)).toHaveLength(0);
+  });
+
+  it('brings a card that was swiped down back when its code is tapped, without focusing', async () => {
+    const root = await render();
+    await act(async () => mockCamera.onCodes!([LINK_IN_VIEW], { width: 720, height: 1280 }));
+    await act(async () => mockSheet.onDismiss!());
+    expect(mockSheet.open.at(-1)).toBe(false);
+    await tapFrame({ x: 200, y: 380 });
+    expect(mockSheet.open.at(-1)).toBe(true);
+    expect(showsText(root, 'QR Code · Link')).toBe(true);
+    expect(mockFocusAt).not.toHaveBeenCalled();
+  });
+
+  it('pinches from the zoom it is at, and stops at 10× and at the widest lens', async () => {
+    await render();
+    // An iPhone 16 Pro's back camera.
+    await act(async () =>
+      mockCamera.onCameraInfo!({
+        hasTorch: true,
+        zoom: { min: 0.5, max: 61.4, lenses: [0.5, 1, 5] },
+      })
+    );
+    const { onUpdate } = mockGestures.pinch;
+    onUpdate!({ scaleChange: 1.5 });
+    onUpdate!({ scaleChange: 2 });
+    expect(mockCamera.zoom!.get()).toBeCloseTo(3);
+    onUpdate!({ scaleChange: 40 });
+    expect(mockCamera.zoom!.get()).toBeCloseTo(10);
+    // No dead travel on the way back from a limit.
+    onUpdate!({ scaleChange: 0.5 });
+    expect(mockCamera.zoom!.get()).toBeCloseTo(5);
+    onUpdate!({ scaleChange: 0.01 });
+    expect(mockCamera.zoom!.get()).toBeCloseTo(0.5);
   });
 });

@@ -1,14 +1,23 @@
 // Live scanner for the web: getUserMedia into a <video>, frames decoded by zxing-wasm in a
 // Web Worker. Same props as the native ScannerView.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { getZxingWebReader } from '../../modules/zxing/src/web/client';
 import type { Size } from './geometry';
 import { codesInView, createCodeTracker } from './tracker';
 import type { ScannerViewProps } from './types';
 import { reportCameraOutcome, statusFromCameraError } from './useCameraPermission.web';
-import { applyTorchAndZoom, cameraInfo, facesUser, openCamera, stopCamera } from './web/camera';
+import {
+  cameraInfo,
+  cameraSettings,
+  type CameraSettings,
+  facesUser,
+  openCamera,
+  stopCamera,
+} from './web/camera';
 import { startFrameLoop } from './web/frameLoop';
 
 export function cameraErrorMessage(error: unknown): string {
@@ -28,11 +37,12 @@ export function cameraErrorMessage(error: unknown): string {
 }
 
 export function ScannerView({
+  ref,
   onCodes,
   paused = false,
   active = true,
   torch = false,
-  zoom = 1,
+  zoom,
   formats,
   style,
   onCameraInfo,
@@ -42,6 +52,9 @@ export function ScannerView({
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [view, setView] = useState<Size>({ width: 0, height: 0 });
   const [mirrored, setMirrored] = useState(false);
+  const settings = useRef<CameraSettings | null>(null);
+  const still = useSharedValue(1);
+  const wanted = zoom ?? still;
 
   const latest = useRef({ onCodes, onError, onCameraInfo, view, mirrored, paused });
   useEffect(() => {
@@ -105,10 +118,24 @@ export function ScannerView({
   useEffect(() => {
     const track = stream?.getVideoTracks()[0];
     if (!track) return;
-    applyTorchAndZoom(track, torch, zoom).catch((e: unknown) =>
-      latest.current.onError?.(String(e))
-    );
-  }, [stream, torch, zoom]);
+    settings.current = cameraSettings(track, (e) => latest.current.onError?.(String(e)));
+    return () => {
+      settings.current = null;
+    };
+  }, [stream]);
+  useEffect(() => {
+    settings.current?.set({ torch, zoom: wanted.get() });
+  }, [stream, torch, wanted]);
+  const applyZoom = (z: number) => settings.current?.set({ zoom: z });
+  useAnimatedReaction(
+    () => wanted.get(),
+    (now, before) => {
+      if (before !== null && now !== before) scheduleOnRN(applyZoom, now);
+    }
+  );
+
+  // Browsers have no way to focus on a point that works across cameras.
+  useImperativeHandle(ref, () => ({ focusAt: () => null }), []);
 
   const formatsKey = (formats ?? []).join(',');
   useEffect(() => {
