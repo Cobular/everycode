@@ -102,14 +102,24 @@ radius, cards 16 from the screen edge, rows 52 tall with text 20 in, and hairlin
 20 at both ends. Android is Material 3 Expressive's segmented list: each row is its own
 surface, 2 apart, with 4 inner corners and 20 on the list's outer corners (Material's
 spec says 16; 20 matches the native list Settings uses), no hairlines, a ripple on press,
-rows 56 tall with text 16 in, cards 16 from the screen edge, hero cards 28. Code
+rows 56 tall with text 16 in, cards 16 from the screen edge, hero cards 28. A row that opens
+something has no chevron, and the whole of a switch's row is the switch. Code
 thumbnails 10, tiles 20. Buttons are capsules on iOS and web, Material shapes on Android.
 Section headers and footers line up with the row text. Native components keep their own
 shapes.
 
-**Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button, the
-Editor's export capsules and the scan result sheet. Before iOS 26, camera controls are a
+**Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button and
+the scan result sheet. Before iOS 26, camera controls are a
 dark blur (`rgba(40,40,44,0.55)`) and buttons are the system's bordered styles.
+
+**Choices, Android.** Everything to touch is at least 48.
+
+- A few short options: segmented buttons. Where a label doesn't fit its segment beside the
+  check mark (a long one, or large text), filter chips, which wrap.
+- Up to 10 options: a menu at the end of the row, tapped anywhere.
+- More (QR sizes): a dialog of radio buttons, open at the current one.
+- Questions and errors: Material's alert dialog, never React Native's Alert.
+- Icons keep their size in large text.
 
 **Icons.** SF Symbols on iOS, Material Symbols on Android, and a matching outline set
 drawn in the style of SF Symbols on web.
@@ -144,7 +154,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   and glides to each new reading, so it follows the code instead of jumping.
 - **Top bar:** torch on the left; an "All formats" filter in the middle; scan from a
   photo on the right.
-- **Above the result card:** a Batch toggle on the left; zoom on the right.
+- **Above the result card:** a Batch toggle on the left (Android: it fills, with a check,
+  while on); zoom on the right.
 - **Zoom:** as in the phone's camera app. Pinch the frame, and zoom follows the fingers
   from where it is, up to 10×. One button for each lens the phone has (.5 / 1× / 5), plus
   2× where no lens is near it; Android does not name its lenses, so there it is the
@@ -256,27 +267,66 @@ in order:
 
 ### Editor
 
-- Native header: Cancel, a title, and Save (the platform's confirm button).
+- Native header: Cancel, a title, and Save (the platform's confirm button). Closing with
+  unsaved changes (Cancel, a swipe down, Android's Back) asks first: an action sheet on iOS,
+  a dialog on Android and web.
 - The title is the type ("Wi-Fi network") for a new code, "Edit code" otherwise.
+- Order: preview, the type's fields, Name, Symbol, Payload, actions. What the code says comes
+  before what it is called.
 - **Live preview card:** the code plus one secondary line with the format, version and
-  size, and error correction.
+  size, and error correction. Until there is a code to draw, the type's icon holds its place.
+- **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
+  WEP · None), Hidden network.
+- **Field rows:**
+  - The whole row belongs to its field: a tap on the label or the padding focuses it.
+  - iOS and web: label, then the value, both leading, with the values in one column. Large
+    text and multiline fields put the label above. Android: the label above the value, in
+    the primary colour while focused, as in Material's text fields.
+  - A type with one field (Text, Link, Phone, Product no., Raw bytes) drops the row label:
+    the section header is the label.
+  - A new code opens with its first field focused.
+  - Return goes to the next field and is Done on the last. iOS keypads have no Return, so
+    they get a Next or Done button above the keyboard.
+  - Each field gets its own keyboard, capitals and autofill. Names, passwords and serials
+    are never autocorrected. A product number follows its format (an ISBN takes dashes
+    and X).
+- **Problems** show under the type's fields, never in an alert: secondary while a value is
+  only too short and still being typed, destructive otherwise. Save stays off until the code
+  can be drawn.
+- **Picker row** (Choose a contact, Choose an event, Use current location): one row that
+  fills the fields instead of typing them.
+  - The first row of the type's fields card, above the first field, in the same list shape.
+    A leading icon and a label, both in the accent; no chevron and no fill. iOS: an SF Symbol
+    and Body, 52 tall. Android: a Material list item with a 24 icon, 56 tall, with a ripple.
+  - Idle: `person.crop.circle` "Choose a contact" (Contact, Phone, Message, Email),
+    `calendar` "Choose an event", `location` "Use current location".
+  - Working: the platform's spinner takes the icon's place, the label stays, and the row
+    ignores taps. The fields stay editable.
+  - Access denied: "Contacts access is off", "Calendar access is off" or "Location access is
+    off" in secondary, with "Open Settings" trailing in the accent. The whole row opens
+    Settings, and goes back to idle when the app returns with access.
+  - No picker on this platform: no row.
+  - Large text: the label wraps and the row grows; "Open Settings" moves under the label.
+  - A button to screen readers, read before the first field. Working is announced as busy.
+    It is not part of the Return order. Tapping it puts the keyboard away, and nothing is
+    focused after it fills the fields, so the result can be seen.
+- **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
+  the compact picker in the row on iOS, Material's date and time dialogs on Android
+  (typed, where the screen is too short for the calendar and the clock). An
+  empty date shows "Add", and a tap anywhere in its row adds one. Web keeps a text field.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.
-- **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
-  WEP · None), Hidden network.
-- **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
-  the compact picker in the row on iOS, Material's date and time dialogs on Android. An
-  empty date shows "Add". Web keeps a text field. Number-only fields get the number pad.
 - **Symbol:**
   - Format (opens the format picker, filtered to formats that can carry this data)
   - Error correction (L / M / Q / H, with its recovery percentage)
   - Size (Auto, or a version)
   - Colors
   - Quiet zone
-- **Payload:** the exact text that will be encoded, editable. Editing it updates the
-  fields above.
-- Share, PNG · SVG · PDF, Print.
+- **Payload:** the exact text that will be encoded, editable, with its byte count below.
+  Editing it updates the fields above. Every type has it, in the same place.
+- **Actions**, all the platform's own tonal buttons: Share and Print, then Export with PNG,
+  SVG and PDF.
 - **Modes:**
   - New code: Save.
   - Editing a created code: Save, plus Save as copy.
@@ -286,7 +336,7 @@ in order:
 ### Format picker
 
 - Native header titled "Formats" with the count, the header's native search field, and
-  a native segmented control: All, Scan & create, Create only.
+  a native segmented control (chips on Android): All, Scan & create, Create only.
 - **Common** formats first, with thumbnails and a one-line use (QR Code: "Links,
   Wi-Fi, contacts, up to ~3 KB").
 - Then every format grouped: 2D, Stacked, Retail & books, GS1, Industrial, Postal,

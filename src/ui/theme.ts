@@ -8,7 +8,7 @@ import type { ThemePreference } from '@/settings/model';
 import { useSetting } from '@/settings/SettingsProvider';
 
 import { useMaterialThemeColors } from './materialColors';
-import { colors, type ThemeColors } from './palette';
+import { colors, type ThemeColors, withAlpha } from './palette';
 import {
   type Emphasis,
   emphasisWeight,
@@ -57,16 +57,16 @@ export const groupedList =
     : ({ segmented: false, rowGap: 0, innerRadius: 0 } as const);
 
 /**
- * Press feedback for a row: Material's ripple on Android, a fill while pressed elsewhere.
- * Spread `ripple` onto the Pressable and use `pressedFill` in its style.
+ * Press feedback for a row: Material's ripple (the content colour at 10%) on Android, a fill
+ * while pressed elsewhere. Spread `ripple` onto the Pressable and use `pressedFill` in its style.
  */
-export function rowPressFeedback(fill: string): {
+export function rowPressFeedback(colors: ThemeColors): {
   ripple: { android_ripple?: { color: string } };
   pressedFill: string | undefined;
 } {
   return Platform.OS === 'android'
-    ? { ripple: { android_ripple: { color: fill } }, pressedFill: undefined }
-    : { ripple: {}, pressedFill: fill };
+    ? { ripple: { android_ripple: { color: withAlpha(colors.text, 0.1) } }, pressedFill: undefined }
+    : { ripple: {}, pressedFill: colors.controlFill };
 }
 
 export const glass = {

@@ -7,9 +7,13 @@ import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { Icon } from './Icon';
 import type { MenuItem } from './Menu';
 import { NativeMenu } from './NativeMenu';
+import { RowSwitch } from './RowSwitch';
+import { SegmentedChoice } from './SegmentedChoice';
 import { SectionTitle } from './SectionTitle';
 import { Txt } from './Txt';
 import { font, groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from './theme';
+
+const MATERIAL = Platform.OS === 'android';
 
 export function GroupedSection({
   title,
@@ -52,6 +56,7 @@ export function GroupedSection({
   );
 }
 
+/** A setting that is on or off. On Android the whole row is the switch, as in Material's lists. */
 export function SwitchRow({
   label,
   value,
@@ -64,6 +69,32 @@ export function SwitchRow({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors);
+  if (MATERIAL) {
+    return (
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel={label}
+        accessibilityState={{ checked: value, disabled }}
+        disabled={disabled}
+        onPress={() => onValueChange(!value)}
+        {...press.ripple}
+        style={styles.row}
+      >
+        <Text
+          style={[
+            typography.body,
+            styles.label,
+            { color: colors.text },
+            disabled && styles.disabled,
+          ]}
+        >
+          {label}
+        </Text>
+        <RowSwitch value={value} disabled={disabled} />
+      </Pressable>
+    );
+  }
   return (
     <View style={[styles.row, disabled && styles.disabled]}>
       <Text style={[typography.body, styles.label, { color: colors.text }]}>{label}</Text>
@@ -75,12 +106,14 @@ export function SwitchRow({
         trackColor={{ true: colors.switchOn, false: colors.searchField }}
         thumbColor="#FFFFFF"
         {...{ activeThumbColor: '#FFFFFF' }}
+        // React Native's iOS Switch sits at the top of its row unless told otherwise.
+        style={styles.switch}
       />
     </View>
   );
 }
 
-/** A row that opens something: label, optional value, and a chevron. */
+/** A row that opens something: label, optional value, and a chevron (Material's lists have none). */
 export function NavRow({
   label,
   value,
@@ -91,7 +124,7 @@ export function NavRow({
   onPress(): void;
 }) {
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -103,14 +136,16 @@ export function NavRow({
       {value ? (
         <Text style={[typography.body, { color: colors.secondaryText }]}>{value}</Text>
       ) : null}
-      <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+      {MATERIAL ? null : (
+        <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+      )}
     </Pressable>
   );
 }
 
 /**
  * A row that picks one of many options from a native menu (DESIGN.md, "Editor": longer lists
- * are menus): the label, the current choice, and up-and-down chevrons.
+ * are menus): the label, the current choice, and up-and-down chevrons (Android: a down arrow).
  */
 export function MenuRow<T extends string>({
   label,
@@ -130,7 +165,7 @@ export function MenuRow<T extends string>({
   valueLabel?: string;
 }) {
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   const current = valueLabel ?? options.find((o) => o.value === value)?.label ?? '';
   const items: MenuItem[] = options.map((o) => ({
     label: o.label,
@@ -139,7 +174,7 @@ export function MenuRow<T extends string>({
   }));
   const content = (
     <>
-      <View style={styles.label}>
+      <View style={styles.menuLabel}>
         <Txt>{label}</Txt>
         {detail ? (
           <Txt variant="footnote" color={colors.secondaryText}>
@@ -147,8 +182,16 @@ export function MenuRow<T extends string>({
           </Txt>
         ) : null}
       </View>
-      <Txt color={colors.secondaryText}>{current}</Txt>
-      <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+      <View style={styles.menuValue}>
+        <Txt color={colors.secondaryText} style={styles.menuText}>
+          {current}
+        </Txt>
+        {MATERIAL ? (
+          <Icon name="chevron-down" size={20} color={colors.secondaryText} />
+        ) : (
+          <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+        )}
+      </View>
     </>
   );
   return (
@@ -160,13 +203,17 @@ export function MenuRow<T extends string>({
             accessibilityLabel={`${label}, ${current}`}
             onPress={open}
             {...press.ripple}
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: press.pressedFill }]}
+            style={({ pressed }) => [
+              styles.row,
+              styles.menuRow,
+              pressed && { backgroundColor: press.pressedFill },
+            ]}
           >
             {content}
           </Pressable>
         ) : (
           <View
-            style={styles.row}
+            style={[styles.row, styles.menuRow]}
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${current}`}
           >
@@ -204,7 +251,7 @@ export function ActionRow({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -263,7 +310,7 @@ export function SegmentedRow<T extends string>({
 
 /**
  * A segmented control: one of a few options. Native on iOS (SwiftUI) and Android (Material 3
- * segmented buttons); drawn in the iOS style on web.
+ * segmented buttons, or chips for labels that don't fit them); drawn in the iOS style on web.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -280,6 +327,17 @@ export function SegmentedControl<T extends string>({
   compact?: boolean;
 }) {
   const { colors, scheme } = useTheme();
+  if (MATERIAL) {
+    return (
+      <View accessibilityLabel={accessibilityLabel}>
+        <SegmentedChoice
+          labels={options.map((o) => o.label)}
+          selected={options.findIndex((o) => o.value === value)}
+          onSelect={(i) => onChange(options[i]!.value)}
+        />
+      </View>
+    );
+  }
   if (Platform.OS !== 'web') {
     return (
       <NativeSegmentedControl
@@ -350,6 +408,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { flex: 1 },
+  switch: { alignSelf: 'center' },
+  // The value goes under its label when large text leaves no room beside it.
+  menuRow: { flexWrap: 'wrap', alignContent: 'center' },
+  menuLabel: { flexGrow: 1 },
+  menuValue: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  menuText: { flexShrink: 1 },
   disabled: { opacity: 0.4 },
   segmentRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },

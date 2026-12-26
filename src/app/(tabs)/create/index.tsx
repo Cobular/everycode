@@ -2,7 +2,15 @@
 // them), and the codes made recently with Duplicate.
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -18,6 +26,7 @@ import {
 } from '@/core';
 import { SectionHeader, Separator } from '@/create/controls';
 import { Button } from '@/ui/Button';
+import { ACCESSIBILITY_TEXT } from '@/create/textSize';
 import { TypeIcon } from '@/create/TypeIcon';
 import { rememberCodes } from '@/data/codeMemory';
 import { useCodeStore, useLibraryRevision } from '@/data/StoreProvider';
@@ -25,7 +34,7 @@ import { useLibraryLock } from '@/lock/LibraryLock';
 import { CodeImage, StoredCodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
 import { NATIVE_HEADER } from '@/ui/TabStack';
-import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { glass, radii, rowPressFeedback, spacing, typography, useTheme } from '@/ui/theme';
 import { Txt } from '@/ui/Txt';
 import { useIsWide } from '@/wide/useIsWide';
 
@@ -37,6 +46,8 @@ const rows = <T,>(list: readonly T[], n: number): T[][] =>
 /** Room above the large title, where a navigation bar would sit. */
 const TOP_CLEARANCE = 44;
 const TILE_PADDING = 12;
+
+const MATERIAL = Platform.OS === 'android';
 
 /** Room for the floating tab bar (DESIGN.md, "Glass"). */
 const BOTTOM_CLEARANCE = Platform.select({
@@ -75,6 +86,11 @@ export interface CreateScreenProps {
 export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const press = rowPressFeedback(colors);
+  const pressable = (pressed: boolean) => ({
+    backgroundColor: pressed && !MATERIAL ? colors.controlFill : colors.card,
+  });
   const insets = useSafeAreaInsets();
   const lock = useLibraryLock();
   const recent = useRecentCreated();
@@ -109,7 +125,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
 
       <SectionHeader title="Start with a data type" first inset={spacing.screenMargin} />
       <View style={styles.grid}>
-        {rows(DATA_TYPES, 3).map((row, r) => (
+        {rows(DATA_TYPES, MATERIAL && fontScale >= ACCESSIBILITY_TEXT ? 2 : 3).map((row, r) => (
           <View key={r} style={styles.gridRow}>
             {row.map((t) => (
               <Pressable
@@ -122,10 +138,8 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                     params: editorParams({ kind: 'type', type: t.id }),
                   })
                 }
-                style={({ pressed }) => [
-                  styles.tile,
-                  { backgroundColor: pressed ? colors.controlFill : colors.card },
-                ]}
+                {...press.ripple}
+                style={({ pressed }) => [styles.tile, pressable(pressed)]}
               >
                 <View style={styles.tileIcon}>
                   <TypeIcon type={t.id} color={colors.accentText} />
@@ -156,10 +170,8 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                 params: editorParams({ kind: 'format', format: f.id }),
               })
             }
-            style={({ pressed }) => [
-              styles.formatTile,
-              { backgroundColor: pressed ? colors.controlFill : colors.card },
-            ]}
+            {...press.ripple}
+            style={({ pressed }) => [styles.formatTile, pressable(pressed)]}
           >
             <View style={[styles.formatThumb, { backgroundColor: colors.codeTile }]}>
               <CodeImage
@@ -180,14 +192,14 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/formats')}
-        style={({ pressed }) => [
-          styles.browse,
-          { backgroundColor: pressed ? colors.controlFill : colors.card },
-        ]}
+        {...press.ripple}
+        style={({ pressed }) => [styles.browse, pressable(pressed)]}
       >
         <Txt style={styles.flex}>Browse all formats</Txt>
         <Txt color={colors.secondaryText}>{FORMATS.length}</Txt>
-        <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+        {MATERIAL ? null : (
+          <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+        )}
       </Pressable>
 
       {recent.length > 0 && !lock.locked ? (
@@ -206,6 +218,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
                         ? embedded.onOpenCode(code.id)
                         : router.push({ pathname: '/code/[id]', params: { id: code.id } })
                     }
+                    {...press.ripple}
                     style={styles.recentMain}
                   >
                     <View
@@ -258,6 +271,7 @@ const styles = StyleSheet.create({
     minHeight: 82,
     gap: 8,
     borderRadius: radii.tile,
+    overflow: 'hidden',
     paddingTop: 12,
     paddingHorizontal: TILE_PADDING,
     paddingBottom: 10,
@@ -271,6 +285,7 @@ const styles = StyleSheet.create({
     minHeight: 112,
     gap: 8,
     borderRadius: radii.tile,
+    overflow: 'hidden',
     paddingTop: 10,
     paddingHorizontal: 8,
     paddingBottom: 10,
@@ -290,6 +305,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     minHeight: 52,
     borderRadius: radii.groupedCard,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.rowPadding,

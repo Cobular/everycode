@@ -1,6 +1,5 @@
 // Small controls shared by Create, the Editor and the Format picker: section headers, cards,
-// segmented switches, choice chips, pills and the top-bar capsules (DESIGN.md, "Visual system").
-import { isLiquidGlassAvailable } from 'expo-glass-effect';
+// segmented switches, choice chips, and the top-bar capsules (DESIGN.md, "Visual system").
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import {
@@ -14,7 +13,6 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { GlassSurface } from '@/ui/GlassButton';
 import { SegmentedControl } from '@/ui/grouped';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { glass, radii, spacing, typography, useTheme } from '@/ui/theme';
@@ -177,95 +175,6 @@ export function BarButton({
   );
 }
 
-/** iOS 26: the Editor's own controls are Liquid Glass, as the system's buttons are. */
-export const LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
-
-/** A capsule action under the Editor's form (Share, Print, Save as copy). */
-export function CapsuleButton({
-  children,
-  onPress,
-  disabled = false,
-  accent = false,
-  accessibilityLabel,
-  style,
-}: {
-  children: ReactNode;
-  onPress?(): void;
-  disabled?: boolean;
-  accent?: boolean;
-  accessibilityLabel?: string;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const { colors, scheme } = useTheme();
-  const content =
-    typeof children === 'string' ? (
-      <Text
-        style={[styles.capsuleText, { color: accent ? colors.accentText : colors.text }]}
-        numberOfLines={1}
-      >
-        {children}
-      </Text>
-    ) : (
-      children
-    );
-  // iOS 26: the capsule is Liquid Glass, as the system's own buttons are.
-  if (LIQUID_GLASS) {
-    const surface = (
-      <GlassSurface
-        tone={scheme}
-        interactive={!!onPress && !disabled}
-        style={[styles.capsule, styles.glassCapsule, disabled && styles.disabled, style]}
-      >
-        {content}
-      </GlassSurface>
-    );
-    if (!onPress) return surface;
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ disabled }}
-        onPress={onPress}
-        disabled={disabled}
-        style={styles.glassPress}
-      >
-        {surface}
-      </Pressable>
-    );
-  }
-  if (!onPress) {
-    return (
-      <View
-        style={[
-          styles.capsule,
-          { backgroundColor: colors.card },
-          disabled && styles.disabled,
-          style,
-        ]}
-      >
-        {content}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.capsule,
-        { backgroundColor: pressed ? colors.controlFill : colors.card },
-        disabled && styles.disabled,
-        style,
-      ]}
-    >
-      {content}
-    </Pressable>
-  );
-}
-
 /** Reveal / hide for secrets (SF Symbols on iOS; an outline eye elsewhere). */
 export function EyeIcon({
   open,
@@ -355,18 +264,4 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0,0,0,0.06)',
     boxShadow: '0 2px 10px rgba(0,0,0,0.06)',
   },
-  capsule: {
-    flex: 1,
-    height: 46,
-    borderRadius: radii.capsule,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    paddingHorizontal: 8,
-  },
-  // GlassSurface rounds to a top-bar button; the capsule keeps its own height and ends.
-  glassCapsule: { borderRadius: radii.capsule, alignSelf: 'stretch' },
-  glassPress: { flex: 1, flexDirection: 'row' },
-  capsuleText: typography.button,
-  disabled: { opacity: 0.4 },
 });
