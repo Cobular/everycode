@@ -62,6 +62,8 @@ export interface RenderInput {
   /** Raw bytes for binary payloads; when present and not UTF-8, these are drawn instead. */
   bytes?: Uint8Array | null;
   options?: RenderOptions | null;
+  /** Redraws a scan: draw the data even where it breaks the format's own rules (GS1's). */
+  scanned?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -136,7 +138,7 @@ export function quietZone(entry: FormatEntry): { x: number; y: number } {
   switch (entry.shape) {
     case 'matrix': {
       // One module is 2 points.
-      if (/^(gs1dl|gs1|hibc|swiss)?qrcode$/.test(bcid)) return { x: 8, y: 8 };
+      if (/^(gs1|hibc|swiss)?qrcode$/.test(bcid)) return { x: 8, y: 8 };
       if (bcid === 'hanxin' || bcid.endsWith('dotcode')) return { x: 6, y: 6 };
       return { x: 4, y: 4 };
     }
@@ -302,12 +304,16 @@ export function renderCode(input: RenderInput): RenderResult {
     // A scanned add-on ("9780062936066 13208") is drawn after the main symbol; the format's
     // rules are for the main number.
     const check = checkInput(entry, withoutAddOn(entry, text));
-    if (!check.ok) return { ok: false, problem: check.problem, message: check.message };
+    // A scanned code is drawn as it was, whatever its data breaks.
+    if (!check.ok && !(input.scanned && check.problem === 'syntax')) {
+      return { ok: false, problem: check.problem, message: check.message };
+    }
   }
   const base = bwipOptionsFor(entry, text, input.options, binary);
   if (!base) {
     return { ok: false, problem: 'not-creatable', message: `${entry.name} cannot be created` };
   }
+  if (input.scanned && entry.input.syntax === 'gs1') base.dontlint = true;
   const candidates =
     entry.versions && !input.options?.version
       ? entry.versions.map((version) => ({ ...base, version }))
@@ -412,12 +418,13 @@ export function storedRenderInput(
     }
   }
   const text = code.kind === 'created' ? code.text : editableText(entry, code.text);
+  const scanned = code.kind === 'scanned' ? { scanned: true as const } : null;
   // A scanned book number whose dashes cannot be recovered (ISMN) is drawn as the EAN-13 it is.
   const main = withoutAddOn(entry, text);
   if (entry.zxing === 'EAN13' && /^\d{13}$/.test(main) && !checkInput(entry, main).ok) {
     return { format: 'ean13', text, options };
   }
-  return { format: code.format, text, options };
+  return { format: code.format, text, options, ...scanned };
 }
 
 /** Redraws a stored code (see `storedRenderInput`). */

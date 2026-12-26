@@ -747,7 +747,9 @@ const DEFS: Def[] = [
     name: 'GS1 Digital Link',
     category: 'gs1',
     shape: 'matrix',
-    bcid: 'gs1dlqrcode',
+    // A Digital Link is a URL in an ordinary symbol. bwip-js's gs1dl encoders draw the same one,
+    // but refuse links with an AI missing from their list, which real labels have.
+    bcid: 'qrcode',
     zxing: 'QRCode',
     pills: 'S',
     input: {
@@ -756,7 +758,7 @@ const DEFS: Def[] = [
       capacity: CAP.qr,
       example: 'https://id.gs1.org/01/09521234543213/10/ABC123?17=261231',
     },
-    variants: { 'QR Code': 'gs1dlqrcode', 'Data Matrix': 'gs1dldatamatrix' },
+    variants: { 'QR Code': 'qrcode', 'Data Matrix': 'datamatrix' },
   },
   {
     id: 'gs1-dotcode',
@@ -1792,8 +1794,12 @@ function checkSyntax(entry: FormatEntry, text: string): string | null {
       }
       return null;
     }
-    case 'digital-link':
-      return parseDigitalLink(text) ? null : 'Use a GS1 Digital Link URL';
+    case 'digital-link': {
+      const data = parseDigitalLink(text);
+      if (!data) return 'Use a GS1 Digital Link URL';
+      const bad = data.elements.find((e) => e.problems.length > 0);
+      return bad ? `AI (${bad.ai}): ${bad.problems.join(', ')}` : null;
+    }
     case 'swissqr':
       return parseSwissQr(text) ? null : 'Not a Swiss QR-bill payload';
     default:
