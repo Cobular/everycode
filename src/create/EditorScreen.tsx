@@ -70,7 +70,7 @@ import {
   type ExportKind,
   type ExportSource,
   printCode,
-  renderCached,
+  renderForDisplay,
   shareCode,
 } from '@/render';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -80,6 +80,7 @@ import { fieldToDate } from '@/core/date-fields';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { GroupedSection, MenuRow, SegmentedControl, SegmentedRow, SwitchRow } from '@/ui/grouped';
+import { deliver } from '@/share/arrivals';
 import { NoticeView, useNotice } from '@/ui/Notice';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
@@ -261,6 +262,9 @@ async function writeCode(
   return code;
 }
 
+/** Characters. A QR code of 250 takes the Android emulator 0.6 s to draw, and one of 1,000, 4 s. */
+const SLOW_TO_DRAW = 250;
+
 function EditorForm({ state, top, onClose }: { state: EditorState; top: number; onClose(): void }) {
   const router = useRouter();
   const navigation = useNavigation();
@@ -294,9 +298,13 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
 
   const update = (fn: (s: EditorState) => EditorState) => setState((s) => (s ? fn(s) : s));
 
-  const drawn = useSettled(state);
+  // One that opens with a lot in it shows its fields first, and the code when it is drawn.
+  const drawn = useSettled(
+    state,
+    state.payload.length > SLOW_TO_DRAW ? { ...state, payload: '' } : state
+  );
   const input = useMemo(() => renderInput(drawn), [drawn]);
-  const rendered = useMemo(() => renderCached(input), [input]);
+  const rendered = useMemo(() => renderForDisplay(input), [input]);
   const empty = state.payload.trim() === '';
   const problem = empty || drawn.payload.trim() === '' ? null : fieldProblem(drawn, rendered);
   const actions = saveActions(state);
@@ -323,7 +331,12 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
     try {
       const code = await writeCode(store, req, state);
       setLeave(() => () => {
-        if (wide) {
+        // Shared into the app over another Editor, whose changes are still to be saved.
+        if ((navigation.getState()?.index ?? 0) > 0) {
+          if (wide) handOffSavedCode(code);
+          router.back();
+          deliver(Promise.resolve({ notice: 'Saved' }));
+        } else if (wide) {
           // The wide layout has no full-screen Detail: back in the shell, the code opens in the
           // detail pane, selected in the list.
           handOffSavedCode(code);
@@ -345,7 +358,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
       ...renderInput(current),
       name: current.name.trim() || namePlaceholder(current),
     };
-    if (!renderCached(source).ok) return;
+    if (!renderForDisplay(source).ok) return;
     task(source).catch((e: unknown) =>
       notify('Something went wrong', e instanceof Error ? e.message : String(e))
     );
@@ -760,7 +773,8 @@ function TypeFields({
               zone={spec.key === 'start' ? zones.start : spec.key === 'end' ? zones.end : undefined}
               only={only}
               focus={focus}
-              autoFocus={state.mode === 'new' && spec.key === order[0]}
+              // Not one that opens filled in: the keyboard would cover what came.
+              autoFocus={state.mode === 'new' && state.payload === '' && spec.key === order[0]}
               onEditing={setEditing}
               onChange={change}
             />

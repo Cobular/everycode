@@ -89,6 +89,7 @@ const mockPaste: { options?: ImagePasteAndDropOptions } = {};
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
+    useIsFocused: () => true,
     useRouter: () => ({ push: jest.fn() }),
     useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
   };
