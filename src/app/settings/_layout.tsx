@@ -2,6 +2,7 @@
 import { Stack, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 
+import { SheetTheme } from '@/ui/SheetTheme';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { radii, typography, useTheme } from '@/ui/theme';
 
@@ -27,15 +28,22 @@ function DoneButton() {
 export const unstable_settings = { initialRouteName: 'index' };
 
 export default function SettingsLayout() {
+  return (
+    <SheetTheme>
+      <SettingsStack />
+    </SheetTheme>
+  );
+}
+
+function SettingsStack() {
   const { colors } = useTheme();
   const header = useNativeHeaderOptions();
   return (
     <Stack
       screenOptions={{
         ...header,
-        // The sheet is opaque, so its header needs no glass of its own on iOS.
-        headerTransparent: false,
-        headerStyle: { backgroundColor: colors.background },
+        // iOS draws no bar of its own: the list scrolls under the glass buttons.
+        headerStyle: Platform.OS === 'ios' ? undefined : { backgroundColor: colors.background },
         contentStyle: { backgroundColor: colors.background },
       }}
     >
