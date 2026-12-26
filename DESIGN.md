@@ -367,9 +367,11 @@ in order:
 
 ### Settings
 
-- Native header, with a Done button where Settings is a sheet, over the platform's own grouped
-  list (a SwiftUI Form on iOS, a Material 3 Expressive list on Android) with native switches
-  and pickers. On Android the list takes the app's own colours, so it matches the other lists.
+- Native header over the platform's own grouped list (a SwiftUI Form on iOS, a Material 3
+  Expressive list on Android) with native switches and pickers. On iOS the sheet closes with the
+  standard ✕ on the left, since changes apply as they are made; web has Done. The iOS header has
+  no background of its own, so the list blurs under it, and in dark mode every page of the sheet
+  uses the system's elevated greys (background `#1C1C1E`, cards `#2C2C2E`). On Android the list takes the app's own colours, so it matches the other lists.
 - **Scanning:**
   - Save every scan
   - Merge repeat scans
