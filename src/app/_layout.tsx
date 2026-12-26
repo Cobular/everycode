@@ -1,4 +1,4 @@
-import { Stack, usePathname } from 'expo-router';
+import { Stack, usePathname, useRootNavigationState } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ComponentType } from 'react';
 import { Platform } from 'react-native';
@@ -11,6 +11,7 @@ import { LibraryLockProvider } from '@/lock/LibraryLock';
 import { settingsPresentation } from '@/settings/presentation';
 import { SettingsProvider } from '@/settings/SettingsProvider';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
+import { statusBarScreen } from '@/ui/statusBarScreen';
 import { useTheme } from '@/ui/theme';
 import { ThemeProvider } from '@/ui/ThemeProvider';
 import { useIsWide } from '@/wide/useIsWide';
@@ -28,16 +29,21 @@ function RootStack() {
   // Scan is dark in both modes, so its status bar is always light.
   // Show code is white in both modes, so its status bar is always dark.
   const pathname = usePathname();
+  const screen =
+    statusBarScreen(useRootNavigationState(), Platform.OS) ?? (pathname === '/' ? 'index' : null);
   // The wide layout keeps its light sidebar under the status bar, even while scanning.
   const wide = useIsWide();
-  const onScan = pathname === '/' && !wide;
-  const onShow = pathname.startsWith('/show/');
+  const onScan = screen === 'index' && !wide;
+  const onShow = screen === 'show/[id]';
+  const statusBar = onShow ? 'dark' : onScan || scheme === 'dark' ? 'light' : 'dark';
   return (
     <>
-      <StatusBar style={onShow ? 'dark' : onScan || scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={statusBar} />
       <Stack
         screenOptions={{
           headerShown: false,
+          // StatusBar has no say on iOS outside dev builds: the system asks the native screens.
+          statusBarStyle: Platform.OS === 'ios' ? statusBar : undefined,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
