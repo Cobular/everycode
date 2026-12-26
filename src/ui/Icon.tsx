@@ -1,10 +1,12 @@
 // Icons (DESIGN.md, "Icons"): SF Symbols on iOS, Material Symbols on Android, and a matching
 // outline set, drawn here on a 24-unit grid in the style of SF Symbols, on web.
 import { type AndroidSymbol, type SFSymbol, SymbolView } from 'expo-symbols';
-import { Platform, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, type StyleProp, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import type { ParsedType } from '@/core/parsers/types';
+
+import { MaterialSymbol } from './MaterialSymbol';
 
 export type IconName =
   | 'torch'
@@ -410,12 +412,9 @@ export function Icon({ name, size = 22, color, weight = 1.8, style }: IconProps)
   }
   if (Platform.OS === 'android') {
     return (
-      <SymbolView
-        name={{ android: MD[name] }}
-        size={size}
-        tintColor={color}
-        style={[{ width: size, height: size }, style]}
-      />
+      <View style={[{ width: size, height: size }, style]}>
+        <MaterialSymbol name={MD[name]} size={size} color={color} />
+      </View>
     );
   }
   return (
