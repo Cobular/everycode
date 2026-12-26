@@ -416,6 +416,18 @@ in order:
 
 ## Behaviour rules
 
+- **Shared into Everycode.** Text, links, contacts (.vcf) and events (.ics) that another app
+  shares, or a file opened with Everycode, become a new code.
+  - The Editor opens filled in, over whatever was open. Nothing is saved until Save. Cancel goes
+    back there, and an Editor with unsaved changes is as it was left. The library lock doesn't
+    ask first.
+  - Save opens the code on Detail. Over another Editor it goes back to that Editor instead, with
+    the notice "Saved".
+  - Several events: the Events sheet lists them, and the Editor opens with the one tapped.
+    Several contacts: the first, with the notice "First of 3 contacts".
+  - Nothing to open is a notice over the current screen, or over Scan when the share started the
+    app: "Nothing to open", "Can’t read that file", "No events in that file", "Too long for a
+    code". A file that takes a moment to come says "Opening…".
 - **Auto-save.** Every scan saves to the library (a setting can turn this off).
 - **Merge repeats.** Rescanning a code that is already in the library adds a row to its
   scan history and bumps its counter instead of creating a new entry. "Same code" means

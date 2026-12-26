@@ -34,6 +34,7 @@ import { readDeviceEvents } from './deviceCalendar';
 import { useActiveEditorSession } from './EditorSession';
 import { pickEventFile } from './eventFile';
 import { heldFileEvents } from './heldEvents';
+import { pendingImportRoute } from './pendingImport';
 import { PickerRow } from './PickerRow';
 import { NO_EVENTS_IN_FILE } from './useEventRows';
 import { usePicker } from './usePicker';
@@ -44,7 +45,8 @@ const SHOWS: readonly Choice<Show>[] = [
   { value: 'past', label: 'Past' },
 ];
 
-export function EventPicker({ fromFile }: { fromFile: boolean }) {
+export function EventPicker({ from }: { from: 'device' | 'file' | 'share' }) {
+  const fromFile = from !== 'device';
   const router = useRouter();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -76,6 +78,11 @@ export function EventPicker({ fromFile }: { fromFile: boolean }) {
   const choose = (choice: EventChoice) => {
     if (chosen.current) return;
     chosen.current = true;
+    if (from === 'share') {
+      // Nothing is under the list but what was open before: the Editor takes its place.
+      router.replace(pendingImportRoute({ type: 'event', text: choice.text() }));
+      return;
+    }
     setState((s) => (s ? importPayload(s, choice.text()) : s));
     router.back();
   };

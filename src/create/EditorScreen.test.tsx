@@ -4,16 +4,32 @@ import { createRoot, type TestInstance } from 'test-renderer';
 
 import { type DataType, deviceEventChoice, FIELD_SPECS, fileEventChoices } from '@/core';
 
+import { GOOGLE_CALENDAR } from '@/core/import-fixtures';
+import { currentIncoming, received } from '@/share/arrivals';
 import { lightColors } from '@/ui/theme';
 
 import { ContactPickerError } from '../../modules/contact-picker/src/types';
 import { EditorScreen } from './EditorScreen';
 import { EditorSessionProvider } from './EditorSession';
 import { EventPicker } from './EventPicker';
-import { heldFileEvents } from './heldEvents';
+import { heldFileEvents, holdFileEvents } from './heldEvents';
+import { takePendingImport } from './pendingImport';
 import { SETTLE_MS } from './useSettled';
 
 let mockParams: Record<string, string> = {};
+let mockStore: { saveCreated: jest.Mock } | null = null;
+let mockSave: { onPress(): void };
+jest.mock('@/ui/ToolbarTextButton', () => ({
+  ToolbarTextButton: (props: typeof mockSave) => {
+    mockSave = props;
+    return null;
+  },
+}));
+jest.mock('./formatMemory', () => ({
+  openFormatMemory: async () => ({ load: async () => ({}), remember: async () => {} }),
+}));
+/** How many Editors are under this one. */
+let mockIndex = 0;
 const mockRouter = {
   push: jest.fn(),
   back: jest.fn(),
@@ -29,7 +45,10 @@ let mockSearch = (_: { nativeEvent: { text: string } }) => {};
 // The native header and its toolbar draw nothing here.
 jest.mock('expo-router', () => {
   const nothing = () => () => null;
-  const Toolbar = Object.assign(nothing(), { Button: nothing(), Menu: nothing() });
+  const Toolbar = Object.assign(({ children }: { children: React.ReactNode }) => children, {
+    Button: nothing(),
+    Menu: nothing(),
+  });
   const SearchBar = (props: { onChangeText: typeof mockSearch }) => {
     mockSearch = props.onChangeText;
     return null;
@@ -37,7 +56,7 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockParams,
-    useNavigation: () => ({ dispatch: jest.fn() }),
+    useNavigation: () => ({ dispatch: jest.fn(), getState: () => ({ index: mockIndex }) }),
     usePreventRemove: (prevent: boolean) => mockPreventRemove(prevent),
     Stack: { Screen: nothing(), Toolbar, SearchBar },
   };
@@ -56,7 +75,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => ({ width: 402, height: 874, scale: 3, fontScale: mockFontScale }),
 }));
 jest.mock('@/data/StoreProvider', () => ({
-  useCodeStore: () => null,
+  useCodeStore: () => mockStore,
   useStoreState: () => ({ status: 'failed' }),
   notifyLibraryChanged: jest.fn(),
 }));
@@ -164,6 +183,9 @@ function noteIn(root: ReturnType<typeof createRoot>) {
   const [found] = root.container.queryAll((i) => i.props.accessibilityLiveRegion === 'polite');
   return found && [found.children[0], StyleSheet.flatten(found.props.style).color];
 }
+
+const labelled = (root: ReturnType<typeof createRoot>, start: string) =>
+  root.container.queryAll((i) => !!i.props.accessibilityLabel?.startsWith(start))[0];
 
 /** Taps a view as a finger would: the nearest pressable at or above it answers. */
 async function tap(target: TestInstance | null) {
@@ -547,8 +569,6 @@ describe('Choose an event', () => {
     );
 
   type Root = ReturnType<typeof createRoot>;
-  const labelled = (root: Root, start: string) =>
-    root.container.queryAll((i) => !!i.props.accessibilityLabel?.startsWith(start))[0];
   const press = async (root: Root, start: string) => tap(labelled(root, start)!);
   const texts = (root: Root) =>
     root.container.queryAll((i) => i.type === 'Text').map((i) => i.children.join(''));
@@ -625,7 +645,7 @@ describe('Choose an event', () => {
       event('Standup', 0),
       event('Haircut', -3),
     ]);
-    const { root, field } = await open({ type: 'event' }, <EventPicker fromFile={false} />);
+    const { root, field } = await open({ type: 'event' }, <EventPicker from="device" />);
     expect(texts(root)).toEqual(expect.arrayContaining(['Today', 'Tomorrow']));
     expect(labelled(root, 'Haircut')).toBeUndefined();
     const { accessibilityLabel } = labelled(root, 'Dentist')!.props;
@@ -641,7 +661,7 @@ describe('Choose an event', () => {
 
   it('searches what is over too', async () => {
     mockCalendar.events.mockResolvedValue([event('Haircut', -3), event('Standup', 0)]);
-    const { root } = await open({ type: 'event' }, <EventPicker fromFile={false} />);
+    const { root } = await open({ type: 'event' }, <EventPicker from="device" />);
     await act(async () => mockSearch({ nativeEvent: { text: 'hair' } }));
     expect(labelled(root, 'Haircut')).toBeDefined();
     expect(labelled(root, 'Standup')).toBeUndefined();
@@ -651,10 +671,72 @@ describe('Choose an event', () => {
 
   it('says when there is nothing to choose, or nothing could be read', async () => {
     mockCalendar.events.mockResolvedValueOnce([]);
-    const none = await open({ type: 'event' }, <EventPicker fromFile={false} />);
+    const none = await open({ type: 'event' }, <EventPicker from="device" />);
     expect(texts(none.root)).toContain('No events');
     mockCalendar.events.mockRejectedValueOnce(new Error('no access'));
-    const failed = await open({ type: 'event' }, <EventPicker fromFile={false} />);
+    const failed = await open({ type: 'event' }, <EventPicker from="device" />);
     expect(texts(failed.root)).toContain('Can’t read your calendars');
   });
+});
+
+describe('Saving', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockStore = { saveCreated: jest.fn(async () => ({ id: 'rye' })) };
+  });
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    mockStore = null;
+    mockIndex = 0;
+    received();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  const save = async () => {
+    const { field } = await open({ type: 'text' });
+    await type(field('Text'), 'Two loaves of rye');
+    await act(async () => mockSave.onPress());
+    expect(mockStore?.saveCreated).toHaveBeenCalledTimes(1);
+  };
+
+  it('opens the saved code', async () => {
+    await save();
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith({
+      pathname: '/code/[id]',
+      params: { id: 'rye' },
+    });
+  });
+
+  it('goes back to the Editor it was shared over, whose changes are not saved', async () => {
+    mockIndex = 1;
+    await save();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(currentIncoming()).toEqual({ state: 'here', arrival: { notice: 'Saved' } });
+  });
+});
+
+it('opens an Editor in place of the events that were shared', async () => {
+  holdFileEvents(fileEventChoices(GOOGLE_CALENDAR));
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const root = createRoot();
+  roots.push(root);
+  await act(async () =>
+    root.render(
+      <EditorSessionProvider>
+        <EventPicker from="share" />
+      </EditorSessionProvider>
+    )
+  );
+  mockRouter.back.mockClear();
+  await tap(labelled(root, 'Sourdough workshop')!);
+  expect(mockRouter.back).not.toHaveBeenCalled();
+  const [{ params }] = mockRouter.replace.mock.calls.at(-1)!;
+  expect(params.type).toBe('event');
+  expect(takePendingImport(params.import)?.text).toContain('SUMMARY:Sourdough workshop');
+  await act(async () => roots.splice(0).forEach((r) => r.unmount()));
+  jest.restoreAllMocks();
 });

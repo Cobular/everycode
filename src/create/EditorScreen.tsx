@@ -80,6 +80,7 @@ import { fieldToDate } from '@/core/date-fields';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { GroupedSection, MenuRow, SegmentedControl, SegmentedRow, SwitchRow } from '@/ui/grouped';
+import { deliver } from '@/share/arrivals';
 import { NoticeView, useNotice } from '@/ui/Notice';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
@@ -323,7 +324,12 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
     try {
       const code = await writeCode(store, req, state);
       setLeave(() => () => {
-        if (wide) {
+        // Shared into the app over another Editor, whose changes are still to be saved.
+        if ((navigation.getState()?.index ?? 0) > 0) {
+          if (wide) handOffSavedCode(code);
+          router.back();
+          deliver(Promise.resolve({ notice: 'Saved' }));
+        } else if (wide) {
           // The wide layout has no full-screen Detail: back in the shell, the code opens in the
           // detail pane, selected in the list.
           handOffSavedCode(code);

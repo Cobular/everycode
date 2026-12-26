@@ -1,0 +1,54 @@
+// Opens what other apps share into Everycode over whatever is open, and says so when there is
+// nothing to open (DESIGN.md, "Shared into Everycode"). One, at the root of the app.
+import { useRouter } from 'expo-router';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { NoticeView, useNotice } from '@/ui/Notice';
+
+import { currentIncoming, leaveFor, received, subscribe } from './arrivals';
+import { OverEverything } from './OverEverything';
+
+/** Reading is instant unless another app has to fetch the file. */
+const SLOW_MS = 400;
+/** Above the tab bar. */
+const NOTICE_BOTTOM = 96;
+
+export function ShareHost() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const incoming = useSyncExternalStore(subscribe, currentIncoming, () => null);
+  const { notice, show } = useNotice(3000);
+  const reading = incoming?.state === 'reading';
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [reading]);
+
+  useEffect(() => {
+    if (incoming?.state !== 'here') return;
+    const { href, notice } = incoming.arrival;
+    received();
+    if (href) leaveFor(() => router.push(href));
+    if (notice) {
+      show(notice);
+      // Android reads the notice out as it appears.
+      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(notice);
+    }
+  });
+
+  const text = notice ?? (slow ? 'Opening…' : null);
+  if (!text) return null;
+  return (
+    <OverEverything>
+      <NoticeView notice={text} bottom={insets.bottom + NOTICE_BOTTOM} />
+    </OverEverything>
+  );
+}
