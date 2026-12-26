@@ -1,5 +1,5 @@
 /**
- * The Settings sheet's values (DESIGN.md, "Settings (sheet)"): defaults, validation of what
+ * Settings' values (DESIGN.md, "Settings"): defaults, validation of what
  * was stored, and the scanning helpers that depend on them. Pure TypeScript; persistence is
  * in ./storage and the React side in ./SettingsProvider.
  */
