@@ -1,5 +1,6 @@
 import { act } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { createRoot } from 'test-renderer';
 
 import { redirectSystemPath } from '@/app/+native-intent';
@@ -96,6 +97,12 @@ async function running() {
   await act(async () => root.render(<ShareHost />));
   return {
     said: () => root.container.queryAll((i) => i.type === 'Text').map((i) => i.children.join('')),
+    /** How far the notice is from the bottom of the screen. */
+    noticeBottom: () =>
+      root.container
+        .queryAll((i) => i.type === 'View')
+        .map((i) => StyleSheet.flatten(i.props.style)?.bottom)
+        .find((bottom) => bottom !== undefined),
     share: (path: string) =>
       act(async () => {
         expect(await redirectSystemPath({ path, initial: false })).toBeNull();
@@ -202,6 +209,21 @@ describe('while the app is open', () => {
     await app.share(SHARE);
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(app.said()).toEqual(['First of 2 contacts']);
+  });
+
+  it('keeps its notice above the keyboard', async () => {
+    const app = await running();
+    await app.share(SHARE);
+    expect(app.noticeBottom()).toBe(96);
+
+    const keyboard = { isVisible: true, height: 336 } as ReturnType<typeof useKeyboardState>;
+    const mocked = jest.mocked(useKeyboardState);
+    const down = mocked.getMockImplementation();
+    mocked.mockImplementation(((select: (s: typeof keyboard) => unknown) =>
+      select(keyboard)) as typeof useKeyboardState);
+    await app.share(SHARE);
+    expect(app.noticeBottom()).toBe(352);
+    mocked.mockImplementation(down);
   });
 
   it('says so when a share is empty', async () => {

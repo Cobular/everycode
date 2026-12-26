@@ -3,6 +3,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NoticeView, useNotice } from '@/ui/Notice';
@@ -16,10 +17,13 @@ const SLOW_MS = 400;
 const ANNOUNCE_MS = 1000;
 /** Above the tab bar. */
 const NOTICE_BOTTOM = 96;
+/** Above the keyboard, which an Editor being gone back to can have up. */
+const KEYBOARD_GAP = 16;
 
 export function ShareHost() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardState((s) => (s.isVisible ? s.height : 0));
   const incoming = useSyncExternalStore(subscribe, currentIncoming, () => null);
   const { notice, show } = useNotice(3000);
   const reading = incoming?.state === 'reading';
@@ -49,7 +53,10 @@ export function ShareHost() {
   if (!text) return null;
   return (
     <OverEverything>
-      <NoticeView notice={text} bottom={insets.bottom + NOTICE_BOTTOM} />
+      <NoticeView
+        notice={text}
+        bottom={Math.max(insets.bottom + NOTICE_BOTTOM, keyboard + KEYBOARD_GAP)}
+      />
     </OverEverything>
   );
 }
