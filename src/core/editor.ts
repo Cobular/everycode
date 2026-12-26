@@ -991,6 +991,16 @@ export function setField(state: EditorState, key: string, value: FieldValue): Ed
   };
 }
 
+/** Fills in where the device is, to 6 decimals (about 10 cm). The place's name is kept. */
+export function setCoordinates(
+  state: EditorState,
+  latitude: number,
+  longitude: number
+): EditorState {
+  const text = (degrees: number) => String(Number(degrees.toFixed(6)));
+  return setField(setField(state, 'latitude', text(latitude)), 'longitude', text(longitude));
+}
+
 /** Moving an event's start moves its end with it, keeping the length, as in Calendar. */
 function followStart(fields: FieldValues, start: FieldValue): FieldValue {
   const { start: was, end, allDay } = fields;

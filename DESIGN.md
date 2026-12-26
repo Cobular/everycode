@@ -303,7 +303,13 @@ in order:
     ignores taps. The fields stay editable.
   - Access denied: "Contacts access is off", "Calendar access is off" or "Location access is
     off" in secondary, with "Open Settings" trailing in the accent. The whole row opens
-    Settings, and goes back to idle when the app returns with access.
+    Settings, and goes back to idle when the app returns with access. A new Editor opens this
+    way only if the system won't ask again (on Android it asks a second time after a first
+    "Don't allow", and each time after "Only this time"). Web can't open the browser's
+    settings, so it shows the label alone.
+  - Nothing found: a notice at the foot of the screen ("Can’t find your location").
+  - Use current location fills Latitude and Longitude to 6 decimals and leaves Place alone. The
+    position is the OS's, precise or approximate as the person allowed.
   - No picker on this platform: no row.
   - Large text: the label wraps and the row grows; "Open Settings" moves under the label.
   - A button to screen readers, read before the first field. Working is announced as busy.

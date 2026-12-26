@@ -10,6 +10,7 @@ import {
 } from 'expo-router';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Keyboard,
   Platform,
   Pressable,
@@ -78,6 +79,7 @@ import { fieldToDate } from '@/core/date-fields';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { GroupedSection, MenuRow, SegmentedControl, SegmentedRow, SwitchRow } from '@/ui/grouped';
+import { NoticeView, useNotice } from '@/ui/Notice';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import {
@@ -98,6 +100,8 @@ import { Txt } from '@/ui/Txt';
 
 import { confirmDiscard } from './confirmDiscard';
 import { BarButton, EyeIcon } from './controls';
+import { CAN_LOCATE } from './currentLocation';
+import { CurrentLocationRow } from './CurrentLocationRow';
 import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { takePendingImport } from './pendingImport';
@@ -268,6 +272,12 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const [opened] = useState(state);
   // Set when it is settled that the Editor closes: saved, or its changes discarded.
   const [leave, setLeave] = useState<(() => void) | null>(null);
+  const { notice, show } = useNotice(3000);
+  const onNotice = (message: string) => {
+    show(message);
+    // Android reads the notice out as it appears.
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+  };
 
   // Cancel, a swipe down and Android's Back all come through here.
   usePreventRemove(!leave && hasUnsavedChanges(opened, state), ({ data }) => {
@@ -404,7 +414,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           </Text>
         ) : null}
 
-        <TypeFields state={state} problem={problem} update={update} />
+        <TypeFields state={state} problem={problem} update={update} onNotice={onNotice} />
 
         <GroupedSection title="Name">
           <TextFieldRow
@@ -481,6 +491,7 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           ))}
         </View>
       </KeyboardScrollView>
+      <NoticeView notice={notice} bottom={insets.bottom + 24} />
     </View>
   );
 }
@@ -686,10 +697,12 @@ function TypeFields({
   state,
   problem,
   update,
+  onNotice,
 }: {
   state: EditorState;
   problem: FieldProblem | null;
   update(fn: (s: EditorState) => EditorState): void;
+  onNotice(message: string): void;
 }) {
   const { type } = state;
   const specs = FIELD_SPECS[type];
@@ -712,6 +725,9 @@ function TypeFields({
     <>
       <View style={!state.fieldsInSync && styles.outOfSync}>
         <GroupedSection title={FIELDS_HEADER[type] ?? dataTypeInfo(type).title}>
+          {type === 'location' && CAN_LOCATE ? (
+            <CurrentLocationRow update={update} onNotice={onNotice} />
+          ) : null}
           {specs.map((spec) => (
             <Field
               key={spec.key}

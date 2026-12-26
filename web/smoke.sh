@@ -44,7 +44,7 @@ check() {
 isolated=('Cross-Origin-Opener-Policy: same-origin' 'Cross-Origin-Embedder-Policy: credentialless')
 
 # The shell, at the root and at any app route (the router takes it from there).
-check / 200 text/html "${isolated[@]}" 'Cache-Control: no-cache'
+check / 200 text/html "${isolated[@]}" 'Cache-Control: no-cache' 'camera=(self)' 'geolocation=(self)'
 check /library 200 text/html "${isolated[@]}"
 check /code/42 200 text/html "${isolated[@]}"
 

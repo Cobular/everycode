@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { StyleSheet, TextInput } from 'react-native';
+import { AppState, Keyboard, Linking, StyleSheet, TextInput } from 'react-native';
 import { createRoot, type TestInstance } from 'test-renderer';
 
 import { type DataType, FIELD_SPECS } from '@/core';
@@ -63,6 +63,17 @@ jest.mock('@expo/ui/community/datetime-picker', () => ({ DateTimePicker: () => n
 jest.mock('@/ui/NativeMenu', () => ({
   NativeMenu: ({ children }: { children: (open?: () => void) => React.ReactNode }) => children(),
 }));
+const mockLocation = {
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+};
+jest.mock('expo-location', () => ({
+  Accuracy: { High: 4 },
+  getForegroundPermissionsAsync: () => mockLocation.getForegroundPermissionsAsync(),
+  requestForegroundPermissionsAsync: () => mockLocation.requestForegroundPermissionsAsync(),
+  getCurrentPositionAsync: () => mockLocation.getCurrentPositionAsync(),
+}));
 jest.mock('@/render', () => {
   const { renderCode } = jest.requireActual('@/core');
   return {
@@ -117,6 +128,10 @@ async function tap(target: TestInstance | null) {
   await act(async () => at.props.onClick({ stopPropagation() {} }));
 }
 
+const ASK = { granted: false, status: 'undetermined', canAskAgain: true };
+const GRANTED = { granted: true, status: 'granted', canAskAgain: true };
+const DENIED = { granted: false, status: 'denied', canAskAgain: false };
+
 const TYPES = Object.keys(FIELD_SPECS) as DataType[];
 /** Fields that are not typed into: switches, segmented controls and date pickers. */
 const PICKED = new Set(['toggle', 'choice', 'datetime', 'yymmdd']);
@@ -132,6 +147,7 @@ describe('Editor fields', () => {
     jest.useFakeTimers();
     focus.mockClear();
     mockFontScale = 1;
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(ASK);
     // The Reanimated plugin warns about every `colors.value` in a style, a dev-only false alarm.
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -242,5 +258,95 @@ describe('Editor fields', () => {
     let row: TestInstance | null = field('Name').parent;
     while (row && typeof row.props.onClick !== 'function') row = row.parent;
     expect(row?.props.accessible).toBe(false);
+  });
+});
+
+describe('Use current location', () => {
+  const row = (root: ReturnType<typeof createRoot>, label = 'Use current location') =>
+    root.container.queryAll((i) => i.props.accessibilityLabel === label)[0];
+  const press = async (root: ReturnType<typeof createRoot>, label?: string) =>
+    tap(row(root, label)!);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    Object.values(mockLocation).forEach((fn) => fn.mockReset());
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(ASK);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('is only there for a location, above the first field, and asks for nothing by itself', async () => {
+    expect(row((await open({ type: 'contact' })).root)).toBeUndefined();
+    const { root, field } = await open({ type: 'location' });
+    const found = root.container.queryAll((i) => i === row(root) || i === field('Latitude'));
+    expect(found[0]).toBe(row(root));
+    expect(mockLocation.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('puts the keyboard away, shows it is working, then fills the coordinates alone', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    let found = (_: unknown) => {};
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    mockLocation.getCurrentPositionAsync.mockReturnValue(new Promise((r) => (found = r)));
+    const { root, field } = await open({ type: 'location' });
+    await type(field('Place'), 'Ferry Building');
+    await press(root);
+    expect(dismiss).toHaveBeenCalled();
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: true });
+    await press(root);
+    expect(mockLocation.getCurrentPositionAsync).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      found({ coords: { latitude: 37.795500123, longitude: -122.39370049, altitude: 4 } })
+    );
+    expect(field('Latitude').props.value).toBe('37.7955');
+    expect(field('Longitude').props.value).toBe('-122.3937');
+    expect(field('Place').props.value).toBe('Ferry Building');
+    expect(field('Payload').props.value).toBe('geo:37.7955,-122.3937?q=Ferry%20Building');
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
+  });
+
+  it('leads to Settings once access is denied, and back when it returns with access', async () => {
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(DENIED);
+    const { root } = await open({ type: 'location' });
+    await press(root);
+    const off = 'Location access is off, Open Settings';
+    expect(mockLocation.getCurrentPositionAsync).not.toHaveBeenCalled();
+    await press(root, off);
+    expect(settings).toHaveBeenCalledTimes(1);
+    const back = () =>
+      act(async () => listen.mock.calls.forEach(([, changed]) => changed('active')));
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(DENIED);
+    await back();
+    expect(row(root, off)).toBeDefined();
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    await back();
+    expect(row(root)).toBeDefined();
+  });
+
+  it('opens as off only when the system will not ask again', async () => {
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(DENIED);
+    const denied = await open({ type: 'location' });
+    expect(row(denied.root)).toBeUndefined();
+    // "Only this time", run out.
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue({ ...DENIED, canAskAgain: true });
+    expect(row((await open({ type: 'location' })).root)).toBeDefined();
+  });
+
+  it('says so when the position cannot be found, and can be tried again', async () => {
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    mockLocation.getCurrentPositionAsync.mockRejectedValue(new Error('unavailable'));
+    const { root, field } = await open({ type: 'location' });
+    await press(root);
+    expect(
+      JSON.stringify(root.container.queryAll((i) => i.type === 'Text').map((i) => i.children))
+    ).toContain('Can’t find your location');
+    expect(field('Latitude').props.value).toBe('');
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
   });
 });
