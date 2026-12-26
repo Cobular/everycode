@@ -48,7 +48,7 @@ export function Button({
         colors={colors}
         modifiers={fill ? [fillMaxWidth()] : undefined}
       >
-        <Text>{label}</Text>
+        <Text style={{ textAlign: 'center' }}>{label}</Text>
       </Kind>
     </Host>
   );
