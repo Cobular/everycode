@@ -1,5 +1,5 @@
 // Add for vCard and MECARD codes: the system's new-contact form, prefilled. The form saves
-// the contact itself, so the app reads nothing from the address book.
+// the contact itself, so this needs no access to the address book.
 import { Contact } from 'expo-contacts';
 
 import { contactFromText, contactRecord } from './contactRecord';

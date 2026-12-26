@@ -27,7 +27,6 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "blockedPermissions": [
-        "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS",
         "android.permission.READ_CALENDAR",
         "android.permission.WRITE_CALENDAR"
@@ -63,6 +62,7 @@
       "expo-asset",
       "./modules/zxing/app.plugin.js",
       "./modules/wifi/app.plugin.js",
+      "./modules/contact-picker/app.plugin.js",
       "expo-sqlite",
       "expo-sharing",
       [

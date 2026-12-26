@@ -6,6 +6,7 @@ import { type DataType, FIELD_SPECS } from '@/core';
 
 import { lightColors } from '@/ui/theme';
 
+import { ContactPickerError } from '../../modules/contact-picker/src/types';
 import { EditorScreen } from './EditorScreen';
 import { EditorSessionProvider } from './EditorSession';
 import { SETTLE_MS } from './useSettled';
@@ -74,6 +75,29 @@ jest.mock('expo-location', () => ({
   getForegroundPermissionsAsync: () => mockLocation.getForegroundPermissionsAsync(),
   requestForegroundPermissionsAsync: () => mockLocation.requestForegroundPermissionsAsync(),
   getCurrentPositionAsync: () => mockLocation.getCurrentPositionAsync(),
+}));
+const mockContacts = {
+  canPickContacts: true,
+  contactsAccess: jest.fn(),
+  pickContact: jest.fn(),
+  pickContactValue: jest.fn(),
+};
+jest.mock('../../modules/contact-picker', () =>
+  Object.defineProperty(
+    {
+      ...jest.requireActual('../../modules/contact-picker/src/types'),
+      contactsAccess: async () => mockContacts.contactsAccess(),
+      pickContact: () => mockContacts.pickContact(),
+      pickContactValue: (kind: string) => mockContacts.pickContactValue(kind),
+    },
+    'canPickContacts',
+    { get: () => mockContacts.canPickContacts }
+  )
+);
+const mockPickFile = jest.fn();
+jest.mock('./contactFile', () => ({
+  pickContactFile: () => mockPickFile(),
+  onContactFileDropped: () => () => {},
 }));
 jest.mock('@/render', () => {
   const { renderCode } = jest.requireActual('@/core');
@@ -349,5 +373,105 @@ describe('Use current location', () => {
     ).toContain('Can’t find your location');
     expect(field('Latitude').props.value).toBe('');
     expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
+  });
+});
+
+describe('Choose a contact', () => {
+  const ANA = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    'N:Lima;Ana;;Dr.;',
+    'FN:Dr. Ana Lima',
+    'ORG:Ferry Building;',
+    'TEL;type=CELL;type=VOICE;type=pref:+1 (415) 555-0132',
+    'EMAIL;type=INTERNET;type=WORK:ana@ferrybuilding.example',
+    'END:VCARD',
+  ].join('\r\n');
+  const row = (root: ReturnType<typeof createRoot>, label = 'Choose a contact') =>
+    root.container.queryAll((i) => i.props.accessibilityLabel === label)[0];
+  const OFF = 'Contacts access is off, Open Settings';
+  const FILE = 'Choose a contact file';
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockContacts.canPickContacts = true;
+    mockContacts.contactsAccess.mockReset().mockResolvedValue('granted');
+    mockContacts.pickContact.mockReset().mockResolvedValue(ANA);
+    mockContacts.pickContactValue.mockReset();
+    mockPickFile.mockReset();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('replaces the contact with the picked one', async () => {
+    const { root, field } = await open({ type: 'contact' });
+    expect(row(root, FILE)).toBeUndefined();
+    await type(field('Job title'), 'Baker');
+    await tap(row(root)!);
+    expect(field('First name').props.value).toBe('Ana');
+    expect(field('Last name').props.value).toBe('Lima');
+    expect(field('Job title').props.value).toBe('');
+    expect(field('Phone').props.value).toBe('+1 (415) 555-0132');
+    expect(field('Payload').props.value).toContain('FN:Dr. Ana Lima');
+  });
+
+  it('changes nothing when nothing is picked', async () => {
+    mockContacts.pickContact.mockResolvedValue(null);
+    const { root, field } = await open({ type: 'contact' });
+    await type(field('Job title'), 'Baker');
+    await tap(row(root)!);
+    expect(field('Job title').props.value).toBe('Baker');
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
+  });
+
+  it('picks one number or address for Phone, Message and Email', async () => {
+    mockContacts.pickContactValue.mockImplementation(async (kind) =>
+      kind === 'phone' ? '+1 (415) 555-0132' : 'ana@ferrybuilding.example'
+    );
+    const phone = await open({ type: 'phone' });
+    await tap(row(phone.root)!);
+    expect(phone.field('Payload').props.value).toBe('tel:+1(415)555-0132');
+    const message = await open({ type: 'message' });
+    await type(message.field('To'), '+1 415 555 0199');
+    await tap(row(message.root)!);
+    expect(message.field('To').props.value).toBe('+1 415 555 0199, +1 (415) 555-0132');
+    const email = await open({ type: 'email' });
+    await tap(row(email.root)!);
+    expect(email.field('To').props.value).toBe('ana@ferrybuilding.example');
+    expect(mockContacts.contactsAccess).not.toHaveBeenCalled();
+  });
+
+  it('offers a contact file once access is denied', async () => {
+    mockContacts.pickContact.mockRejectedValue(new ContactPickerError('denied', 'no'));
+    mockPickFile.mockResolvedValue(ANA);
+    const { root, field } = await open({ type: 'contact' });
+    await tap(row(root)!);
+    expect(row(root, OFF)).toBeDefined();
+    await tap(row(root, FILE)!);
+    expect(field('First name').props.value).toBe('Ana');
+  });
+
+  it('says so when a file has no contact in it', async () => {
+    mockContacts.contactsAccess.mockResolvedValue('off');
+    mockPickFile.mockRejectedValue(new Error('No contact in this file'));
+    const { root } = await open({ type: 'contact' });
+    await tap(row(root, FILE)!);
+    expect(
+      JSON.stringify(root.container.queryAll((i) => i.type === 'Text').map((i) => i.children))
+    ).toContain('Can’t read that file');
+  });
+
+  it('has only the file, for a contact alone, where there is no picker', async () => {
+    mockContacts.canPickContacts = false;
+    const contact = await open({ type: 'contact' });
+    expect(row(contact.root)).toBeUndefined();
+    expect(row(contact.root, FILE)).toBeDefined();
+    const phone = await open({ type: 'phone' });
+    expect(row(phone.root)).toBeUndefined();
+    expect(row(phone.root, FILE)).toBeUndefined();
   });
 });

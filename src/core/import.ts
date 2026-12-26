@@ -5,6 +5,7 @@
  *
  *   importTarget(text, mimeType)     what the text is: a data type, and the text to fill it from
  *   importPayload(state, text)       fills an open Editor of that type (the pickers)
+ *   addPickedValue(state, value)     adds a picked number or address to an open Editor
  *   importedEditor(target, options)  a new Editor, filled in (the share targets' route)
  *   decodeImport(bytes)              a shared file's bytes as text
  */
@@ -15,6 +16,7 @@ import {
   newEditor,
   normalizeLink,
   parsePayload,
+  setField,
   setPayload,
   type DataType,
   type EditorState,
@@ -214,6 +216,23 @@ function tidy({ fields, extras }: Parsed): Parsed {
     };
   }
   return { fields, extras };
+}
+
+/** A number or address picked from Contacts: Phone's number, or one more in To. */
+export function addPickedValue(state: EditorState, value: string): EditorState {
+  const picked = state.type === 'email' ? value.trim() : tidyPhone(value);
+  if (picked === '') return state;
+  if (state.type === 'phone') return setField(state, 'number', picked);
+  // What follows a comma or semicolon is dialled after the call connects. To is split at them.
+  const [recipient] = picked.split(/[,;]/);
+  const same = (a: string) =>
+    state.type === 'email' ? a.trim().toLowerCase() : a.replace(/[^\d+*#]/g, '');
+  const to = String(state.fields.to ?? '')
+    .split(/[,;]/)
+    .map((t) => t.trim())
+    .filter((t) => t !== '');
+  if (to.some((t) => same(t) === same(recipient))) return state;
+  return setField(state, 'to', [...to, recipient.trim()].join(', '));
 }
 
 /** The Editor's state for an import: a new code of its type, filled in. */
