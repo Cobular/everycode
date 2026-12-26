@@ -116,6 +116,12 @@
       [
         "expo-sharing",
         {
+          "ios": {
+            "enabled": true,
+            "appGroupId": "group.com.crypt-o-graphic.everycode",
+            "extensionBundleIdentifier": "com.crypt-o-graphic.everycode.share",
+            "activationRule": "SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $a, (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.vcard\") OR (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.calendar-event\") OR (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.image\") OR (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.plain-text\") OR ((ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.url\") AND NOT (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.file-url\"))).@count == $item.attachments.@count AND $item.attachments.@count > 0 AND $item.attachments.@count <= 20).@count == extensionItems.@count AND extensionItems.@count > 0"
+          },
           "android": {
             "enabled": true,
             "singleShareMimeTypes": [

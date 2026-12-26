@@ -97,5 +97,8 @@
         "react-native"
       ]
     }
+  },
+  "patchedDependencies": {
+    "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch"
   }
 }
