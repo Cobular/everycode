@@ -7,9 +7,12 @@ import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { Icon } from './Icon';
 import type { MenuItem } from './Menu';
 import { NativeMenu } from './NativeMenu';
+import { RowSwitch } from './RowSwitch';
 import { SectionTitle } from './SectionTitle';
 import { Txt } from './Txt';
 import { font, groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from './theme';
+
+const MATERIAL = Platform.OS === 'android';
 
 export function GroupedSection({
   title,
@@ -52,6 +55,7 @@ export function GroupedSection({
   );
 }
 
+/** A setting that is on or off. On Android the whole row is the switch, as in Material's lists. */
 export function SwitchRow({
   label,
   value,
@@ -64,6 +68,32 @@ export function SwitchRow({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors);
+  if (MATERIAL) {
+    return (
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel={label}
+        accessibilityState={{ checked: value, disabled }}
+        disabled={disabled}
+        onPress={() => onValueChange(!value)}
+        {...press.ripple}
+        style={styles.row}
+      >
+        <Text
+          style={[
+            typography.body,
+            styles.label,
+            { color: colors.text },
+            disabled && styles.disabled,
+          ]}
+        >
+          {label}
+        </Text>
+        <RowSwitch value={value} disabled={disabled} />
+      </Pressable>
+    );
+  }
   return (
     <View style={[styles.row, disabled && styles.disabled]}>
       <Text style={[typography.body, styles.label, { color: colors.text }]}>{label}</Text>
@@ -82,7 +112,7 @@ export function SwitchRow({
   );
 }
 
-/** A row that opens something: label, optional value, and a chevron. */
+/** A row that opens something: label, optional value, and a chevron (Material's lists have none). */
 export function NavRow({
   label,
   value,
@@ -93,7 +123,7 @@ export function NavRow({
   onPress(): void;
 }) {
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -105,14 +135,16 @@ export function NavRow({
       {value ? (
         <Text style={[typography.body, { color: colors.secondaryText }]}>{value}</Text>
       ) : null}
-      <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+      {MATERIAL ? null : (
+        <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+      )}
     </Pressable>
   );
 }
 
 /**
  * A row that picks one of many options from a native menu (DESIGN.md, "Editor": longer lists
- * are menus): the label, the current choice, and up-and-down chevrons.
+ * are menus): the label, the current choice, and up-and-down chevrons (Android: a down arrow).
  */
 export function MenuRow<T extends string>({
   label,
@@ -132,7 +164,7 @@ export function MenuRow<T extends string>({
   valueLabel?: string;
 }) {
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   const current = valueLabel ?? options.find((o) => o.value === value)?.label ?? '';
   const items: MenuItem[] = options.map((o) => ({
     label: o.label,
@@ -153,7 +185,11 @@ export function MenuRow<T extends string>({
         <Txt color={colors.secondaryText} style={styles.menuText}>
           {current}
         </Txt>
-        <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+        {MATERIAL ? (
+          <Icon name="chevron-down" size={20} color={colors.secondaryText} />
+        ) : (
+          <Icon name="chevron-up-down" size={13} color={colors.secondaryText} weight={2.2} />
+        )}
       </View>
     </>
   );
@@ -214,7 +250,7 @@ export function ActionRow({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   return (
     <Pressable
       accessibilityRole="button"

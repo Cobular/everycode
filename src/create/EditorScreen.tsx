@@ -105,6 +105,8 @@ import { hasUnsavedChanges } from './unsaved';
 import { type FieldFocus, useFieldFocus } from './useFieldFocus';
 import { useSettled } from './useSettled';
 
+const MATERIAL = Platform.OS === 'android';
+
 /** What a screen reader calls each colour pair. */
 const COLOR_NAMES: Record<string, string> = {
   black: 'Black',
@@ -486,7 +488,7 @@ function SymbolOptions({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   const ec = errorCorrectionChoices(state.format);
   const sizes = sizeChoices(state.format);
   const ecNow = ec.find((l) => l.value === state.options.eclevel);
@@ -515,7 +517,9 @@ function SymbolOptions({
           <Txt color={colors.secondaryText} style={styles.value}>
             {formatName(state.format)}
           </Txt>
-          <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+          {MATERIAL ? null : (
+            <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
+          )}
         </Pressable>
 
         {ec.length === 0 ? null : ec.length <= 5 ? (
@@ -568,6 +572,7 @@ function SymbolOptions({
                   accessibilityLabel={COLOR_NAMES[p.id] ?? p.id}
                   accessibilityState={{ checked: on }}
                   onPress={() => update((s) => setColors(s, p.bar, p.background))}
+                  android_ripple={{ ...press.ripple.android_ripple, borderless: true, radius: 20 }}
                   style={styles.swatchTarget}
                 >
                   <View
@@ -702,6 +707,7 @@ function Field({
   onChange(value: string | boolean): void;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors);
   const [revealed, setRevealed] = useState(false);
   const value = state.fields[spec.key];
   const text = typeof value === 'string' ? value : '';
@@ -789,9 +795,10 @@ function Field({
             accessibilityRole="button"
             accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
             onPress={() => setRevealed((r) => !r)}
-            style={({ pressed }) => [styles.trailing, pressed && styles.pressed]}
+            android_ripple={{ ...press.ripple.android_ripple, borderless: true, radius: 20 }}
+            style={({ pressed }) => [styles.trailing, pressed && !MATERIAL && styles.pressed]}
           >
-            <EyeIcon open={revealed} color={colors.secondaryText} />
+            <EyeIcon open={revealed} color={colors.secondaryText} size={MATERIAL ? 24 : 20} />
           </Pressable>
         ) : null
       }
@@ -800,7 +807,10 @@ function Field({
 }
 
 /** iOS and web number pads have no minus key. */
-const SIGN_KEY = Platform.OS !== 'android';
+const SIGN_KEY = !MATERIAL;
+
+/** The smallest touch target: Apple's 44, Material's 48. */
+const TOUCH = MATERIAL ? 48 : 44;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -850,10 +860,10 @@ const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
   grow: { flexGrow: 1 },
   value: { flex: 1, textAlign: 'right' },
-  // 44 to touch, and the drawing ends where the row's other values do.
+  // 44 to touch (48 on Android), and the drawing ends where the row's other values do.
   trailing: {
-    width: 44,
-    height: 44,
+    width: TOUCH,
+    height: TOUCH,
     marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -866,8 +876,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'baseline',
   },
-  swatches: { flexDirection: 'row', marginRight: -4 },
-  swatchTarget: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  // The last ring ends where the row's other values do.
+  swatches: { flexDirection: 'row', marginRight: MATERIAL ? -8 : -4 },
+  swatchTarget: {
+    width: MATERIAL ? TOUCH : 40,
+    height: TOUCH,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   swatchRing: {
     width: 32,
     height: 32,

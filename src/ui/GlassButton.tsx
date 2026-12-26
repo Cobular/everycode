@@ -92,7 +92,7 @@ export function GlassButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, ...(selected !== undefined ? { selected } : {}) }}
-      hitSlop={4}
+      hitSlop={Platform.OS === 'android' ? Math.max(4, (48 - size) / 2) : 4}
       style={({ pressed }) => [
         { opacity: disabled ? 0.4 : pressed && !LIQUID_GLASS ? 0.7 : 1 },
         style,

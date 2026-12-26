@@ -1,13 +1,15 @@
 // The row of a date in the Editor (DESIGN.md, "Editor"). Empty, all of it adds one, as a tap
 // anywhere in a text row starts typing. Set, it holds the platform's picker and a clear button.
 import type { ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Icon } from '@/ui/Icon';
 import { rowPressFeedback, spacing, useTheme } from '@/ui/theme';
 import { Txt } from '@/ui/Txt';
 
 import { ACCESSIBILITY_TEXT } from './textSize';
+
+const MATERIAL = Platform.OS === 'android';
 
 export function DateRow({
   label,
@@ -23,7 +25,7 @@ export function DateRow({
 }) {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
-  const press = rowPressFeedback(colors.controlFill);
+  const press = rowPressFeedback(colors);
   if (!children) {
     return (
       <Pressable
@@ -41,7 +43,18 @@ export function DateRow({
       </Pressable>
     );
   }
-  const clear = (
+  const clear = MATERIAL ? (
+    // Material's icon button: a 24 icon with 48 to touch.
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Clear ${label.toLowerCase()}`}
+      onPress={onClear}
+      android_ripple={{ ...press.ripple.android_ripple, borderless: true, radius: 20 }}
+      style={styles.iconButton}
+    >
+      <Icon name="xmark" size={24} color={colors.secondaryText} />
+    </Pressable>
+  ) : (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Clear ${label.toLowerCase()}`}
@@ -88,13 +101,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 12,
+    gap: MATERIAL ? 4 : 12,
   },
   wholeWidth: { width: '100%', justifyContent: 'flex-start' },
   clear: {
     width: 20,
     height: 20,
     borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconButton: {
+    width: 48,
+    height: 48,
+    marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
   },
