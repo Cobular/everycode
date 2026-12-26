@@ -17,7 +17,7 @@ import { CodeImage } from '@/render';
 import { Icon } from '@/ui/Icon';
 import { KeyboardScrollView } from '@/ui/KeyboardScrollView';
 import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
-import { radii, spacing, typography, useTheme } from '@/ui/theme';
+import { groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from '@/ui/theme';
 
 import { Txt } from '@/ui/Txt';
 
@@ -117,10 +117,13 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
       {sections.map((section) => (
         <View key={section.key}>
           <SectionHeader title={section.title} />
-          <Card>
+          <Card style={SEGMENTED && styles.segments}>
             {section.rows.map((row, i) => (
-              <View key={row.format.id}>
-                {i > 0 && (
+              <View
+                key={row.format.id}
+                style={SEGMENTED && [styles.segment, { backgroundColor: colors.card }]}
+              >
+                {i > 0 && !SEGMENTED && (
                   <Separator
                     inset={section.common ? spacing.rowPadding + 70 : spacing.rowPadding}
                   />
@@ -152,6 +155,7 @@ function FormatRow({
   onPress?: () => void;
 }) {
   const { colors } = useTheme();
+  const press = rowPressFeedback(colors);
   const body = (
     <>
       {common ? (
@@ -174,7 +178,11 @@ function FormatRow({
       ) : null}
       <View style={styles.rowText}>
         <Txt numberOfLines={1}>{row.name}</Txt>
-        <Txt variant="footnote" color={colors.secondaryText} numberOfLines={2}>
+        <Txt
+          variant="footnote"
+          color={colors.secondaryText}
+          numberOfLines={SEGMENTED ? undefined : 2}
+        >
           {[row.use, abilityLabel(row)].filter(Boolean).join(' · ')}
         </Txt>
       </View>
@@ -195,7 +203,8 @@ function FormatRow({
       accessibilityLabel={rowLabel(row)}
       accessibilityState={{ selected: checked }}
       onPress={onPress}
-      style={({ pressed }) => [rowStyle, pressed && { backgroundColor: colors.controlFill }]}
+      {...press.ripple}
+      style={({ pressed }) => [rowStyle, pressed && { backgroundColor: press.pressedFill }]}
     >
       {body}
     </Pressable>
@@ -230,10 +239,15 @@ function SearchGlyph({ color }: { color: string }) {
   );
 }
 
+/** Android: a segmented list, as everywhere else (DESIGN.md, "Lists"). */
+const SEGMENTED = groupedList.segmented;
+
 // Web's focus ring; the search field is the control (React Native's types lack 'none').
 const NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
 
 const styles = StyleSheet.create({
+  segments: { gap: groupedList.rowGap, backgroundColor: 'transparent' },
+  segment: { borderRadius: groupedList.innerRadius, overflow: 'hidden' },
   title: { paddingHorizontal: spacing.screenMargin, marginTop: 2 },
   count: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 8 },
   search: {
@@ -259,7 +273,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 44,
+    minHeight: SEGMENTED ? spacing.rowMinHeight : 44,
     paddingVertical: 8,
     paddingHorizontal: spacing.rowPadding,
   },

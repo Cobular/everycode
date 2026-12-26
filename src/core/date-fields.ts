@@ -56,3 +56,19 @@ export function dateToField(kind: DateFieldKind, date: Date, withTime = true): s
   const d = `${pad(date.getFullYear(), 4)}-${month}-${day}`;
   return withTime ? `${d}T${pad(date.getHours())}:${pad(date.getMinutes())}` : d;
 }
+
+/** Material's date picker works in days at midnight UTC: a local date's day as it takes one. */
+export function toPickerDay(date: Date): Date {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+}
+
+/** The day Material's date picker gave, as a local date at `time`'s time of day. */
+export function fromPickerDay(day: Date, time: Date): Date {
+  return new Date(
+    day.getUTCFullYear(),
+    day.getUTCMonth(),
+    day.getUTCDate(),
+    time.getHours(),
+    time.getMinutes()
+  );
+}

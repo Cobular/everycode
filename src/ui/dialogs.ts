@@ -1,4 +1,5 @@
-// System alerts on iOS and Android. Web: dialogs.web.ts (react-native-web has no Alert).
+// System alerts on iOS. Web: dialogs.web.ts (react-native-web has no Alert). Android:
+// dialogs.android.ts (React Native's Alert is not Material 3 there).
 import { Alert } from 'react-native';
 
 export interface ConfirmOptions {

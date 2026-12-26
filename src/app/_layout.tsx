@@ -10,6 +10,7 @@ import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
 import { settingsPresentation } from '@/settings/presentation';
 import { SettingsProvider } from '@/settings/SettingsProvider';
+import { DialogHost } from '@/ui/DialogHost';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { statusBarScreen } from '@/ui/statusBarScreen';
 import { useTheme } from '@/ui/theme';
@@ -69,6 +70,7 @@ function RootStack() {
           }}
         />
       </Stack>
+      <DialogHost />
       {ZxingDevSheet && <ZxingDevSheet />}
     </>
   );

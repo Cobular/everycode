@@ -62,6 +62,7 @@ import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
 import { useTapToFocus } from './useTapToFocus';
 import { useZoom } from './useZoom';
+import { BatchToggle } from './ui/BatchToggle';
 import { DockedCard } from './ui/DockedCard';
 import { FocusMark } from './ui/FocusMark';
 import { Outlines } from './ui/Outlines';
@@ -69,7 +70,7 @@ import { PermissionView } from './ui/PermissionView';
 import { PhotoView } from './ui/PhotoView';
 import { BatchTray, MultiCard, NoticeCard, ReadingCard, SingleCard } from './ui/ResultCard';
 import { ResultSheet } from './ui/ResultSheet';
-import { CONTROL_SIZE, ZoomControl } from './ui/ZoomControl';
+import { ZoomControl } from './ui/ZoomControl';
 import { toOctaves } from './zoom';
 
 /** Room for the floating tab bar under the card (DESIGN.md, "Glass"). */
@@ -724,24 +725,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         >
           {granted && !photo && (
             <View style={styles.controls} pointerEvents="box-none">
-              <GlassButton
-                capsule
-                accessibilityLabel="Batch"
-                size={CONTROL_SIZE}
-                selected={session.batch}
-                onPress={toggleBatch}
-              >
-                <Icon name="stack" size={18} color="#FFFFFF" />
-                <Text style={styles.capsuleText}>Batch</Text>
-                <View
-                  style={[
-                    styles.miniTrack,
-                    { backgroundColor: session.batch ? '#34C759' : 'rgba(255,255,255,0.28)' },
-                  ]}
-                >
-                  <View style={[styles.miniKnob, { left: session.batch ? 14 : 2 }]} />
-                </View>
-              </GlassButton>
+              <BatchToggle on={session.batch} onPress={toggleBatch} />
               <ZoomControl zoom={zoom} />
             </View>
           )}
@@ -807,15 +791,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 6,
-  },
-  miniTrack: { width: 30, height: 18, borderRadius: 9 },
-  miniKnob: {
-    position: 'absolute',
-    top: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#FFFFFF',
   },
   dropTarget: {
     ...StyleSheet.absoluteFill,
