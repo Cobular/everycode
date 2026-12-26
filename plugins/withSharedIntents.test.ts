@@ -20,6 +20,13 @@ it('tidies the intent before anything reads it, once', () => {
     activity.indexOf('super.onCreate(null)')
   );
   expect(activity.match(/super\.onNewIntent\(readableShare\(intent\)\)/g)).toHaveLength(1);
+  expect(activity).toMatch(
+    /^import expo\.modules\.sharing\.SharingReactActivityLifecycleListener$/m
+  );
+  // What arrives before JavaScript runs is there for it to start with.
+  expect(activity).toMatch(
+    /super\.onNewIntent\([^]*setIntent\(Intent\(intent\)\)\s+SharingReactActivityLifecycleListener\(this\)\.onCreate/
+  );
   expect(activity.match(/{/g)?.length).toBe(activity.match(/}/g)?.length);
   expect(tidySharedIntents(activity)).toBe(activity);
 });
