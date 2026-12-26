@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
+import { ShareHost } from '@/share/ShareHost';
 import { settingsPresentation } from '@/settings/presentation';
 import { SettingsProvider } from '@/settings/SettingsProvider';
 import '@/ui/deviceClock';
@@ -17,6 +18,10 @@ import { statusBarScreen } from '@/ui/statusBarScreen';
 import { useTheme } from '@/ui/theme';
 import { ThemeProvider } from '@/ui/ThemeProvider';
 import { useIsWide } from '@/wide/useIsWide';
+
+// A link that opens the app on another screen (a share: src/app/+native-intent.tsx) has the tabs
+// under it to go back to. The browser has its own Back.
+export const unstable_settings = Platform.OS === 'web' ? {} : { anchor: '(tabs)' };
 
 // Dev builds only: the zxing test sheet ("zxing test sheet" in the Expo dev menu; a corner
 // button on web). Required lazily so production bundles leave out it and its fixture images.
@@ -72,6 +77,7 @@ function RootStack() {
         />
       </Stack>
       <DialogHost />
+      <ShareHost />
       {ZxingDevSheet && <ZxingDevSheet />}
     </>
   );

@@ -2,6 +2,7 @@
 // (the Library tab, and later Detail) stays hidden until the user authenticates; it locks
 // again whenever the app goes to the background.
 import * as LocalAuthentication from 'expo-local-authentication';
+import { useIsFocused } from 'expo-router';
 import {
   createContext,
   type ReactNode,
@@ -10,10 +11,12 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useSettings } from '@/settings/SettingsProvider';
+import { currentIncoming, subscribe } from '@/share/arrivals';
 import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { font, useTheme } from '@/ui/theme';
@@ -119,21 +122,43 @@ export function useLibraryLock(): LibraryLockValue {
   return value;
 }
 
-/** Shows `children` only while the library is unlocked; asks to unlock when it appears. */
+function useAppActive(): boolean {
+  const [active, setActive] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'));
+    return () => sub.remove();
+  }, []);
+  return active;
+}
+
+/** Long enough for the Editor to open over the library with what was shared into the app. */
+const ASK_MS = 100;
+
+/**
+ * Shows `children` only while the library is unlocked; asks to unlock when it appears. Not from
+ * behind another screen: the tabs are there under Scan, and under what was shared into the app.
+ */
 export function LibraryLock({ children }: { children: ReactNode }) {
   const { locked, unlock, available } = useLibraryLock();
   const { colors } = useTheme();
   const asked = useRef(false);
+  const focused = useIsFocused();
+  const active = useAppActive();
+  const sharing = useSyncExternalStore(subscribe, currentIncoming, () => null) !== null;
+  const inFront = focused && active && !sharing;
 
   useEffect(() => {
     if (!locked) {
       asked.current = false;
       return;
     }
-    if (asked.current || available === null) return;
-    asked.current = true;
-    void unlock();
-  }, [locked, available, unlock]);
+    if (asked.current || available === null || !inFront) return;
+    const timer = setTimeout(() => {
+      asked.current = true;
+      void unlock();
+    }, ASK_MS);
+    return () => clearTimeout(timer);
+  }, [locked, available, inFront, unlock]);
 
   if (!locked) return children;
   return (

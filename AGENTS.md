@@ -15,8 +15,8 @@ decisions or hardware) and `later` (after v1).
 - **Package manager:** bun (`bun install`, `bun run <script>`). Commit `bun.lock`.
 - **Stack:** Expo (SDK 58 line, matching `../streetCryptid`), expo-router, TypeScript
   strict, Hermes. React Native for every screen; the only native code is the zxing
-  module (`modules/zxing`), the Wi-Fi join module (`modules/wifi`) and the contact picker
-  (`modules/contact-picker`).
+  module (`modules/zxing`), the Wi-Fi join module (`modules/wifi`), the contact picker
+  (`modules/contact-picker`) and what `plugins/withSharedIntents.js` adds to MainActivity.
 - **Layout:**
   - `src/app/`: expo-router routes
   - `src/core/`: pure TypeScript library, with no React and no Expo imports
@@ -32,7 +32,7 @@ decisions or hardware) and `later` (after v1).
 - **Checks before a PR:** `bun run lint`, `bun run format:check`, `bun run typecheck`,
   `bun run test`, and the web export.
 - **Privacy:** no network calls, analytics or telemetry. Everything stays on the
-  device.
+  device. So not expo-sharing's `useIncomingShare`, which fetches shared links.
 - **Codes are sacred:** always render a code dark on light, on a white tile, in every
   theme. Never invert or recolour a code to match the theme.
 - **Copy:** minimal. No explanatory footnotes. A code's secondary line is

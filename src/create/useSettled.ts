@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 /** Longer than the gap between two quick keystrokes, too short to be seen as a wait. */
 export const SETTLE_MS = 180;
 
-export function useSettled<T>(value: T): T {
-  const [settled, setSettled] = useState(value);
+/** `first` stands in until then, for a value that takes too long to draw in the first frame. */
+export function useSettled<T>(value: T, first = value): T {
+  const [settled, setSettled] = useState(first);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(value), SETTLE_MS);
     return () => clearTimeout(timer);

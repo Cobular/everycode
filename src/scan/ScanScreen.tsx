@@ -4,7 +4,7 @@
 // takes the camera's place while it is open, with the same outlines on its codes. Every scan
 // saves to the library unless Settings say otherwise. Dark in both modes. In the wide layout it
 // is embedded in the detail pane.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import {
@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DecodeOptions, ScanResult } from '@/core/scan-result';
 import type { ScanSource } from '@/core/model';
+import { onLeaving } from '@/share/arrivals';
 import { notifyLibraryChanged, useCodeStore } from '@/data/StoreProvider';
 import { acceptsResult, formatFilterLabel, readerFormats } from '@/settings/model';
 import { SCAN_FORMATS_HREF } from '@/settings/navigation';
@@ -143,7 +144,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const tick = useScanFeedback();
   const appActive = useAppActive();
 
-  const [focused, setFocused] = useState(true);
+  // False from the start when the app opens on what was shared into it, with Scan underneath.
+  const inFront = useIsFocused();
+  const [focused, setFocused] = useState(inFront);
   // Closing the sheet for navigation: the next screen opens once the sheet has gone, since
   // nothing can be pushed or presented under it. A photo keeps its card meanwhile, so the
   // sheet comes back with it once Scan is in front again (onSheetClosed).
@@ -290,6 +293,8 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
       setLeaving(true);
     } else go();
   };
+
+  useEffect(() => onLeaving(leave));
 
   const openDetails = async (code: SeenCode, source: ScanSource) => {
     const id = await ensureSaved(code, source);

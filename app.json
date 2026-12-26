@@ -19,7 +19,22 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCalendarsFullAccessUsageDescription": "Put an event from your calendar in a code."
+        "NSCalendarsFullAccessUsageDescription": "Put an event from your calendar in a code.",
+        "LSSupportsOpeningDocumentsInPlace": false,
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Contact",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": ["public.vcard"]
+          },
+          {
+            "CFBundleTypeName": "Calendar event",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": ["com.apple.ical.ics"]
+          }
+        ]
       }
     },
     "android": {
@@ -32,6 +47,29 @@
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",
         "android.permission.WRITE_CALENDAR"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "scheme": "content"
+            },
+            {
+              "mimeType": "text/x-vcard"
+            },
+            {
+              "mimeType": "text/vcard"
+            },
+            {
+              "mimeType": "text/calendar"
+            },
+            {
+              "mimeType": "application/ics"
+            }
+          ]
+        }
       ]
     },
     "web": {
@@ -66,7 +104,23 @@
       "./modules/wifi/app.plugin.js",
       "./modules/contact-picker/app.plugin.js",
       "expo-sqlite",
-      "expo-sharing",
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain",
+              "text/x-vcard",
+              "text/vcard",
+              "text/calendar",
+              "application/ics"
+            ],
+            "multipleShareMimeTypes": ["text/calendar", "application/ics"]
+          }
+        }
+      ],
+      "./plugins/withSharedIntents.js",
       [
         "expo-audio",
         {

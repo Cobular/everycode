@@ -19,6 +19,7 @@ export * from './pdf';
 export * from './editor';
 export * from './import';
 export * from './event-choices';
+export * from './share';
 export * from './detail';
 export * from './create';
 export * from './titleCase';
