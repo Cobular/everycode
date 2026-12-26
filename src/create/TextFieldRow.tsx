@@ -142,8 +142,10 @@ export function TextFieldRow({
               mono ? styles.mono : typography.body,
               styles.input,
               beside && styles.flex,
-              input.multiline ? styles.multiline : styles.singleLine,
-              fitText(input.multiline ? 44 : 24, fontScale),
+              input.multiline
+                ? [styles.multiline, hideLabel && styles.multilineAlone]
+                : styles.singleLine,
+              fitText(24, fontScale),
               NO_OUTLINE,
               { color: colors.text },
             ]}
@@ -177,7 +179,15 @@ const styles = StyleSheet.create({
     minHeight: MATERIAL ? 24 : 36,
     lineHeight: MATERIAL ? 24 : undefined,
   },
-  multiline: { minHeight: 44, textAlignVertical: 'top', paddingVertical: 4 },
+  // One line tall until it holds more, so a short text has the same space above and below. The
+  // web's doesn't grow, so it starts at two.
+  multiline: {
+    minHeight: Platform.OS === 'web' ? 44 : undefined,
+    textAlignVertical: 'top',
+    paddingVertical: 4,
+  },
+  // Without a label above it, one line makes a row of the usual height.
+  multilineAlone: { paddingVertical: MATERIAL ? 8 : 11 },
   mono: {
     fontFamily: monoFontFamily,
     fontSize: font('footnote').fontSize,

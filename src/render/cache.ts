@@ -16,6 +16,7 @@ export function renderKey(input: RenderInput): string {
     input.text,
     input.bytes ? toHex(input.bytes, '') : null,
     input.options ?? null,
+    input.scanned ?? false,
   ]);
 }
 
