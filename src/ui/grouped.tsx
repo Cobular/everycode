@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import type { MenuItem } from './Menu';
 import { NativeMenu } from './NativeMenu';
 import { RowSwitch } from './RowSwitch';
+import { SegmentedChoice } from './SegmentedChoice';
 import { SectionTitle } from './SectionTitle';
 import { Txt } from './Txt';
 import { font, groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from './theme';
@@ -309,7 +310,7 @@ export function SegmentedRow<T extends string>({
 
 /**
  * A segmented control: one of a few options. Native on iOS (SwiftUI) and Android (Material 3
- * segmented buttons); drawn in the iOS style on web.
+ * segmented buttons, or chips for labels that don't fit them); drawn in the iOS style on web.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -326,6 +327,17 @@ export function SegmentedControl<T extends string>({
   compact?: boolean;
 }) {
   const { colors, scheme } = useTheme();
+  if (MATERIAL) {
+    return (
+      <View accessibilityLabel={accessibilityLabel}>
+        <SegmentedChoice
+          labels={options.map((o) => o.label)}
+          selected={options.findIndex((o) => o.value === value)}
+          onSelect={(i) => onChange(options[i]!.value)}
+        />
+      </View>
+    );
+  }
   if (Platform.OS !== 'web') {
     return (
       <NativeSegmentedControl
