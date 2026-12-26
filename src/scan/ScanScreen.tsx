@@ -55,6 +55,7 @@ import type { CameraInfo, CodeInView, DecodedImage, OpenedImage } from './types'
 import { useCameraPermission } from './useCameraPermission';
 import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
+import { BatchToggle } from './ui/BatchToggle';
 import { DockedCard } from './ui/DockedCard';
 import { Outlines } from './ui/Outlines';
 import { PermissionView } from './ui/PermissionView';
@@ -728,23 +729,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         >
           {granted && !photo && (
             <View style={styles.controls} pointerEvents="box-none">
-              <GlassButton
-                capsule
-                accessibilityLabel="Batch"
-                selected={session.batch}
-                onPress={toggleBatch}
-              >
-                <Icon name="stack" size={18} color="#FFFFFF" />
-                <Text style={styles.capsuleText}>Batch</Text>
-                <View
-                  style={[
-                    styles.miniTrack,
-                    { backgroundColor: session.batch ? '#34C759' : 'rgba(255,255,255,0.28)' },
-                  ]}
-                >
-                  <View style={[styles.miniKnob, { left: session.batch ? 14 : 2 }]} />
-                </View>
-              </GlassButton>
+              <BatchToggle on={session.batch} onPress={toggleBatch} />
               {zoomSteps.length > 1 && (
                 <GlassSurface style={styles.zoom}>
                   {zoomSteps.map((z) => {
@@ -831,15 +816,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 6,
-  },
-  miniTrack: { width: 30, height: 18, borderRadius: 9 },
-  miniKnob: {
-    position: 'absolute',
-    top: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#FFFFFF',
   },
   zoom: { height: glass.topBarButton, paddingHorizontal: 4, gap: 2 },
   zoomStep: {
