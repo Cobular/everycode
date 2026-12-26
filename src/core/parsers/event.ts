@@ -2,9 +2,11 @@
  * Calendar events: a VEVENT, bare or inside a VCALENDAR (RFC 5545). Dates may be UTC
  * ("20261201T090000Z"), local with a TZID, floating, or all-day ("VALUE=DATE:20261201").
  */
+import { formatWallTime } from '../local-dates';
+import { deviceZone, standardZone, zoneLabel, zoneOffset } from '../time-zones';
 import { contentLines } from './content-lines';
 import type { ParsedContent } from './types';
-import { Fields, formatDate, formatDateTime, isValidDate, Spans } from './util';
+import { Fields, isValidDate, Spans } from './util';
 
 export interface EventTime {
   year: number;
@@ -47,13 +49,89 @@ export function parseEventTime(value: string, params: Record<string, string>): E
   return t;
 }
 
-/** "1 Dec 2026, 09:00 UTC", "1 Dec 2026, 09:00 (Europe/London)", or "1 Dec 2026" all-day. */
+const isUtc = (t: EventTime) => !t.allDay && !!t.zone && standardZone(t.zone) === 'UTC';
+
+/**
+ * The instant an event time names. UTC times are exact; TZID times use that zone's rules;
+ * floating times and unknown zones are device-local. All-day dates are local midnight.
+ */
+export function eventInstant(t: EventTime): Date {
+  if (t.allDay) return new Date(t.year, t.month - 1, t.day);
+  const [hour, minute, second] = [t.hour ?? 0, t.minute ?? 0, t.second ?? 0];
+  const wall = Date.UTC(t.year, t.month - 1, t.day, hour, minute, second);
+  const zone = t.zone && standardZone(t.zone);
+  if (zone === 'UTC') return new Date(wall);
+  if (zone) {
+    const first = zoneOffset(zone, wall);
+    if (first !== null) {
+      // Twice, so a wall time next to a DST change lands on the right side of it.
+      const settled = zoneOffset(zone, wall - first) ?? first;
+      return new Date(wall - settled);
+    }
+  }
+  return new Date(t.year, t.month - 1, t.day, hour, minute, second);
+}
+
+/**
+ * An event time as people read it. UTC is how a file writes an instant, not where the event is,
+ * so it becomes the device's time, as in a calendar. Other times stay in the event's own zone.
+ */
+export function shownEventTime(t: EventTime): EventTime {
+  if (!isUtc(t)) return t;
+  const d = eventInstant(t);
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth() + 1,
+    day: d.getDate(),
+    hour: d.getHours(),
+    minute: d.getMinutes(),
+    second: d.getSeconds(),
+    allDay: false,
+  };
+}
+
+/** The last day of an all-day event, which people name; DTEND is the day after it. */
+export function shownEventEnd({
+  start,
+  end,
+}: Pick<EventData, 'start' | 'end'>): EventTime | undefined {
+  if (!start?.allDay || !end) return end;
+  const last = addDays(end, -1);
+  const day = (t: EventTime) => Date.UTC(t.year, t.month - 1, t.day);
+  return day(last) < day(start) ? start : last;
+}
+
+/** "Dec 25, 2026, 6:00 PM" as the device writes it, or only the day of an all-day event. */
 export function formatEventTime(t: EventTime): string {
-  if (t.allDay) return formatDate(t.year, t.month, t.day);
-  const base = formatDateTime(t.year, t.month, t.day, t.hour ?? 0, t.minute ?? 0);
-  if (t.zone === 'UTC') return `${base} UTC`;
-  if (t.zone) return `${base} (${t.zone})`;
-  return base;
+  const { year, month, day, hour = 0, minute = 0 } = shownEventTime(t);
+  return formatWallTime(t.allDay ? { year, month, day } : { year, month, day, hour, minute });
+}
+
+/**
+ * The zone to name beside an event's start and end, when they are not in the device's time.
+ * What counts is the clock on that day, not the zone's name: Tijuana's needs no label in Los
+ * Angeles, and Phoenix's needs one in Denver only in summer. When one of the two needs a label
+ * both get one, so a flight never shows a named time beside an unnamed one. All-day and floating
+ * times have no zone.
+ */
+export function eventZoneLabels(
+  { start, end }: Pick<EventData, 'start' | 'end'>,
+  device?: string
+): { start?: string; end?: string } {
+  const zoned = (t?: EventTime) => (t && !t.allDay && t.zone ? t : undefined);
+  const elsewhere = (t?: EventTime) => {
+    if (!t?.zone || isUtc(t)) return false;
+    const zone = standardZone(t.zone);
+    if (zone === device) return false;
+    const at = eventInstant(t);
+    const here = device ? zoneOffset(device, at.getTime()) : -at.getTimezoneOffset() * 60_000;
+    return zoneOffset(zone, at.getTime()) !== here;
+  };
+  const [from, to] = [zoned(start), zoned(end)];
+  if (!elsewhere(from) && !elsewhere(to)) return {};
+  const label = (t?: EventTime) =>
+    t?.zone && zoneLabel(isUtc(t) ? (device ?? deviceZone()) : standardZone(t.zone));
+  return { start: label(from), end: label(to) };
 }
 
 /** ISO 8601 for the time ("2026-12-01T09:00:00Z"; no offset for TZID or floating times). */
@@ -171,10 +249,12 @@ export function veventContent(text: string): ParsedContent | null {
   const parsed = parseVEvent(text);
   if (!parsed) return null;
   const { data } = parsed;
+  const end = shownEventEnd(data);
+  const zones = eventZoneLabels(data);
   const fields = new Fields()
     .add('summary', 'Title', data.summary, { copyable: true })
-    .add('start', 'Starts', data.start ? formatEventTime(data.start) : undefined)
-    .add('end', 'Ends', data.end ? formatEventTime(data.end) : undefined)
+    .add('start', 'Starts', data.start && formatEventTime(data.start), { zone: zones.start })
+    .add('end', 'Ends', end && formatEventTime(end), { zone: zones.end })
     .add('location', 'Location', data.location, { copyable: true })
     .add('organizer', 'Organizer', data.organizer)
     .add('recurrence', 'Repeats', data.recurrence)

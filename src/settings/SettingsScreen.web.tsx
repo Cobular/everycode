@@ -1,4 +1,4 @@
-// Settings on web (DESIGN.md, "Settings (sheet)"): the iOS look, drawn here. iOS and Android use
+// Settings on web (DESIGN.md, "Settings"): the iOS look, drawn here. iOS and Android use
 // SettingsScreen.tsx, which is built from the platform's own list and controls.
 import { Stack, useRouter } from 'expo-router';
 import { Linking, ScrollView } from 'react-native';

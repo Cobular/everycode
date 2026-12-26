@@ -145,10 +145,13 @@ describe('vEvent', () => {
       'END:VEVENT',
       'END:VCALENDAR',
     ].join('\r\n');
-    expect(values(veventContent(text))).toEqual({
+    const content = veventContent(text)!;
+    expect(content.fields.find((f) => f.key === 'start')?.zone).toBe('London time');
+    expect(content.fields.find((f) => f.key === 'end')?.zone).toBe('London time');
+    expect(values(content)).toEqual({
       summary: 'Sourdough workshop',
-      start: '5 Dec 2026, 10:00 (Europe/London)',
-      end: '5 Dec 2026, 13:00 (Europe/London)',
+      start: 'Dec 5, 2026, 10:00 AM',
+      end: 'Dec 5, 2026, 1:00 PM',
       location: 'Hollow Oak Bakery, 1 Market St',
       organizer: 'Jane Doe',
       recurrence: 'FREQ=WEEKLY;COUNT=4',
@@ -163,7 +166,7 @@ describe('vEvent', () => {
     expect(utc?.data.start).toMatchObject({ hour: 17, zone: 'UTC', allDay: false });
     expect(
       values(veventContent('BEGIN:VEVENT\nSUMMARY:x\nDTSTART:20261201T170000Z\nEND:VEVENT')).start
-    ).toBe('1 Dec 2026, 17:00 UTC');
+    ).toBe('Dec 1, 2026, 9:00 AM');
     expect(eventTimeIso(utc!.data.start!)).toBe('2026-12-01T17:00:00Z');
     const allDay = parseVEvent(
       'BEGIN:VEVENT\nSUMMARY:Holiday\nDTSTART;VALUE=DATE:20261224\nEND:VEVENT'
@@ -172,7 +175,7 @@ describe('vEvent', () => {
     expect(eventTimeIso(allDay!.data.start!)).toBe('2026-12-24');
     const floating = parseVEvent('BEGIN:VEVENT\nDTSTART:20261224T183000\nEND:VEVENT');
     expect(values(veventContent('BEGIN:VEVENT\nDTSTART:20261224T183000\nEND:VEVENT')).start).toBe(
-      '24 Dec 2026, 18:30'
+      'Dec 24, 2026, 6:30 PM'
     );
     expect(floating?.data.start?.zone).toBeUndefined();
     expect(parseVEvent('BEGIN:VCALENDAR\nEND:VCALENDAR')).toBeNull();

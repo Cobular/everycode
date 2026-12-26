@@ -2,6 +2,7 @@
 // Material button, which opens Material 3's dialogs (DateDialog.android.tsx).
 import { useState } from 'react';
 
+import { formatWallTime } from '@/core';
 import { dateToField, fieldToDate } from '@/core/date-fields';
 import { Button } from '@/ui/Button';
 
@@ -11,8 +12,13 @@ import { DateRow } from './DateRow';
 
 export const HAS_DATE_PICKER = true;
 
-const DAY: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' };
-const DAY_AND_TIME: Intl.DateTimeFormatOptions = { ...DAY, hour: 'numeric', minute: '2-digit' };
+const writeDate = (d: Date, withTime: boolean) =>
+  formatWallTime({
+    year: d.getFullYear(),
+    month: d.getMonth() + 1,
+    day: d.getDate(),
+    ...(withTime && { hour: d.getHours(), minute: d.getMinutes() }),
+  });
 
 export function DateField({ label, kind, value, withTime, onChange }: DateFieldProps) {
   const date = fieldToDate(kind, value);
@@ -22,12 +28,7 @@ export function DateField({ label, kind, value, withTime, onChange }: DateFieldP
   return (
     <>
       <DateRow label={label} onAdd={open} onClear={() => onChange('')}>
-        {date ? (
-          <Button
-            label={date.toLocaleString(undefined, withTime ? DAY_AND_TIME : DAY)}
-            onPress={open}
-          />
-        ) : null}
+        {date ? <Button label={writeDate(date, withTime)} onPress={open} /> : null}
       </DateRow>
       {picking ? (
         <DateDialog

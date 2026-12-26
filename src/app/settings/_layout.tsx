@@ -1,4 +1,4 @@
-// The Settings sheet's own stack: Settings, then its sub-screens.
+// Settings' own stack: Settings, then its sub-screens.
 import { Stack, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 

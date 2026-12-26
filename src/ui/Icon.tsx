@@ -25,6 +25,7 @@ export type IconName =
   | 'pin'
   | 'location'
   | 'text'
+  | 'file'
   | 'barcode'
   | 'box'
   | 'plane'
@@ -74,6 +75,7 @@ const SF: Record<IconName, SFSymbol> = {
   pin: 'mappin.and.ellipse',
   location: 'location',
   text: 'text.alignleft',
+  file: 'doc',
   barcode: 'barcode',
   box: 'shippingbox',
   plane: 'airplane',
@@ -126,6 +128,7 @@ export const MD: Record<IconName, AndroidSymbol> = {
   pin: 'location_on',
   location: 'my_location',
   text: 'notes',
+  file: 'description',
   barcode: 'barcode',
   box: 'package_2',
   plane: 'flight',
@@ -258,6 +261,13 @@ function Outline({ name, color }: { name: IconName; color: string }) {
       return <Path d="M20.5 3.5L3.5 10.8l7.7 2 2 7.7z" />;
     case 'text':
       return <Path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h10" />;
+    case 'file':
+      return (
+        <>
+          <Path d="M13.5 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8.5z" />
+          <Path d="M13.5 3v5.5H19" />
+        </>
+      );
     case 'barcode':
       return <Path d="M4 5v14M7 5v14M10.5 5v14M13 5v14M17 5v14M20 5v14" />;
     case 'box':

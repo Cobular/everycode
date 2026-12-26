@@ -2,13 +2,14 @@
 // `<format> · <type>`, the time, and a star or a plain repeat counter. Swipe left to delete, right
 // to star; long-press for Show code.
 import { memo, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 
 import { type Code, codeSecondaryLine, displayName, rowTimeLabel } from '@/core';
+import { ACCESSIBILITY_TEXT } from '@/create/textSize';
 import { StoredCodeImage } from '@/render';
 import { Icon, type IconName } from '@/ui/Icon';
 import { groupedList, radii, rowPressFeedback, spacing, useTheme } from '@/ui/theme';
@@ -79,6 +80,8 @@ export const LibraryRow = memo(function LibraryRow({
   onDelete,
 }: LibraryRowProps) {
   const { colors, scheme } = useTheme();
+  // Beside the name, the time would leave it no room at the largest sizes, so it goes under it.
+  const stacked = useWindowDimensions().fontScale >= ACCESSIBILITY_TEXT;
   const swipe = useRef<SwipeableMethods>(null);
   const name = displayName(code);
   const background = active ? colors.accent : colors.card;
@@ -107,6 +110,25 @@ export const LibraryRow = memo(function LibraryRow({
         else onStar(code);
       }}
     />
+  );
+
+  const meta = (
+    <View style={[styles.meta, stacked && styles.metaStacked]}>
+      <Txt variant="footnote" color={secondaryColor}>
+        {rowTimeLabel(code.lastUsedAt, now)}
+      </Txt>
+      {code.starred ? (
+        <Icon name="star-fill" size={15} color={active ? colors.onAccent : colors.accentText} />
+      ) : code.scanCount > 1 ? (
+        <Txt
+          variant="footnote"
+          accessibilityLabel={`Scanned ${code.scanCount} times`}
+          color={secondaryColor}
+        >
+          ×{code.scanCount}
+        </Txt>
+      ) : null}
+    </View>
   );
 
   return (
@@ -166,33 +188,15 @@ export const LibraryRow = memo(function LibraryRow({
             />
           </View>
           <View style={styles.text}>
-            <Txt numberOfLines={1} color={titleColor}>
+            <Txt numberOfLines={stacked ? 2 : 1} color={titleColor}>
               {name}
             </Txt>
-            <Txt numberOfLines={1} variant="footnote" color={secondaryColor}>
+            <Txt numberOfLines={stacked ? 2 : 1} variant="footnote" color={secondaryColor}>
               {codeSecondaryLine(code)}
             </Txt>
+            {stacked ? meta : null}
           </View>
-          <View style={styles.meta}>
-            <Txt variant="footnote" color={secondaryColor}>
-              {rowTimeLabel(code.lastUsedAt, now)}
-            </Txt>
-            {code.starred ? (
-              <Icon
-                name="star-fill"
-                size={15}
-                color={active ? colors.onAccent : colors.accentText}
-              />
-            ) : code.scanCount > 1 ? (
-              <Txt
-                variant="footnote"
-                accessibilityLabel={`Scanned ${code.scanCount} times`}
-                color={secondaryColor}
-              >
-                ×{code.scanCount}
-              </Txt>
-            ) : null}
-          </View>
+          {stacked ? null : meta}
         </Pressable>
       </ReanimatedSwipeable>
     </View>
@@ -225,6 +229,7 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, minWidth: 0, gap: 2 },
   meta: { alignItems: 'flex-end', gap: 4 },
+  metaStacked: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   action: { width: ACTION_WIDTH },
   actionButton: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

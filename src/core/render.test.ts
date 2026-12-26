@@ -20,6 +20,7 @@ import {
   quietZone,
   renderCode,
   renderStoredCode,
+  storedRenderInput,
 } from './render';
 import { BINARY_SCAN, GS1_128_SCAN, UPCA_AS_EAN13_SCAN, WIFI_SCAN } from './test-fixtures';
 import { parseBwipSvg, parsePathData } from './vector';
@@ -265,6 +266,35 @@ describe('renderStoredCode', () => {
     if (!png.ok) throw new Error(png.message);
     const result = await read(png.png);
     expect(latin1Decode(result.bytes)).toBe(latin1Decode(BINARY_SCAN.bytes));
+  });
+
+  // Made-up numbers in the shape of a phone box's label.
+  const BOX_LINK =
+    'https://example.com/127483/01/09521234543213/21/ABC123?8040=490154203237518&8042=89049032000000000000000000000000';
+
+  it.each([
+    ['gs1-digital-link', BOX_LINK, 'an AI bwip-js has no rule for'],
+    ['gs1-digital-link', 'https://example.com/01/09521234543214', 'a wrong check digit'],
+    ['gs1-datamatrix', '21ABC123', 'a serial number without its GTIN'],
+    ['gs1-128', '010952123454321317261399', 'an impossible date'],
+  ])('redraws a scanned %s that breaks GS1 rules: %s (%s)', async (format, text) => {
+    const code = { format, text, bytes: utf8Encode(text), contentType: 'text' as const };
+    const input = storedRenderInput({ kind: 'scanned', renderOptions: null, ...code });
+    const png = codePng(input);
+    if (!png.ok) throw new Error(png.message);
+    expect(latin1Decode((await read(png.png)).bytes)).toBe(text);
+  });
+
+  it('still checks GS1 data in codes being created', () => {
+    const problem = (format: string, text: string) => {
+      const r = renderCode({ format, text });
+      return r.ok ? null : r.problem;
+    };
+    expect(problem('gs1-digital-link', 'https://example.com/01/09521234543214')).toBe('syntax');
+    expect(problem('gs1-datamatrix', '(01)09521234543213(17)261399')).toBe('syntax');
+    expect(problem('gs1-datamatrix', '(21)ABC123')).toBe('render');
+    // Copying a scanned label must work.
+    expect(problem('gs1-digital-link', BOX_LINK)).toBeNull();
   });
 
   it('redraws created codes with their own options', () => {
