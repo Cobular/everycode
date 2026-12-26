@@ -4,7 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GlassSurface } from '@/ui/GlassButton';
 import { Icon } from '@/ui/Icon';
-import { font, glass } from '@/ui/theme';
+import { font } from '@/ui/theme';
+
+import { CONTROL_SIZE } from './ZoomControl';
 
 const ON_TEXT = '#1B1B1F';
 
@@ -16,7 +18,6 @@ export function BatchToggle({ on, onPress }: { on: boolean; onPress(): void }) {
       accessibilityLabel="Batch"
       accessibilityState={{ checked: on }}
       onPress={onPress}
-      hitSlop={(48 - glass.topBarButton) / 2}
       android_ripple={{ color: on ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.2)' }}
       style={styles.press}
     >
@@ -32,7 +33,7 @@ export function BatchToggle({ on, onPress }: { on: boolean; onPress(): void }) {
 }
 
 const styles = StyleSheet.create({
-  capsule: { height: glass.topBarButton, borderRadius: glass.topBarButton / 2 },
+  capsule: { height: CONTROL_SIZE, borderRadius: CONTROL_SIZE / 2 },
   on: { backgroundColor: '#FFFFFF', overflow: 'hidden' },
   press: {
     height: '100%',

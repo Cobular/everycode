@@ -6,17 +6,15 @@
 // is embedded in the detail pane.
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import {
-  AppState,
-  type GestureResponderEvent,
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+  GestureDetector,
+  useCompetingGestures,
+  useLongPressGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -51,17 +49,29 @@ import {
   setBatch,
   settle,
 } from './session';
-import type { CameraInfo, CodeInView, DecodedImage, OpenedImage } from './types';
+import type {
+  CameraInfo,
+  CodeInView,
+  DecodedImage,
+  OpenedImage,
+  Point,
+  ScannerHandle,
+} from './types';
 import { useCameraPermission } from './useCameraPermission';
 import { useImagePasteAndDrop } from './useImagePasteAndDrop';
 import { useScanFeedback } from './useScanFeedback';
+import { useTapToFocus } from './useTapToFocus';
+import { useZoom } from './useZoom';
 import { BatchToggle } from './ui/BatchToggle';
 import { DockedCard } from './ui/DockedCard';
+import { FocusMark } from './ui/FocusMark';
 import { Outlines } from './ui/Outlines';
 import { PermissionView } from './ui/PermissionView';
 import { PhotoView } from './ui/PhotoView';
 import { BatchTray, MultiCard, NoticeCard, ReadingCard, SingleCard } from './ui/ResultCard';
 import { ResultSheet } from './ui/ResultSheet';
+import { ZoomControl } from './ui/ZoomControl';
+import { toOctaves } from './zoom';
 
 /** Room for the floating tab bar under the card (DESIGN.md, "Glass"). */
 const BOTTOM_CLEARANCE = Platform.select({
@@ -71,10 +81,6 @@ const BOTTOM_CLEARANCE = Platform.select({
 
 /** Space between a photo and the top bar, and between a photo and the card. */
 const PHOTO_GAP = 12;
-
-const ZOOM_STEPS = [0.5, 1, 2] as const;
-/** As far as a pinch zooms in, whatever the lens allows: past this a code is only blur. */
-const MAX_PINCH_ZOOM = 10;
 
 interface Outline {
   /** The code's id in the camera frame (two copies of one code differ). */
@@ -178,8 +184,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const [outlines, setOutlines] = useState<Outline[]>([]);
   const [torch, setTorch] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [cameraInfo, setCameraInfo] = useState<CameraInfo | null>(null);
+  const zoom = useZoom(cameraInfo?.zoom ?? null);
+  const scanner = useRef<ScannerHandle>(null);
+  const focus = useTapToFocus(scanner);
   const [cameraProblem, setCameraProblem] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
@@ -455,19 +463,14 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     closePhoto();
   };
 
-  const tapFrame = (e: GestureResponderEvent) => {
-    if (sessionRef.current.card?.kind !== 'multi') return;
-    // On web a press is a click, whose MouseEvent has offsetX/Y instead of locationX/Y.
-    const at = e.nativeEvent as { locationX?: number; locationY?: number } & {
-      offsetX?: number;
-      offsetY?: number;
-    };
-    const p = { x: at.locationX ?? at.offsetX ?? -1, y: at.locationY ?? at.offsetY ?? -1 };
-    const hit = shownOutlines.find((o) => containsPoint(expandCorners(o.corners, 16), p));
-    if (hit) {
-      apply(selectKey(sessionRef.current, hit.key));
+  /** Tap on the frame: a code that is waiting to be picked, or else a place to focus. */
+  const tapFrame = (at: Point) => {
+    const card = sessionRef.current.card;
+    const hit = shownOutlines.find((o) => containsPoint(expandCorners(o.corners, 16), at));
+    if (hit && (card?.kind === 'multi' || (card && tuckedRef.current))) {
+      if (card.kind === 'multi') apply(selectKey(sessionRef.current, hit.key));
       tuck(false);
-    }
+    } else if (!photoRef.current) void focus.focusAt(at);
   };
 
   /** Long press on the frame: puts the card away, or closes the photo with its card. */
@@ -495,27 +498,23 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   const granted = permission.status === 'granted' && !cameraProblem;
   const cameraActive = focused && appActive && granted && !picking && !photo;
-  // Pinch the frame to zoom, as in the system camera: from the zoom the pinch began at, within
-  // what the lens can do.
-  const [pinchFrom, setPinchFrom] = useState(1);
-  const zoomRange = cameraInfo?.zoom ?? null;
-  const pinch = Gesture.Pinch()
-    .runOnJS(true)
-    .enabled(zoomRange !== null && photo === null)
-    .onStart(() => {
-      setPinchFrom(zoom);
-    })
-    .onUpdate((e) => {
-      if (!zoomRange) return;
-      const next = Math.min(
-        Math.min(zoomRange.max, MAX_PINCH_ZOOM),
-        Math.max(zoomRange.min, pinchFrom * e.scale)
-      );
-      setZoom(Math.round(next * 100) / 100);
-    });
-  const zoomSteps = ZOOM_STEPS.filter(
-    (z) => cameraInfo?.zoom && z >= cameraInfo.zoom.min - 0.01 && z <= cameraInfo.zoom.max + 0.01
-  );
+  // Fingers on the frame. Pinch zooms from wherever zoom is now, following the fingers on the UI
+  // thread; a tap picks a code or focuses; a long press puts the card away. A second finger ends
+  // the tap and the long press.
+  const { moveBy } = zoom;
+  const pinch = usePinchGesture({
+    enabled: zoom.range !== null && photo === null,
+    onUpdate: (e) => {
+      if (e.scaleChange > 0) moveBy(toOctaves(e.scaleChange));
+    },
+  });
+  const tap = useTapGesture({
+    runOnJS: true,
+    maxDistance: 12,
+    onActivate: (e) => tapFrame({ x: e.x, y: e.y }),
+  });
+  const longPress = useLongPressGesture({ runOnJS: true, onActivate: putAway });
+  const frameGestures = useSimultaneousGestures(longPress, useCompetingGestures(pinch, tap));
 
   const outlineItems = shownOutlines.map((o) => ({
     ...o,
@@ -621,10 +620,11 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     <View style={styles.screen}>
       {granted ? (
         <ScannerView
+          ref={scanner}
           style={StyleSheet.absoluteFill}
           active={cameraActive}
           torch={torch}
-          zoom={zoom}
+          zoom={zoom.value}
           formats={formats}
           onCodes={onCodes}
           onCameraInfo={(info) => {
@@ -657,15 +657,11 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
       )}
       {(granted || photo) && (
         <>
-          <GestureDetector gesture={pinch}>
-            <Pressable
-              accessible={false}
-              style={StyleSheet.absoluteFill}
-              onPress={tapFrame}
-              onLongPress={putAway}
-            />
+          <GestureDetector gesture={frameGestures}>
+            <View accessible={false} collapsable={false} style={StyleSheet.absoluteFill} />
           </GestureDetector>
           <Outlines items={outlineItems} />
+          {cameraActive && focus.mark && <FocusMark key={focus.mark.id} point={focus.mark} />}
         </>
       )}
 
@@ -730,28 +726,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
           {granted && !photo && (
             <View style={styles.controls} pointerEvents="box-none">
               <BatchToggle on={session.batch} onPress={toggleBatch} />
-              {zoomSteps.length > 1 && (
-                <GlassSurface style={styles.zoom}>
-                  {zoomSteps.map((z) => {
-                    const on = Math.abs(zoom - z) < 0.01;
-                    const text = z === 0.5 ? '.5' : String(z);
-                    return (
-                      <Pressable
-                        key={z}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Zoom ${z}×`}
-                        accessibilityState={{ selected: on }}
-                        onPress={() => setZoom(z)}
-                        style={[styles.zoomStep, on && styles.zoomOn]}
-                      >
-                        <Text style={[styles.zoomText, on && styles.zoomTextOn]}>
-                          {on ? `${text}×` : text}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </GlassSurface>
-              )}
+              <ZoomControl zoom={zoom} />
             </View>
           )}
           {waiting && card ? (
@@ -817,18 +792,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 6,
   },
-  zoom: { height: glass.topBarButton, paddingHorizontal: 4, gap: 2 },
-  zoomStep: {
-    minWidth: 30,
-    height: 28,
-    borderRadius: 14,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  zoomOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
-  zoomText: { ...font('caption1', 'emphasized'), color: '#FFFFFF' },
-  zoomTextOn: { color: '#FFD60A' },
   dropTarget: {
     ...StyleSheet.absoluteFill,
     borderWidth: 4,

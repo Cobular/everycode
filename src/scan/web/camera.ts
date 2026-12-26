@@ -35,12 +35,22 @@ function capabilities(track: MediaStreamTrack): ExtendedCapabilities {
   return (track.getCapabilities?.() ?? {}) as ExtendedCapabilities;
 }
 
+/**
+ * The camera's own zoom range, and its value for 1×. Phones count from the main lens (1); a USB
+ * webcam may count in percent or other units from its widest view, which is then its 1×.
+ */
+function zoomRange(caps: ExtendedCapabilities): { min: number; max: number; one: number } | null {
+  const { zoom } = caps;
+  if (!zoom || zoom.max <= zoom.min) return null;
+  return { min: zoom.min, max: zoom.max, one: zoom.min > 1 ? zoom.min : 1 };
+}
+
 export function cameraInfo(track: MediaStreamTrack): CameraInfo {
   const caps = capabilities(track);
-  const zoom = caps.zoom && caps.zoom.max > caps.zoom.min ? caps.zoom : null;
+  const zoom = zoomRange(caps);
   return {
     hasTorch: caps.torch === true,
-    zoom: zoom ? { min: zoom.min, max: zoom.max } : null,
+    zoom: zoom ? { min: zoom.min / zoom.one, max: zoom.max / zoom.one, lenses: null } : null,
   };
 }
 
@@ -49,18 +59,50 @@ export function facesUser(track: MediaStreamTrack): boolean {
   return track.getSettings().facingMode === 'user';
 }
 
-/** Applies torch and zoom where the camera supports them; ignores them otherwise. */
-export async function applyTorchAndZoom(
+export interface CameraSettings {
+  set(change: { torch?: boolean; zoom?: number }): void;
+}
+
+/**
+ * Torch and zoom, where the camera supports them; ignored otherwise. A camera takes a while over
+ * each change and zoom changes on every frame of a pinch, so only the latest is sent next.
+ */
+export function cameraSettings(
   track: MediaStreamTrack,
-  torch: boolean,
-  zoom: number
-): Promise<void> {
+  onError: (error: unknown) => void
+): CameraSettings {
   const caps = capabilities(track);
-  const advanced: Record<string, unknown> = {};
-  if (caps.torch) advanced.torch = torch;
-  if (caps.zoom && caps.zoom.max > caps.zoom.min) {
-    advanced.zoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoom));
-  }
-  if (Object.keys(advanced).length === 0) return;
-  await track.applyConstraints({ advanced: [advanced as MediaTrackConstraintSet] });
+  const range = zoomRange(caps);
+  // Sent whole each time: new constraints replace the last ones, so zoom alone would drop the torch.
+  let wanted: MediaTrackConstraintSet = {};
+  let changed = false;
+  let busy = false;
+
+  const send = async () => {
+    if (busy) return;
+    busy = true;
+    while (changed) {
+      changed = false;
+      try {
+        await track.applyConstraints({ advanced: [wanted] });
+      } catch (e) {
+        onError(e);
+      }
+    }
+    busy = false;
+  };
+
+  return {
+    set({ torch, zoom }) {
+      const change: Record<string, unknown> = {};
+      if (caps.torch && torch !== undefined) change.torch = torch;
+      if (range && zoom !== undefined) {
+        change.zoom = Math.min(range.max, Math.max(range.min, zoom * range.one));
+      }
+      if (Object.keys(change).length === 0) return;
+      wanted = { ...wanted, ...change };
+      changed = true;
+      void send();
+    },
+  };
 }

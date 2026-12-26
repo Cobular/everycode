@@ -27,6 +27,7 @@ import {
 import { createdCodeFields, type CreatedInput } from './identity';
 import type { Code, RenderOptions } from './model';
 import {
+  addDays,
   encodeMailto,
   encodeSms,
   encodeTel,
@@ -35,6 +36,7 @@ import {
   encodeWifi,
   encodeGeo,
   isEmailAddress,
+  joinName,
   parseDigitalLink,
   parseEmail,
   parseGeo,
@@ -50,6 +52,7 @@ import {
   type EmailData,
   type EventData,
   type EventTime,
+  type GeoData,
   type ParsedType,
   type WifiData,
 } from './parsers';
@@ -299,23 +302,62 @@ const bool = (v: FieldValue | undefined) => v === true;
 
 /**
  * Parsed data the fields do not show (a contact's second phone, a Wi-Fi network's EAP
- * settings, an event's time zone), kept so editing one field does not drop the rest.
+ * settings, an event's time zone, a place's altitude), kept so editing one field does not drop
+ * the rest.
  */
 export type Extras =
   | { type: 'wifi'; data: WifiData }
   | { type: 'contact'; data: ContactData }
   | { type: 'event'; data: EventData }
   | { type: 'email'; data: EmailData }
+  | { type: 'location'; data: GeoData }
   | null;
 
 // Event times ---------------------------------------------------------------------------------
 
 const pad = (n: number | undefined, w = 2) => String(n ?? 0).padStart(w, '0');
 
+/**
+ * An event time as its field shows it. A UTC time is shown in the device's time, as a calendar
+ * would; the payload stays in UTC. Other times are as written, in the event's own zone.
+ */
 function eventTimeField(t: EventTime | undefined): string {
   if (!t) return '';
+  if (!t.allDay && t.zone === 'UTC') {
+    const utc = Date.UTC(t.year, t.month - 1, t.day, t.hour ?? 0, t.minute ?? 0);
+    return eventFieldFromDate(new Date(utc), false);
+  }
   const d = `${pad(t.year, 4)}-${pad(t.month)}-${pad(t.day)}`;
   return t.allDay ? d : `${d} ${pad(t.hour)}:${pad(t.minute)}`;
+}
+
+function utcTime(d: Date): EventTime {
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    second: 0,
+    zone: 'UTC',
+    allDay: false,
+  };
+}
+
+/** An all-day event's last day, which people name; DTEND is the day after it. */
+function lastDay(start: EventTime | undefined, end: EventTime | undefined): EventTime | undefined {
+  if (!start?.allDay || !end) return end;
+  const last = addDays(end, -1);
+  return eventTimeField(last) < eventTimeField(start) ? start : last;
+}
+
+/** An event's Starts, Ends and All-day fields. */
+export function eventTimeFields(d: Pick<EventData, 'start' | 'end'>): FieldValues {
+  return {
+    allDay: d.start?.allDay ?? false,
+    start: eventTimeField(d.start),
+    end: eventTimeField(lastDay(d.start, d.end)),
+  };
 }
 
 function fieldEventTime(
@@ -325,6 +367,12 @@ function fieldEventTime(
 ): EventTime | undefined {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(value.trim());
   if (!m) return undefined;
+  // Unchanged: as it was written, seconds included.
+  if (previous && !allDay && value === eventTimeField(previous)) return previous;
+  if (!allDay && previous?.zone === 'UTC') {
+    const local = eventFieldDate(value);
+    if (local) return utcTime(local);
+  }
   const t: EventTime = { year: +m[1], month: +m[2], day: +m[3], allDay };
   if (!allDay) {
     t.hour = m[4] !== undefined ? +m[4] : 9;
@@ -334,6 +382,19 @@ function fieldEventTime(
   }
   return t;
 }
+
+/** A contact's first and last name fields. Without an N value they come from the display name. */
+function nameFields(d: ContactData): { given: string; family: string } {
+  if (d.givenName || d.familyName) return { given: d.givenName, family: d.familyName };
+  // A company's card (Contacts, Maps) has its name in both FN and ORG: it is not a person's.
+  if (isCompanyCard(d)) return { given: '', family: '' };
+  const words = d.name.trim().split(/\s+/);
+  const family = words.length > 1 ? words.pop()! : '';
+  return { given: words.join(' '), family };
+}
+
+const isCompanyCard = (d: ContactData) =>
+  !d.givenName && !d.familyName && d.org !== '' && [d.org, d.orgParts?.[0]].includes(d.name);
 
 // Fields → payload ------------------------------------------------------------------------------
 
@@ -406,12 +467,28 @@ export function buildPayload(type: DataType, fields: FieldValues, extras: Extras
         const rest = (values ?? []).slice(1);
         return value.trim() === ''
           ? rest
-          : [{ value: value.trim(), type: values?.[0]?.type ?? type }, ...rest];
+          : [{ type, ...values?.[0], value: value.trim() } as T, ...rest];
       };
+      const givenName = f('givenName').trim();
+      const familyName = f('familyName').trim();
+      const { middleName, prefix, suffix } = (givenName || familyName) && base ? base : {};
+      // The display name is kept while the name it belongs to is ("Dr. Ana Lima", "山田 太郎").
+      const was = base && nameFields(base);
+      const sameName = was && was.given === givenName && was.family === familyName;
       return encodeVCard({
-        givenName: f('givenName').trim(),
-        familyName: f('familyName').trim(),
+        name:
+          sameName && !isCompanyCard(base!)
+            ? base!.name
+            : joinName(givenName, familyName, prefix, middleName, suffix),
+        givenName,
+        familyName,
+        middleName,
+        prefix,
+        suffix,
+        birthday: base?.birthday,
+        birthdayDate: base?.birthdayDate,
         org: f('org').trim(),
+        orgParts: base?.orgParts,
         title: f('title').trim(),
         phones: first(base?.phones, f('phone'), 'mobile'),
         emails: first(base?.emails, f('email'), ''),
@@ -424,7 +501,8 @@ export function buildPayload(type: DataType, fields: FieldValues, extras: Extras
       const base = extras?.type === 'event' ? extras.data : undefined;
       const allDay = bool(fields.allDay);
       const start = fieldEventTime(f('start'), allDay, base?.start);
-      const end = fieldEventTime(f('end'), allDay, base?.end ?? base?.start);
+      const last = fieldEventTime(f('end'), allDay, base?.end ?? base?.start);
+      const end = last && allDay ? addDays(last, 1) : last;
       if (f('summary') === '' && !start && f('location') === '' && f('description') === '') {
         return '';
       }
@@ -435,6 +513,7 @@ export function buildPayload(type: DataType, fields: FieldValues, extras: Extras
         location: f('location'),
         description: f('description'),
         url: base?.url ?? '',
+        recurrence: base?.recurrence ?? '',
       });
     }
     case 'email': {
@@ -468,7 +547,15 @@ export function buildPayload(type: DataType, fields: FieldValues, extras: Extras
         Math.abs(lon) <= 180;
       if (!ok) return '';
       const query = f('query').trim();
-      return encodeGeo({ latitude: lat, longitude: lon, ...(query ? { query } : {}) });
+      // Height and accuracy belong to the point they were measured at.
+      const base = extras?.type === 'location' ? extras.data : undefined;
+      const same = base?.latitude === lat && base.longitude === lon;
+      return encodeGeo({
+        ...(same ? base : {}),
+        latitude: lat,
+        longitude: lon,
+        query,
+      });
     }
     case 'product':
       return f('number').replace(/\s/g, '');
@@ -520,13 +607,7 @@ export function parsePayload(
       const p = parseVCard(payload) ?? parseMecard(payload);
       if (!p) return null;
       const d = p.data;
-      let given = d.givenName;
-      let family = d.familyName;
-      if (!given && !family && d.name) {
-        const parts = d.name.trim().split(/\s+/);
-        family = parts.length > 1 ? parts.pop()! : '';
-        given = parts.join(' ');
-      }
+      const { given, family } = nameFields(d);
       return {
         fields: {
           givenName: given,
@@ -550,9 +631,7 @@ export function parsePayload(
         fields: {
           summary: d.summary,
           location: d.location,
-          allDay: d.start?.allDay ?? false,
-          start: eventTimeField(d.start),
-          end: eventTimeField(d.end),
+          ...eventTimeFields(d),
           description: d.description,
         },
         extras: { type: 'event', data: d },
@@ -586,7 +665,7 @@ export function parsePayload(
           longitude: String(p.data.longitude),
           query: p.data.query ?? '',
         },
-        extras: null,
+        extras: { type: 'location', data: p.data },
       };
     }
     case 'product':

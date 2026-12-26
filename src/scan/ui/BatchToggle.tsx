@@ -5,9 +5,17 @@ import { GlassButton } from '@/ui/GlassButton';
 import { Icon } from '@/ui/Icon';
 import { font } from '@/ui/theme';
 
+import { CONTROL_SIZE } from './ZoomControl';
+
 export function BatchToggle({ on, onPress }: { on: boolean; onPress(): void }) {
   return (
-    <GlassButton capsule accessibilityLabel="Batch" selected={on} onPress={onPress}>
+    <GlassButton
+      capsule
+      accessibilityLabel="Batch"
+      size={CONTROL_SIZE}
+      selected={on}
+      onPress={onPress}
+    >
       <Icon name="stack" size={18} color="#FFFFFF" />
       <Text style={styles.capsuleText}>Batch</Text>
       <View

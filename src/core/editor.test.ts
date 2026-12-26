@@ -358,8 +358,9 @@ describe('the other data types', () => {
       summary: 'Sourdough workshop',
       location: 'Hollow Oak Bakery, 12 Mill Lane',
       allDay: false,
-      start: '2026-12-12 10:00',
-      end: '2026-12-12 13:00',
+      // UTC times show in the device's time, whatever that is where the tests run.
+      start: eventFieldFromDate(new Date('2026-12-12T10:00:00Z'), false),
+      end: eventFieldFromDate(new Date('2026-12-12T13:00:00Z'), false),
       description: 'Bring an apron',
     });
     s = setField(s, 'summary', 'Rye workshop');
@@ -375,9 +376,9 @@ describe('the other data types', () => {
         'END:VEVENT',
       ].join('\r\n')
     );
-    s = setField(s, 'start', '2026-12-13 09:30');
-    expect([s.fields.start, s.fields.end]).toEqual(['2026-12-13 09:30', '2026-12-13 12:30']);
-    expect(s.payload).toContain('DTEND:20261213T123000Z');
+    s = setField(s, 'start', eventFieldFromDate(new Date('2026-12-13T09:30:00Z'), false));
+    expect(s.fields.end).toBe(eventFieldFromDate(new Date('2026-12-13T12:30:00Z'), false));
+    expect(s.payload).toContain('DTSTART:20261213T093000Z\r\nDTEND:20261213T123000Z');
     const allDay = fill(newEditor('event'), {
       summary: 'Market day',
       allDay: true,

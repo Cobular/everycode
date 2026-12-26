@@ -41,7 +41,13 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="(tabs)"
+          // The tabs never show this stack's header, but on iOS a SwiftUI sheet (Scan's result
+          // sheet, @expo/ui) can un-hide it, and its title would default to the route name,
+          // "(tabs)". An empty title keeps that bar blank.
+          options={Platform.OS === 'ios' ? { title: '' } : undefined}
+        />
         <Stack.Screen
           name="settings"
           // iOS: a page sheet. A formSheet sizes its first ScrollView to the whole sheet, ignoring

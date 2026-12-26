@@ -26,12 +26,14 @@ import type { Code } from './model';
  * What the Editor opens, from its route params:
  *
  *   /editor?type=wifi            a new code of a data type (Create → Start with a data type)
+ *   /editor?type=contact&import=<id>  the same, filled from a pending import, once
+ *                                (src/create/pendingImport; without one it opens empty)
  *   /editor?format=ean13         a new code in a format (Create → Start with a format)
  *   /editor?id=<id>              edit a stored code (Detail → Edit)
  *   /editor?id=<id>&copy=1       a new code starting as a copy of a stored one (Duplicate)
  */
 export type EditorRoute =
-  | { kind: 'type'; type: DataType }
+  | { kind: 'type'; type: DataType; importId?: string }
   | { kind: 'format'; format: string }
   | { kind: 'edit'; id: string }
   | { kind: 'duplicate'; id: string }
@@ -55,7 +57,10 @@ export function editorRoute(params: RawParams): EditorRoute {
     return getFormat(format)?.creatable ? { kind: 'format', format } : { kind: 'invalid' };
   }
   const type = one(params.type);
-  if (type && DATA_TYPE_IDS.has(type)) return { kind: 'type', type: type as DataType };
+  if (type && DATA_TYPE_IDS.has(type)) {
+    const importId = one(params.import);
+    return { kind: 'type', type: type as DataType, ...(importId ? { importId } : {}) };
+  }
   return { kind: 'invalid' };
 }
 
@@ -65,10 +70,11 @@ export function editorParams(route: Exclude<EditorRoute, { kind: 'invalid' }>): 
   format?: string;
   id?: string;
   copy?: string;
+  import?: string;
 } {
   switch (route.kind) {
     case 'type':
-      return { type: route.type };
+      return { type: route.type, ...(route.importId ? { import: route.importId } : {}) };
     case 'format':
       return { format: route.format };
     case 'edit':
