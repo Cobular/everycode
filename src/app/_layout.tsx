@@ -37,7 +37,7 @@ function RootStack() {
   const pathname = usePathname();
   // The wide layout keeps its light sidebar under the status bar, even while scanning.
   const wide = useIsWide();
-  const onScan = pathname === '/' && !wide;
+  const onScan = (pathname === '/' && !wide) || pathname === '/shared';
   const onShow = pathname.startsWith('/show/');
   return (
     <>
@@ -62,6 +62,8 @@ function RootStack() {
           options={NATIVE_HEADER ? { ...header, headerShown: true, title: '' } : undefined}
         />
         <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
+        {/* No swipe back: Scan's sheet would be left behind it. Close and swiping the sheet away go back. */}
+        <Stack.Screen name="shared" options={{ gestureEnabled: false }} />
         <Stack.Screen
           name="show/[id]"
           options={{

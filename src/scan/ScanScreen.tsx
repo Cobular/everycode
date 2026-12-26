@@ -32,7 +32,7 @@ import { accent, font, glass, withAlpha } from '@/ui/theme';
 import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
 import { type Corners, containsPoint, expandCorners, type Rect, resultsToBox } from './geometry';
 import { performCardAction } from './performAction';
-import { pickAndDecodeImage, releaseImage } from './pickImage';
+import { decodeSharedImage, pickAndDecodeImage, releaseImage } from './pickImage';
 import { ScannerView } from './ScannerView';
 import {
   createDescriber,
@@ -133,9 +133,14 @@ export interface ScanScreenProps {
     /** Opens a saved code in the detail pane (Details on the card). */
     onOpenCode(id: string): void;
   };
+  /** Images shared into the app, read in the camera's place. One is as from a photo, several a batch. */
+  shared?: {
+    images: readonly OpenedImage[];
+    onClose(): void;
+  };
 }
 
-export function ScanScreen({ embedded }: ScanScreenProps = {}) {
+export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings } = useSettings();
@@ -171,7 +176,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   );
 
   const [session, setSession] = useState<ScanSession>(() =>
-    createSession(settings.startInBatchMode)
+    createSession(shared ? shared.images.length > 1 : settings.startInBatchMode)
   );
   const sessionRef = useRef(session);
   const apply = (next: ScanSession) => {
@@ -194,8 +199,12 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   const [cameraProblem, setCameraProblem] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
-  const [photo, setPhotoState] = useState<Photo | null>(null);
-  const photoRef = useRef<Photo | null>(null);
+  // The first shared image is there from the start, before there is a library to save it to.
+  const [photo, setPhotoState] = useState<Photo | null>(() => {
+    const first = shared?.images[0];
+    return first ? { ...first, source: 'share', codes: null } : null;
+  });
+  const photoRef = useRef(photo);
   const setPhoto = (next: Photo | null) => {
     const previous = photoRef.current;
     if (previous && previous.uri !== next?.uri) releaseImage(previous.uri);
@@ -294,7 +303,8 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     } else go();
   };
 
-  useEffect(() => onLeaving(leave));
+  // Shared images are read on a screen like this one, over the Scan tab.
+  useEffect(() => (focused ? onLeaving(leave) : undefined));
 
   const openDetails = async (code: SeenCode, source: ScanSource) => {
     const id = await ensureSaved(code, source);
@@ -400,6 +410,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     if (current?.uri === image.uri && current.codes === null) setPhoto({ ...current, codes: [] });
   };
 
+  /** Close: shared images go once the sheet has, as the screen it is on does too. */
+  const close = () => (shared ? leave(shared.onClose) : closePhoto());
+
   /** An image read without being opened (one of several pasted at once): its codes, as before. */
   const readImage = (image: DecodedImage, source: ScanSource) => {
     closePhoto();
@@ -408,8 +421,9 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     else showNotice('No code found', false);
   };
 
-  /** Back to the camera. A batch keeps its tray. */
+  /** Back to the camera, or to what the images were shared over. A batch keeps its tray. */
   const closePhoto = () => {
+    if (shared) return shared.onClose();
     if (!photoRef.current) return;
     if (!sessionRef.current.batch) apply(dismissCard(sessionRef.current));
     setPhoto(null);
@@ -433,6 +447,36 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     }
   };
 
+  // Shared images: each is shown and read in turn, once there is a library to save to.
+  const [read, setRead] = useState({ images: 0, empty: 0 });
+  const readShared = async (image: OpenedImage, stopped: () => boolean) => {
+    openPhoto(image, 'share');
+    const results = await decodeSharedImage(image, decodeOptions).catch(() => []);
+    if (stopped()) return;
+    readPhoto({ ...image, results });
+    const empty = photoRef.current?.codes?.length === 0;
+    setRead((r) => ({ images: r.images + 1, empty: r.empty + (empty ? 1 : 0) }));
+  };
+  const readSharedRef = useRef(readShared);
+  useEffect(() => {
+    readSharedRef.current = readShared;
+  });
+  const sharedImages = store && shared?.images;
+  useEffect(() => {
+    if (!sharedImages) return;
+    let stopped = false;
+    void (async () => {
+      for (const image of sharedImages) {
+        if (!stopped) await readSharedRef.current(image, () => stopped);
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [sharedImages]);
+  const sharedCount = shared?.images.length ?? 0;
+  const readingShared = read.images < sharedCount;
+
   const { dragging } = useImagePasteAndDrop({
     onOpened: (image) => openPhoto(image, 'paste'),
     onDecoded: (image, opened) => (opened ? readPhoto(image) : readImage(image, 'paste')),
@@ -440,7 +484,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     options: decodeOptions,
     // In the wide layout the shell takes several images at once, saving every code.
     accepts: embedded ? (count) => count === 1 : undefined,
-    enabled: focused,
+    enabled: focused && !shared,
   });
 
   // The outlines on screen: on the open photo's codes, or on the camera's.
@@ -460,10 +504,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
     if (!settings.saveEveryScan) {
       await saveCodes(
         tray.map((e) => e.code).filter((c) => !savedRef.current[c.key]),
-        'camera'
+        shared ? 'share' : 'camera'
       );
     }
-    apply(finishBatch(sessionRef.current));
+    if (!shared) apply(finishBatch(sessionRef.current));
     // Done ends the batch, and with it a photo that fed it.
     closePhoto();
   };
@@ -480,7 +524,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   /** Long press on the frame: puts the card away, or closes the photo with its card. */
   const putAway = () => {
-    if (photoRef.current) closePhoto();
+    if (shared || photoRef.current) close();
     else apply(dismissCard(sessionRef.current));
   };
 
@@ -501,7 +545,7 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
 
   // Render ------------------------------------------------------------------------------------
 
-  const granted = permission.status === 'granted' && !cameraProblem;
+  const granted = permission.status === 'granted' && !cameraProblem && !shared;
   const cameraActive = focused && appActive && granted && !picking && !photo;
   // Fingers on the frame. Pinch zooms from wherever zoom is now, following the fingers on the UI
   // thread; a tap picks a code or focuses; a long press puts the card away. A second finger ends
@@ -531,15 +575,24 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
   let bottom: ReactNode = null;
   // In place of the card: a short notice, or "No code found" for as long as its photo is open.
   const noticeText =
-    notice && !notice.inCard ? notice.text : photo?.codes?.length === 0 ? 'No code found' : null;
+    notice && !notice.inCard
+      ? notice.text
+      : photo?.codes?.length === 0 && !(sharedCount > 1 && (readingShared || session.tray.length))
+        ? 'No code found'
+        : null;
   let inlineNotice: ReactNode = noticeText ? <NoticeCard text={noticeText} /> : null;
   if (inlineNotice && !inSheet) {
     bottom = inlineNotice;
-  } else if (photo?.codes === null) {
+  } else if (photo?.codes === null || readingShared) {
     bottom = <ReadingCard />;
   } else if (session.batch) {
     if (session.tray.length > 0)
-      bottom = <BatchTray entries={session.tray} onDone={() => void finish()} />;
+      bottom = (
+        <BatchTray
+          entries={session.tray}
+          onDone={() => (shared ? leave(() => void finish()) : void finish())}
+        />
+      );
   } else if (card?.kind === 'single') {
     const code = card.code;
     const actions = cardActions(code.parsed, code.result.text);
@@ -641,7 +694,8 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
           }}
         />
       ) : (
-        !photo && (
+        !photo &&
+        !shared && (
           <PermissionView
             denied={permission.status === 'denied'}
             canOpenSettings={permission.canOpenSettings}
@@ -670,10 +724,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         </>
       )}
 
-      {(granted || photo) && (
+      {(granted || photo || shared) && (
         <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
-          {photo ? (
-            <GlassButton accessibilityLabel="Close photo" onPress={closePhoto}>
+          {photo || shared ? (
+            <GlassButton accessibilityLabel="Close photo" onPress={close}>
               <Icon name="xmark" size={18} color="#FFFFFF" weight={2.2} />
             </GlassButton>
           ) : (
@@ -690,7 +744,17 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
               />
             </GlassButton>
           )}
-          {session.card?.kind === 'multi' && !session.batch ? (
+          {sharedCount > 1 ? (
+            <GlassSurface style={styles.capsule}>
+              <Text style={styles.capsuleText}>
+                {readingShared
+                  ? `${read.images + 1} of ${sharedCount}`
+                  : read.empty && session.tray.length
+                    ? `No code in ${read.empty} of ${sharedCount}`
+                    : `${sharedCount} images`}
+              </Text>
+            </GlassSurface>
+          ) : session.card?.kind === 'multi' && !session.batch ? (
             <GlassSurface style={styles.capsule}>
               <Text style={styles.capsuleText}>{`${session.card.codes.length} codes in view`}</Text>
             </GlassSurface>
@@ -704,13 +768,17 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
               <Icon name="chevron-down" size={14} color="#FFFFFF" weight={2.2} />
             </GlassButton>
           )}
-          <GlassButton
-            accessibilityLabel="Scan from a photo"
-            disabled={picking}
-            onPress={() => void scanPhoto()}
-          >
-            <Icon name="photo" size={18} color="#FFFFFF" />
-          </GlassButton>
+          {shared ? (
+            <View style={styles.noButton} />
+          ) : (
+            <GlassButton
+              accessibilityLabel="Scan from a photo"
+              disabled={picking}
+              onPress={() => void scanPhoto()}
+            >
+              <Icon name="photo" size={18} color="#FFFFFF" />
+            </GlassButton>
+          )}
         </View>
       )}
 
@@ -723,7 +791,10 @@ export function ScanScreen({ embedded }: ScanScreenProps = {}) {
         <View
           style={[
             styles.bottom,
-            { paddingBottom: controlsLift || (embedded ? 16 : BOTTOM_CLEARANCE) },
+            {
+              paddingBottom:
+                controlsLift || (shared ? insets.bottom + 12 : embedded ? 16 : BOTTOM_CLEARANCE),
+            },
           ]}
           pointerEvents="box-none"
           onLayout={(e) => setBottomHeight(e.nativeEvent.layout.height)}
@@ -785,6 +856,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  noButton: { width: glass.topBarButton },
   capsule: { height: glass.topBarButton, paddingHorizontal: 14 },
   capsuleText: { ...font('subheadline', 'emphasized'), color: '#FFFFFF' },
   bottomArea: { justifyContent: 'flex-end' },

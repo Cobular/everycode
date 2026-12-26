@@ -44,6 +44,14 @@ class ZxingModule : Module() {
       ZxingNative.zxingVersion()
     }
 
+    AsyncFunction("imageSize") { uri: String ->
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      runCatching { open(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw ImageLoadException(uri)
+      val size = listOf(bounds.outWidth, bounds.outHeight)
+      if (orientation(uri) >= ExifInterface.ORIENTATION_TRANSPOSE) size.reversed() else size
+    }
+
     AsyncFunction("decodeImage") { uri: String, options: DecodeOptionsRecord ->
       val bitmap = loadBitmap(uri) ?: throw ImageLoadException(uri)
       val width = bitmap.width
@@ -79,14 +87,16 @@ class ZxingModule : Module() {
     }
   }
 
+  private fun orientation(uri: String): Int =
+    runCatching {
+      open(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
   /** Decodes the image at full size with its EXIF orientation applied. */
   private fun loadBitmap(uri: String): Bitmap? {
     val bitmap = runCatching { open(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return null
-    val orientation = runCatching {
-      open(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
-    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
     val matrix = Matrix()
-    when (orientation) {
+    when (orientation(uri)) {
       ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
       ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
       ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)

@@ -428,6 +428,10 @@ in order:
   - Nothing to open is a notice over the current screen, or over Scan when the share started the
     app: "Nothing to open", "Can’t read that file", "No events in that file", "Too long for a
     code". A file that takes a moment to come says "Opening…".
+  - **Images** are scanned instead, as from a photo and with the source `share`, on a screen of
+    their own over whatever was open. Close, Done or swiping the sheet away goes back there.
+    Several images are a batch: each shows as it is read, counted at the top ("2 of 5"), then the
+    tray lists every code; "No code in 2 of 5" says how many had none.
 - **Auto-save.** Every scan saves to the library (a setting can turn this off).
 - **Merge repeats.** Rescanning a code that is already in the library adds a row to its
   scan history and bumps its counter instead of creating a new entry. "Same code" means

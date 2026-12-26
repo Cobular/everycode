@@ -5,7 +5,7 @@ import type { DecodeOptions, ScanResult } from '@/core/scan-result';
 import { scanResult, WIFI_SCAN } from '@/core/test-fixtures';
 
 import type { Size } from '../geometry';
-import { ScanScreen } from '../ScanScreen';
+import { ScanScreen, type ScanScreenProps } from '../ScanScreen';
 import type { CodeInView, DecodedImage, OpenedImage, Point, ScannerViewProps } from '../types';
 import type { ImagePasteAndDropOptions } from '../useImagePasteAndDrop';
 import type { OutlineItem } from '../ui/Outlines';
@@ -61,6 +61,7 @@ type Pick = (
 ) => Promise<DecodedImage | null>;
 
 const mockPick = jest.fn<ReturnType<Pick>, Parameters<Pick>>();
+const mockDecodeShared = jest.fn<Promise<ScanResult[]>, [OpenedImage]>();
 const mockStore = {
   insertScan: jest.fn(async () => ({ code: { id: 'c0de' } })),
   rename: jest.fn(),
@@ -119,6 +120,7 @@ jest.mock('../useCameraPermission', () => ({
 }));
 jest.mock('../pickImage', () => ({
   pickAndDecodeImage: (...args: Parameters<Pick>) => mockPick(...args),
+  decodeSharedImage: (image: OpenedImage) => mockDecodeShared(image),
   releaseImage: jest.fn(),
 }));
 jest.mock('../useScanFeedback', () => ({ useScanFeedback: () => () => {} }));
@@ -217,15 +219,16 @@ async function layOutPhoto(root: ReturnType<typeof createRoot>, uri = SHOT.uri) 
 const tapFrame = (at: Point) => act(async () => mockGestures.tap.onActivate!(at));
 
 const roots: ReturnType<typeof createRoot>[] = [];
-async function render() {
+async function render(props?: ScanScreenProps) {
   const root = createRoot();
   roots.push(root);
-  await act(async () => root.render(<ScanScreen />));
+  await act(async () => root.render(<ScanScreen {...props} />));
   return root;
 }
 
 beforeEach(() => {
   mockPick.mockReset();
+  mockDecodeShared.mockReset();
   mockFocusAt.mockReset();
   mockStore.insertScan.mockClear();
   mockSheet.open = [];
@@ -425,5 +428,72 @@ describe('Zoom and focus on the frame', () => {
     expect(mockCamera.zoom!.get()).toBeCloseTo(5);
     onUpdate!({ scaleChange: 0.01 });
     expect(mockCamera.zoom!.get()).toBeCloseTo(0.5);
+  });
+});
+
+describe('Images shared into the app', () => {
+  const TICKET = { uri: 'file:///cache/everycode-shared-2', width: 1080, height: 2340 };
+  const shared = (...images: OpenedImage[]) => ({ images, onClose: jest.fn() });
+
+  it('reads one as from a photo, without the camera, and closes', async () => {
+    mockCamera.active = undefined;
+    mockDecodeShared.mockResolvedValueOnce([WIFI_IN_SHOT]);
+    const images = shared(SHOT);
+    const root = await render({ shared: images });
+    expect(photoOnScreen(root)).toBeDefined();
+    expect(mockCamera.active).toBeUndefined();
+    expect(showsText(root, 'Hollow Oak Guest')).toBe(true);
+    expect(mockStore.insertScan).toHaveBeenCalledWith(
+      { result: WIFI_IN_SHOT, source: 'share' },
+      { merge: true }
+    );
+    // The sheet goes first, then the screen under it.
+    await press(root, 'Close photo');
+    expect(mockSheet.open.at(-1)).toBe(false);
+    expect(images.onClose).not.toHaveBeenCalled();
+    await act(async () => mockSheet.onDismiss!());
+    expect(images.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when the sheet is swiped away, with or without a code', async () => {
+    for (const results of [[WIFI_IN_SHOT], []]) {
+      mockDecodeShared.mockResolvedValueOnce(results);
+      const images = shared(SHOT);
+      const root = await render({ shared: images });
+      expect(showsText(root, 'No code found')).toBe(results.length === 0);
+      await act(async () => mockSheet.onDismiss!());
+      expect(images.onClose).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('reads several in turn, then lists every code', async () => {
+    let readFirst!: (results: ScanResult[]) => void;
+    mockDecodeShared
+      .mockImplementationOnce(() => new Promise((resolve) => (readFirst = resolve)))
+      .mockResolvedValueOnce([LINK_SCAN])
+      .mockRejectedValueOnce(new Error('Could not read an image'));
+    const images = shared(SHOT, TICKET, { ...TICKET, uri: 'file:///cache/everycode-shared-3' });
+    const root = await render({ shared: images });
+    expect(showsText(root, '1 of 3')).toBe(true);
+    expect(root.container.queryAll((i) => i.type === 'ActivityIndicator')).toHaveLength(1);
+
+    await act(async () => readFirst([WIFI_IN_SHOT]));
+    expect(showsText(root, 'No code in 1 of 3')).toBe(true);
+    expect(showsText(root, 'Batch · 2 codes')).toBe(true);
+    expect(mockStore.insertScan).toHaveBeenCalledTimes(2);
+
+    const [done] = root.container.queryAll((i) => i.children.includes('Done'));
+    const { onPress, onClick } = pressable(done!).props;
+    await act(async () => (onPress ?? onClick)());
+    await act(async () => mockSheet.onDismiss!());
+    expect(images.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('says "No code found" when none of several has one', async () => {
+    mockDecodeShared.mockResolvedValue([]);
+    const root = await render({ shared: shared(SHOT, TICKET) });
+    expect(showsText(root, 'No code found')).toBe(true);
+    expect(showsText(root, '2 images')).toBe(true);
+    expect(mockStore.insertScan).not.toHaveBeenCalled();
   });
 });
