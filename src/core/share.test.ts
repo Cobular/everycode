@@ -72,6 +72,16 @@ it('passes over what cannot be read for what can', () => {
   expect(opened(ics('BEGIN:VCALENDAR\r\nEND:VCALENDAR'), card(IOS_CONTACT)).type).toBe('contact');
 });
 
+it('takes a page’s link over its title', () => {
+  const page = { text: 'https://hollowoak.example/menu', mimeType: 'text/html' };
+  for (const items of [
+    [text('Menu – Hollow Oak Bakery'), page],
+    [page, text('Menu')],
+  ]) {
+    expect(readShared(items)).toMatchObject({ target: { type: 'link', text: page.text } });
+  }
+});
+
 it('says why there is nothing to open', () => {
   const why = (...items: SharedItem[]) => {
     const shared = readShared(items);

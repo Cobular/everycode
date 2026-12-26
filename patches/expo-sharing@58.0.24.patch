@@ -1,0 +1,89 @@
+diff --git a/plugin/build/ios/createInfoPlistFile.js b/plugin/build/ios/createInfoPlistFile.js
+index 30db9ef48746876a9fdd0801f2138d760ed92091..8ea5b1d5eec490e1a1dbe6828c2f41fc42915d3c 100644
+--- a/plugin/build/ios/createInfoPlistFile.js
++++ b/plugin/build/ios/createInfoPlistFile.js
+@@ -34,7 +34,7 @@ function _interop_require_default(obj) {
+         default: obj
+     };
+ }
+-function createInfoPlistFile(targetDirectory, appGroupId, urlScheme, activationRule) {
++function createInfoPlistFile(targetDirectory, appGroupId, urlScheme, activationRule, displayName) {
+     const infoPlistPath = _path().default.join(targetDirectory, 'Info.plist');
+     let activationRuleValue;
+     if (typeof activationRule === 'string') {
+@@ -68,7 +68,8 @@ function createInfoPlistFile(targetDirectory, appGroupId, urlScheme, activationR
+         AppGroupId: appGroupId,
+         MainTargetUrlScheme: urlScheme,
+         CFBundleDevelopmentRegion: '$(DEVELOPMENT_LANGUAGE)',
+-        CFBundleDisplayName: '$(PRODUCT_NAME)',
++        // The name in the share sheet
++        CFBundleDisplayName: displayName ?? '$(PRODUCT_NAME)',
+         CFBundleExecutable: '$(EXECUTABLE_NAME)',
+         CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
+         CFBundleInfoDictionaryVersion: '6.0',
+diff --git a/plugin/build/ios/setupShareExtensionFiles.js b/plugin/build/ios/setupShareExtensionFiles.js
+index d9e45c53b9e20fd8a848d2661668a803e1fa07f7..7043e7fe582d6c5c4446ce67cdf5a2d0242b1365 100644
+--- a/plugin/build/ios/setupShareExtensionFiles.js
++++ b/plugin/build/ios/setupShareExtensionFiles.js
+@@ -87,7 +87,7 @@ function _interop_require_wildcard(obj, nodeInterop) {
+     }
+     return newObj;
+ }
+-function setupShareExtensionFiles(targetPath, extensionTargetName, appGroupId, urlScheme, activationRule) {
++function setupShareExtensionFiles(targetPath, extensionTargetName, appGroupId, urlScheme, activationRule, displayName) {
+     const templateFilesPath = (0, _utils.getTemplateFilesPath)('ios');
+     const sharedDirectoryPath = (0, _utils.getSharedFilesPath)();
+     if (!_fs().default.existsSync(targetPath)) {
+@@ -102,7 +102,7 @@ function setupShareExtensionFiles(targetPath, extensionTargetName, appGroupId, u
+         });
+     }
+     (0, _createEntitlements.createEntitlementsFile)(targetPath, extensionTargetName, appGroupId);
+-    (0, _createInfoPlistFile.default)(targetPath, appGroupId, urlScheme, activationRule);
++    (0, _createInfoPlistFile.default)(targetPath, appGroupId, urlScheme, activationRule, displayName);
+     const extensionTargetFiles = parseDirectoryFiles(templateFilesPath);
+     const sharedFiles = parseDirectoryFiles(sharedDirectoryPath);
+     const shareExtensionFiles = {
+diff --git a/plugin/build/ios/withShareExtensionFiles.js b/plugin/build/ios/withShareExtensionFiles.js
+index 0df7f4fde27d4087d87291e6a2ec9b49632ec6a2..7beab5fb55797025c3770cd406cd249009d5c63e 100644
+--- a/plugin/build/ios/withShareExtensionFiles.js
++++ b/plugin/build/ios/withShareExtensionFiles.js
+@@ -33,7 +33,7 @@ const withShareExtensionFiles = (config, { targetName, appGroupId, urlScheme, ac
+         async (config)=>{
+             const { platformProjectRoot } = config.modRequest;
+             const targetPath = _path().default.join(platformProjectRoot, targetName);
+-            const files = (0, _setupShareExtensionFiles.setupShareExtensionFiles)(targetPath, targetName, appGroupId, urlScheme, activationRule);
++            const files = (0, _setupShareExtensionFiles.setupShareExtensionFiles)(targetPath, targetName, appGroupId, urlScheme, activationRule, config.name);
+             onFilesWritten(files);
+             return config;
+         }
+diff --git a/plugin/template-files/ios/ShareIntoViewController.swift b/plugin/template-files/ios/ShareIntoViewController.swift
+index b17d5849fe3a013ef15398b348d1fafc381d7d69..c4d347a8a7b2ad37f28a08f5dc3af980d74b1175 100644
+--- a/plugin/template-files/ios/ShareIntoViewController.swift
++++ b/plugin/template-files/ios/ShareIntoViewController.swift
+@@ -110,6 +110,11 @@ class ShareIntoViewController: SLComposeServiceViewController {
+       return await handleFile(provider, type: .image, utType: .image)
+     }
+ 
++    // Contacts and events arrive as Data or as a file. Both types conform to text, which only takes a String.
++    for type in [UTType.vCard, UTType.calendarEvent] where provider.hasItemConformingToTypeIdentifier(type.identifier) {
++      return await handleFile(provider, type: .file, utType: type)
++    }
++
+     if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) ||
+     provider.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) {
+       return await handleFile(provider, type: .file, utType: .data)
+@@ -127,7 +132,13 @@ class ShareIntoViewController: SLComposeServiceViewController {
+   private func handleText(_ provider: NSItemProvider) async -> SharePayload? {
+     return await withCheckedContinuation { continuation in
+       provider.loadItem(forTypeIdentifier: UTType.text.identifier, options: nil) { item, _ in
+-        guard let text = item as? String else {
++        if let url = item as? URL {
++          continuation.resume(returning: self.copyAndProcessFile(url: url, type: .file))
++          return
++        }
++
++        let data = (item as? Data).flatMap { String(data: $0, encoding: .utf8) }
++        guard let text = item as? String ?? (item as? NSAttributedString)?.string ?? data else {
+           continuation.resume(returning: nil)
+           return
+         }

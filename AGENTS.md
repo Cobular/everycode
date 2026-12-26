@@ -16,7 +16,8 @@ decisions or hardware) and `later` (after v1).
 - **Stack:** Expo (SDK 58 line, matching `../streetCryptid`), expo-router, TypeScript
   strict, Hermes. React Native for every screen; the only native code is the zxing
   module (`modules/zxing`), the Wi-Fi join module (`modules/wifi`), the contact picker
-  (`modules/contact-picker`) and what `plugins/withSharedIntents.js` adds to MainActivity.
+  (`modules/contact-picker`), what `plugins/withSharedIntents.js` adds to MainActivity, and
+  expo-sharing's iOS share extension, with fixes in `patches/`.
 - **Layout:**
   - `src/app/`: expo-router routes
   - `src/core/`: pure TypeScript library, with no React and no Expo imports
