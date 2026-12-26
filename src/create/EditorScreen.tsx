@@ -860,10 +860,11 @@ const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
   grow: { flexGrow: 1 },
   value: { flex: 1, textAlign: 'right' },
-  // 44 to touch (48 on Android), and the drawing ends where the row's other values do.
+  // 44 to touch (48 on Android), more for a ± in large text; the drawing ends where the row's
+  // other values do.
   trailing: {
-    width: TOUCH,
-    height: TOUCH,
+    minWidth: TOUCH,
+    minHeight: TOUCH,
     marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
