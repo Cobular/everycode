@@ -21,6 +21,8 @@ export async function addEvent(text: string): Promise<ActionResult> {
     return await present();
   } catch {
     if (Platform.OS !== 'ios') return { kind: 'unsupported' };
+    // iOS 17's editor needs no access, and asking here would ask to read every calendar.
+    if (parseInt(String(Platform.Version), 10) >= 17) return { kind: 'cancelled' };
   }
   try {
     const { granted } = await requestCalendarPermissionsAsync();

@@ -24,6 +24,7 @@ export type IconName =
   | 'message'
   | 'pin'
   | 'text'
+  | 'file'
   | 'barcode'
   | 'box'
   | 'plane'
@@ -72,6 +73,7 @@ const SF: Record<IconName, SFSymbol> = {
   message: 'message',
   pin: 'mappin.and.ellipse',
   text: 'text.alignleft',
+  file: 'doc',
   barcode: 'barcode',
   box: 'shippingbox',
   plane: 'airplane',
@@ -123,6 +125,7 @@ export const MD: Record<IconName, AndroidSymbol> = {
   message: 'chat_bubble',
   pin: 'location_on',
   text: 'notes',
+  file: 'description',
   barcode: 'barcode',
   box: 'package_2',
   plane: 'flight',
@@ -253,6 +256,13 @@ function Outline({ name, color }: { name: IconName; color: string }) {
       );
     case 'text':
       return <Path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h10" />;
+    case 'file':
+      return (
+        <>
+          <Path d="M13.5 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8.5z" />
+          <Path d="M13.5 3v5.5H19" />
+        </>
+      );
     case 'barcode':
       return <Path d="M4 5v14M7 5v14M10.5 5v14M13 5v14M17 5v14M20 5v14" />;
     case 'box':
