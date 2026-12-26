@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
+import { settingsPresentation } from '@/settings/presentation';
 import { SettingsProvider } from '@/settings/SettingsProvider';
 import { DialogHost } from '@/ui/DialogHost';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
@@ -48,21 +49,7 @@ function RootStack() {
           // "(tabs)". An empty title keeps that bar blank.
           options={Platform.OS === 'ios' ? { title: '' } : undefined}
         />
-        <Stack.Screen
-          name="settings"
-          // iOS: a page sheet. A formSheet sizes its first ScrollView to the whole sheet, ignoring
-          // the nested stack's header, so the bottom of Settings could not be scrolled into view.
-          options={
-            Platform.OS === 'ios'
-              ? { presentation: 'modal' }
-              : {
-                  presentation: 'formSheet',
-                  sheetAllowedDetents: [1],
-                  sheetGrabberVisible: true,
-                  sheetCornerRadius: 34,
-                }
-          }
-        />
+        <Stack.Screen name="settings" options={settingsPresentation(Platform.OS)} />
         <Stack.Screen
           name="code/[id]"
           // The header is part of the screen from its first frame, not added once Detail renders.

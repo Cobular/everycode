@@ -23,6 +23,8 @@ export interface CodeImageProps {
   bytes?: Uint8Array | null;
   /** Error correction, size, colours, quiet zone. Codes are always drawn dark on light. */
   options?: RenderOptions | null;
+  /** Redraws a scan: draw the data even where it breaks the format's own rules. */
+  scanned?: boolean;
   /** Tile width. Alone, the tile takes the symbol's aspect ratio (1D codes fill the width). */
   width?: number;
   /** Tile height. With `width`, the symbol is contained and centred in the tile. */
@@ -42,7 +44,10 @@ export interface CodeImageProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export type StoredCodeImageProps = Omit<CodeImageProps, 'format' | 'text' | 'bytes' | 'options'> & {
+export type StoredCodeImageProps = Omit<
+  CodeImageProps,
+  'format' | 'text' | 'bytes' | 'options' | 'scanned'
+> & {
   code: Pick<Code, 'kind' | 'format' | 'text' | 'bytes' | 'contentType' | 'renderOptions'>;
   /** Overrides the code's own render options (e.g. no quiet zone in a thumbnail). */
   options?: RenderOptions | null;
@@ -78,12 +83,12 @@ export function useCodeRender(props: CodeImageProps): {
   box: CodeBox;
   label: string;
 } {
-  const { format, text, bytes, options, width, height, padding = 0, lazy = false } = props;
+  const { format, text, bytes, options, scanned, width, height, padding = 0, lazy = false } = props;
   const optionsKey = JSON.stringify(options ?? null);
   const input = useMemo<RenderInput>(
-    () => ({ format, text, bytes, options }),
+    () => ({ format, text, bytes, options, scanned }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [format, text, bytes, optionsKey]
+    [format, text, bytes, optionsKey, scanned]
   );
   const [drawn, setDrawn] = useState<{ input: RenderInput; result: RenderResult } | null>(null);
   const ready = useMemo(

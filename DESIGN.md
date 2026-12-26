@@ -43,8 +43,8 @@ native header.
 - **Wide** (iPad landscape, browsers 1024 px and wider): three panes. A sidebar with
   Scan, Library, Create, filters with counts and Settings; then the library list; then
   the detail of the selected code. Narrower windows use the phone layout.
-- **Settings** opens as a sheet from a gear button in Library's toolbar (the sidebar on
-  wide layouts).
+- **Settings** opens from a gear button in Library's toolbar (the sidebar on wide
+  layouts): a sheet on iOS and web, a full screen with a back arrow on Android.
 - **Show code** is a full-screen modal over everything.
 
 ## Visual system
@@ -138,7 +138,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 
 ## Dark mode
 
-- Follows the system setting, with an override in Settings (System, Light, Dark).
+- Follows the system setting, with an override in Settings (System, Light, Dark). The override
+  covers what the system draws for the app too, such as Android's dialogs.
 - Codes always sit on a white tile, because scanners need dark bars on a light
   background. A code is never inverted or recoloured by the theme.
 - Show code stays white in dark mode for the same reason.
@@ -342,10 +343,11 @@ in order:
   Pharma & health.
 - Each row says "Scan & create" or "Create only" in its secondary text.
 
-### Settings (sheet)
+### Settings
 
-- Native header with a Done button, over the platform's own grouped list (a SwiftUI Form on
-  iOS, a Material 3 Expressive list on Android) with native switches and pickers.
+- Native header, with a Done button where Settings is a sheet, over the platform's own grouped
+  list (a SwiftUI Form on iOS, a Material 3 Expressive list on Android) with native switches
+  and pickers. On Android the list takes the app's own colours, so it matches the other lists.
 - **Scanning:**
   - Save every scan
   - Merge repeat scans
@@ -358,7 +360,7 @@ in order:
   its natural format (Wi-Fi and links as QR, product numbers as EAN-13), then
   remembers the last format picked for that type.
 - **Appearance:** Theme (System / Light / Dark), a native menu picker.
-- **Privacy:** Lock library with Face ID, with the footer "Everything stays on this
+- **Privacy:** Lock library with Face ID ("with screen lock" on Android), with the footer "Everything stays on this
   device. No account, no analytics, no network calls."
 - **Library:** Export library…, Import…, Delete all codes… (destructive).
 - **About:** Version, Supported formats, Open-source licences, Source code
