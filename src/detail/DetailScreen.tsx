@@ -50,6 +50,7 @@ import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { TopBarButton } from '@/ui/TopBarButton';
 import { Txt } from '@/ui/Txt';
+import { fitText } from '@/ui/fitText';
 import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
 
 import { hasMainAction, runMainAction } from './mainAction';
@@ -97,7 +98,7 @@ export interface DetailScreenProps {
 export function DetailScreen({ id, embedded }: DetailScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const { colors } = useTheme();
   const headerOptions = useNativeHeaderOptions();
   const icons = useToolbarIcons(
@@ -567,7 +568,12 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
               placeholder="Add a note"
               placeholderTextColor={colors.secondaryText}
               multiline
-              style={[typography.body, styles.notes, { color: colors.text }]}
+              style={[
+                typography.body,
+                styles.notes,
+                fitText(76, fontScale),
+                { color: colors.text },
+              ]}
             />
           </GroupedSection>
         )}

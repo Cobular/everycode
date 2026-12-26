@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 
 import { Button } from '@/ui/Button';
+import { fitText } from '@/ui/fitText';
 import { font, monoFontFamily, spacing, typography, useTheme } from '@/ui/theme';
 import { Txt } from '@/ui/Txt';
 
@@ -140,6 +141,7 @@ export function TextFieldRow({
               styles.input,
               beside && styles.flex,
               input.multiline ? styles.multiline : styles.singleLine,
+              fitText(input.multiline ? 44 : 24, fontScale),
               NO_OUTLINE,
               { color: colors.text },
             ]}
