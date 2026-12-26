@@ -64,10 +64,10 @@ describe('calendar access', () => {
   });
 });
 
-it('gives each event its calendar’s colour and leaves out cancelled ones', async () => {
-  const { deviceEvents } = load('android');
-  mockExpo.getCalendars.mockResolvedValue([{ id: '3', title: 'Work', color: '#0B8043' }]);
+describe('reading the calendars', () => {
+  const now = new Date('2026-12-25T18:00:00Z');
   const event = {
+    id: '7',
     calendarId: '3',
     title: 'Review',
     startDate: '2026-12-28T18:00:00.000Z',
@@ -76,14 +76,49 @@ it('gives each event its calendar’s colour and leaves out cancelled ones', asy
     timeZone: 'America/Los_Angeles',
     status: 'confirmed',
   };
-  mockExpo.listEvents.mockResolvedValue([event, { ...event, status: 'canceled' }]);
-  const now = new Date('2026-12-25T18:00:00Z');
-  expect(await deviceEvents(now)).toEqual([
-    expect.objectContaining({ title: 'Review', calendar: 'Work', color: '#0B8043' }),
-  ]);
-  const [ids, from, to] = mockExpo.listEvents.mock.calls[0];
-  expect(ids).toEqual(['3']);
-  expect((to - from) / 86_400_000).toBeCloseTo(396, 0);
-  mockExpo.getCalendars.mockResolvedValue([]);
-  expect(await deviceEvents(now)).toEqual([]);
+  const titles = (show: jest.Mock) =>
+    show.mock.calls.map(([events]) => (events as { title: string }[]).map((e) => e.title));
+
+  beforeEach(() =>
+    mockExpo.getCalendars.mockResolvedValue([{ id: '3', title: 'Work', color: '#0B8043' }])
+  );
+
+  it('shows the coming month first, and each event once', async () => {
+    const { readDeviceEvents } = load('android');
+    const trip = { ...event, id: '8', title: 'Trip', startDate: '2026-12-20T18:00:00.000Z' };
+    const weekly = { ...event, startDate: '2027-02-01T18:00:00.000Z' };
+    mockExpo.listEvents
+      .mockResolvedValueOnce([trip, event, { ...event, id: '9', status: 'canceled' }])
+      .mockResolvedValueOnce([trip])
+      .mockResolvedValueOnce([weekly]);
+    const show = jest.fn();
+    await readDeviceEvents(now, new AbortController().signal, show);
+    expect(titles(show)).toEqual([
+      ['Trip', 'Review'],
+      ['Trip', 'Review'],
+      ['Trip', 'Review', 'Review'],
+    ]);
+    expect(show.mock.calls[0][0][1]).toMatchObject({ calendar: 'Work', color: '#0B8043' });
+    expect(mockExpo.listEvents.mock.calls.every(([ids]) => ids[0] === '3')).toBe(true);
+  });
+
+  it('stops once the sheet has closed', async () => {
+    const { readDeviceEvents } = load('android');
+    const reading = new AbortController();
+    mockExpo.listEvents.mockImplementation(async () => {
+      reading.abort();
+      return [event];
+    });
+    const show = jest.fn();
+    await readDeviceEvents(now, reading.signal, show);
+    expect(show).not.toHaveBeenCalled();
+    expect(mockExpo.listEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing when there are no calendars', async () => {
+    const { readDeviceEvents } = load('ios');
+    mockExpo.getCalendars.mockResolvedValue([]);
+    await readDeviceEvents(now, new AbortController().signal, jest.fn());
+    expect(mockExpo.listEvents).not.toHaveBeenCalled();
+  });
 });

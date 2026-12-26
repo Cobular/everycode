@@ -76,7 +76,8 @@ jest.mock('./deviceCalendar', () => ({
   HAS_CALENDARS: true,
   calendarAccess: { status: () => mockCalendar.status() },
   requestCalendarAccess: () => mockCalendar.request(),
-  deviceEvents: () => mockCalendar.events(),
+  readDeviceEvents: async (_now: Date, _signal: AbortSignal, show: (e: unknown) => void) =>
+    show(await mockCalendar.events()),
 }));
 const mockCalendar = { status: jest.fn(), request: jest.fn(), events: jest.fn() };
 const mockPickFile = jest.fn();

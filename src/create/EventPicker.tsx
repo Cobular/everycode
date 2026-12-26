@@ -30,7 +30,7 @@ import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
 
 import { BarButton, type Choice, Segmented } from './controls';
-import { deviceEvents } from './deviceCalendar';
+import { readDeviceEvents } from './deviceCalendar';
 import { useActiveEditorSession } from './EditorSession';
 import { pickEventFile } from './eventFile';
 import { heldFileEvents } from './heldEvents';
@@ -56,20 +56,19 @@ export function EventPicker({ fromFile }: { fromFile: boolean }) {
   const [query, setQuery] = useState('');
   const [show, setShow] = useState<Show>('upcoming');
   const [file, setFile] = useState(() => (fromFile ? heldFileEvents() : null));
-  /** Null until the calendars have been read. */
-  const [device, setDevice] = useState<readonly EventChoice[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [device, setDevice] = useState<readonly EventChoice[]>([]);
+  const [status, setStatus] = useState<'reading' | 'read' | 'failed'>(
+    fromFile ? 'read' : 'reading'
+  );
 
   useEffect(() => {
     if (fromFile) return;
-    let cancelled = false;
-    deviceEvents(now).then(
-      (events) => !cancelled && setDevice(events),
-      () => !cancelled && setFailed(true)
-    );
-    return () => {
-      cancelled = true;
+    const reading = new AbortController();
+    const settle = (as: 'read' | 'failed') => () => {
+      if (!reading.signal.aborted) setStatus(as);
     };
+    readDeviceEvents(now, reading.signal, setDevice).then(settle('read'), settle('failed'));
+    return () => reading.abort();
   }, [fromFile, now]);
 
   // A second tap as the sheet closes would go back again, out of the Editor.
@@ -95,7 +94,6 @@ export function EventPicker({ fromFile }: { fromFile: boolean }) {
   const searching = query.trim() !== '';
   const choices = file ?? device;
   const sections = useMemo(() => {
-    if (!choices) return [];
     const found = searching ? choices.filter((c) => matchesEvent(c, query)) : choices;
     if (file) return eventSections(found, 'all', now);
     // A search looks through both, what is coming first.
@@ -106,7 +104,7 @@ export function EventPicker({ fromFile }: { fromFile: boolean }) {
 
   const header =
     file || searching ? null : (
-      <View style={styles.header}>
+      <View>
         <GroupedSection>
           <PickerRow icon="file" label="Choose an .ics file" {...picker} />
         </GroupedSection>
@@ -173,9 +171,13 @@ export function EventPicker({ fromFile }: { fromFile: boolean }) {
           />
         )}
         ListEmptyComponent={
-          choices || failed ? (
+          file || status !== 'reading' ? (
             <Txt color={colors.secondaryText} style={styles.empty}>
-              {failed ? 'Can’t read your calendars' : searching ? 'No matches' : 'No events'}
+              {status === 'failed'
+                ? 'Can’t read your calendars'
+                : searching
+                  ? 'No matches'
+                  : 'No events'}
             </Txt>
           ) : (
             <ActivityIndicator
@@ -273,7 +275,6 @@ const styles = StyleSheet.create({
   barSide: { flex: 1, alignItems: 'flex-start' },
   // As wide as the Editor's form.
   list: { width: '100%', maxWidth: 680, alignSelf: 'center' },
-  header: { paddingTop: 8 },
   switch: { marginHorizontal: spacing.screenMargin, marginTop: 16 },
   sectionHeader: { paddingTop: 22 },
   empty: { textAlign: 'center', marginTop: 40, marginHorizontal: spacing.screenMargin },

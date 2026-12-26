@@ -9,7 +9,7 @@ import {
 } from 'expo-calendar';
 import { PermissionsAndroid, Platform } from 'react-native';
 
-import { deviceEventChoice, type EventChoice, eventRange } from '@/core';
+import { deviceEventChoice, type EventChoice, eventRanges } from '@/core';
 
 import type { PickerAccess } from './usePicker';
 
@@ -44,19 +44,35 @@ export async function requestCalendarAccess(): Promise<boolean> {
   return answer === PermissionsAndroid.RESULTS.GRANTED;
 }
 
-/** Every event in the calendars the person has turned on, one for each time it repeats. */
-export async function deviceEvents(now: Date): Promise<EventChoice[]> {
+/**
+ * Every event in the calendars the person has turned on, one for each time it repeats. `show` gets
+ * what has been read so far: a busy year takes Android seconds, so the coming month is first.
+ */
+export async function readDeviceEvents(
+  now: Date,
+  signal: AbortSignal,
+  show: (events: EventChoice[]) => void
+): Promise<void> {
   const calendars = new Map((await getCalendars(EntityTypes.EVENT)).map((c) => [c.id, c]));
-  if (calendars.size === 0) return [];
-  const { from, to } = eventRange(now);
-  const events = await listEvents([...calendars.keys()], from, to);
-  return events.flatMap((event, i) => {
-    if (event.status === 'canceled') return [];
-    const calendar = calendars.get(event.calendarId);
-    return deviceEventChoice(event, ANDROID ? 'android' : 'ios', {
-      key: String(i),
-      color: calendar?.color,
-      calendar: calendar?.title,
-    });
-  });
+  // With no calendars named, expo-calendar would look in all of them.
+  if (calendars.size === 0) return;
+  // By event and start: one that runs over the edge of a range is in both.
+  const read = new Map<string, EventChoice>();
+  for (const { from, to } of eventRanges(now)) {
+    if (signal.aborted) return;
+    for (const event of await listEvents([...calendars.keys()], from, to)) {
+      const key = `${event.id} ${String(event.startDate)}`;
+      if (event.status === 'canceled' || read.has(key)) continue;
+      const calendar = calendars.get(event.calendarId);
+      read.set(
+        key,
+        deviceEventChoice(event, ANDROID ? 'android' : 'ios', {
+          key,
+          color: calendar?.color,
+          calendar: calendar?.title,
+        })
+      );
+    }
+    if (!signal.aborted) show([...read.values()]);
+  }
 }

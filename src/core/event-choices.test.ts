@@ -4,7 +4,7 @@ import {
   deviceEventChoice,
   deviceEventData,
   eventChoiceTime,
-  eventRange,
+  eventRanges,
   eventSections,
   fileEventChoices,
   matchesEvent,
@@ -241,10 +241,13 @@ describe('the list', () => {
     ]);
   });
 
-  it('covers 30 days back to a year ahead', () => {
-    const { from, to } = eventRange(NOW);
-    expect(from).toEqual(new Date(2026, 10, 25));
-    expect(to).toEqual(new Date(2027, 11, 26));
+  it('covers 30 days back to a year ahead, the coming month first', () => {
+    const [today, month] = [new Date(2026, 11, 25), new Date(2027, 0, 25)];
+    expect(eventRanges(NOW)).toEqual([
+      { from: today, to: month },
+      { from: new Date(2026, 10, 25), to: today },
+      { from: month, to: new Date(2027, 11, 26) },
+    ]);
   });
 
   it('says when, on the device’s clock', () => {

@@ -206,11 +206,18 @@ export function fileEventChoices(text: string): EventChoice[] {
 
 // The list ------------------------------------------------------------------------------------
 
-/** How far the list reaches: 30 days back, and a year ahead. */
-export function eventRange(now: Date): { from: Date; to: Date } {
+/**
+ * How far the list reaches, 30 days back and a year ahead, in the order to read it: what people
+ * are most likely to want first.
+ */
+export function eventRanges(now: Date): { from: Date; to: Date }[] {
   const day = (offset: number) =>
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  return { from: day(-30), to: day(366) };
+  return [
+    { from: day(0), to: day(31) },
+    { from: day(-30), to: day(0) },
+    { from: day(31), to: day(366) },
+  ];
 }
 
 export interface EventSection {
