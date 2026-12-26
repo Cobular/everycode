@@ -102,7 +102,8 @@ radius, cards 16 from the screen edge, rows 52 tall with text 20 in, and hairlin
 20 at both ends. Android is Material 3 Expressive's segmented list: each row is its own
 surface, 2 apart, with 4 inner corners and 20 on the list's outer corners (Material's
 spec says 16; 20 matches the native list Settings uses), no hairlines, a ripple on press,
-rows 56 tall with text 16 in, cards 16 from the screen edge, hero cards 28. Code
+rows 56 tall with text 16 in, cards 16 from the screen edge, hero cards 28. A row that opens
+something has no chevron, and the whole of a switch's row is the switch. Code
 thumbnails 10, tiles 20. Buttons are capsules on iOS and web, Material shapes on Android.
 Section headers and footers line up with the row text. Native components keep their own
 shapes.
@@ -110,6 +111,15 @@ shapes.
 **Glass.** On iOS 26 every control is Liquid Glass: the native chrome, every button and
 the scan result sheet. Before iOS 26, camera controls are a
 dark blur (`rgba(40,40,44,0.55)`) and buttons are the system's bordered styles.
+
+**Choices, Android.** Everything to touch is at least 48.
+
+- A few short options: segmented buttons. Where a label doesn't fit its segment beside the
+  check mark (a long one, or large text), filter chips, which wrap.
+- Up to 10 options: a menu at the end of the row, tapped anywhere.
+- More (QR sizes): a dialog of radio buttons, open at the current one.
+- Questions and errors: Material's alert dialog, never React Native's Alert.
+- Icons keep their size in large text.
 
 **Icons.** SF Symbols on iOS, Material Symbols on Android, and a matching outline set
 drawn in the style of SF Symbols on web.
@@ -143,7 +153,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   and glides to each new reading, so it follows the code instead of jumping.
 - **Top bar:** torch on the left; an "All formats" filter in the middle; scan from a
   photo on the right.
-- **Above the result card:** a Batch toggle on the left; zoom (.5 / 1× / 2) on the
+- **Above the result card:** a Batch toggle on the left (Android: it fills, with a check,
+  while on); zoom (.5 / 1× / 2) on the
   right. Pinch the frame to zoom, as in the system camera.
 - **Result sheet** (single mode): rises over the camera when a code is read and sizes to
   its content. The camera keeps scanning, and the frame and the controls stay usable. On
@@ -289,7 +300,8 @@ in order:
     It is not part of the Return order. Tapping it puts the keyboard away, and nothing is
     focused after it fills the fields, so the result can be seen.
 - **Dates** (an event's start and end, a GS1 expiry date) use the system's date picker:
-  the compact picker in the row on iOS, Material's date and time dialogs on Android. An
+  the compact picker in the row on iOS, Material's date and time dialogs on Android
+  (typed, where the screen is too short for the calendar and the clock). An
   empty date shows "Add", and a tap anywhere in its row adds one. Web keeps a text field.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
@@ -313,7 +325,7 @@ in order:
 ### Format picker
 
 - Native header titled "Formats" with the count, the header's native search field, and
-  a native segmented control: All, Scan & create, Create only.
+  a native segmented control (chips on Android): All, Scan & create, Create only.
 - **Common** formats first, with thumbnails and a one-line use (QR Code: "Links,
   Wi-Fi, contacts, up to ~3 KB").
 - Then every format grouped: 2D, Stacked, Retail & books, GS1, Industrial, Postal,
