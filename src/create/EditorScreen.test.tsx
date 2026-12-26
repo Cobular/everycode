@@ -13,7 +13,7 @@ import { EditorScreen } from './EditorScreen';
 import { EditorSessionProvider } from './EditorSession';
 import { EventPicker } from './EventPicker';
 import { heldFileEvents, holdFileEvents } from './heldEvents';
-import { takePendingImport } from './pendingImport';
+import { pendingImportRoute, takePendingImport } from './pendingImport';
 import { SETTLE_MS } from './useSettled';
 
 let mockParams: Record<string, string> = {};
@@ -141,7 +141,7 @@ jest.mock('@/render', () => {
   const { renderCode } = jest.requireActual('@/core');
   return {
     CodeImage: () => null,
-    renderCached: renderCode,
+    renderForDisplay: renderCode,
     exportCode: jest.fn(),
     printCode: jest.fn(),
     shareCode: jest.fn(),
@@ -739,4 +739,33 @@ it('opens an Editor in place of the events that were shared', async () => {
   expect(takePendingImport(params.import)?.text).toContain('SUMMARY:Sourdough workshop');
   await act(async () => roots.splice(0).forEach((r) => r.unmount()));
   jest.restoreAllMocks();
+});
+
+it('puts the keyboard up for an empty Editor, not for one that opens filled in', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const focuses = async (params: Record<string, string>) =>
+    (await open(params)).field('Link').props.autoFocus;
+  expect(await focuses({ type: 'link' })).toBe(true);
+  const { params } = pendingImportRoute({ type: 'link', text: 'https://hollowoak.example/menu' });
+  expect(await focuses(params)).toBe(false);
+  await act(async () => roots.splice(0).forEach((r) => r.unmount()));
+  jest.restoreAllMocks();
+});
+
+it('shows the fields of a long import first, then its code', async () => {
+  jest.useFakeTimers();
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const text = 'Two loaves of rye, please. '.repeat(20).trim();
+  const { root, field } = await open(pendingImportRoute({ type: 'text', text }).params);
+  const caption = () =>
+    root.container
+      .queryAll((i) => i.type === 'Text' && /^QR Code · /.test(String(i.children[0])))
+      .map((i) => i.children[0])[0];
+  expect(field('Text').props.value).toBe(text);
+  expect(caption()).toBe('QR Code · EC M');
+  await act(async () => jest.advanceTimersByTime(SETTLE_MS));
+  expect(caption()).toMatch(/^QR Code · v\d+ · /);
+  await act(async () => roots.splice(0).forEach((r) => r.unmount()));
+  jest.restoreAllMocks();
+  jest.useRealTimers();
 });
