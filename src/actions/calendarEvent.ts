@@ -2,68 +2,14 @@
 // file for the web. Pure.
 import type { Event, Frequency, RecurrenceRule } from 'expo-calendar/legacy';
 
-import { type EventData, type EventTime, parseVEvent } from '@/core/parsers/event';
+import { type EventData, eventInstant, parseVEvent, shownEventEnd } from '@/core/parsers/event';
+import { knownZone, standardZone } from '@/core/time-zones';
 
 import { fileName } from './contactRecord';
 
 export type CalendarEventInput = Omit<Partial<Event>, 'id'>;
 
 const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
-
-/** The offset of `zone` from UTC at `instant`, in ms, or null if the zone is unknown. */
-function zoneOffset(zone: string, instant: number): number | null {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-    }).formatToParts(new Date(instant));
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-    const wall = Date.UTC(
-      get('year'),
-      get('month') - 1,
-      get('day'),
-      get('hour') % 24,
-      get('minute'),
-      get('second')
-    );
-    return Number.isNaN(wall) ? null : wall - instant;
-  } catch {
-    return null;
-  }
-}
-
-/** Whether the zone is an IANA zone this device knows (TZID may be any label). */
-export function knownZone(zone: string): boolean {
-  return zoneOffset(zone, 0) !== null;
-}
-
-/**
- * The instant an event time names. UTC times are exact; TZID times use that zone's rules;
- * floating times and unknown zones are device-local. All-day dates are local midnight.
- */
-export function eventInstant(t: EventTime): Date {
-  const hour = t.allDay ? 0 : (t.hour ?? 0);
-  const minute = t.allDay ? 0 : (t.minute ?? 0);
-  const second = t.allDay ? 0 : (t.second ?? 0);
-  const wall = Date.UTC(t.year, t.month - 1, t.day, hour, minute, second);
-  if (!t.allDay && t.zone === 'UTC') return new Date(wall);
-  if (!t.allDay && t.zone) {
-    const first = zoneOffset(t.zone, wall);
-    if (first !== null) {
-      // Twice, so a wall time next to a DST change lands on the right side of it.
-      const settled = zoneOffset(t.zone, wall - first) ?? first;
-      return new Date(wall - settled);
-    }
-  }
-  return new Date(t.year, t.month - 1, t.day, hour, minute, second);
-}
 
 const FREQUENCIES = new Set(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']);
 
@@ -122,13 +68,12 @@ export function calendarEventInput(
     input.startDate = start;
     if (data.start.allDay) {
       input.allDay = true;
-      // DTEND is exclusive for dates; the editors want the last day.
-      const end = data.end ? eventInstant({ ...data.end, allDay: true }) : start;
-      input.endDate = new Date(Math.max(start.getTime(), end.getTime() - DAY));
+      const last = shownEventEnd(data);
+      input.endDate = last ? eventInstant(last) : start;
     } else {
       input.allDay = false;
       input.endDate = data.end ? eventInstant(data.end) : new Date(start.getTime() + HOUR);
-      const zone = data.start.zone;
+      const zone = data.start.zone && standardZone(data.start.zone);
       if (zone && zone !== 'UTC' && knownZone(zone)) input.timeZone = zone;
     }
   }

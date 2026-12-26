@@ -13,6 +13,7 @@ import {
   wrapDetailName,
 } from './detail';
 import { buildCreatedCode, planScan } from './identity';
+import { setDeviceClock } from './local-dates';
 import { renderStoredCode } from './render';
 import {
   BINARY_SCAN,
@@ -193,19 +194,27 @@ describe('labels', () => {
 });
 
 describe('times', () => {
+  afterEach(() => setDeviceClock(() => null));
   const now = new Date(2026, 10, 30, 12, 0);
-  it('labels Library rows by their group', () => {
-    expect(rowTimeLabel(new Date(2026, 10, 30, 9, 41).getTime(), now)).toBe('9:41');
+
+  it('follows the 24-hour setting', () => {
+    setDeviceClock(() => true);
     expect(rowTimeLabel(new Date(2026, 10, 29, 20, 4).getTime(), now)).toBe('20:04');
+    expect(scanTimeLabel(new Date(2026, 10, 30, 0, 5).getTime(), now)).toBe('Today, 00:05');
+  });
+
+  it('labels Library rows by their group', () => {
+    expect(rowTimeLabel(new Date(2026, 10, 30, 9, 41).getTime(), now)).toBe('9:41 AM');
+    expect(rowTimeLabel(new Date(2026, 10, 29, 20, 4).getTime(), now)).toBe('8:04 PM');
     expect(rowTimeLabel(new Date(2026, 10, 26, 8, 0).getTime(), now)).toBe('Thu');
-    expect(rowTimeLabel(new Date(2026, 9, 3, 8, 0).getTime(), now)).toBe('3 Oct');
-    expect(rowTimeLabel(new Date(2025, 11, 31, 8, 0).getTime(), now)).toBe('31 Dec 2025');
+    expect(rowTimeLabel(new Date(2026, 9, 3, 8, 0).getTime(), now)).toBe('Oct 3');
+    expect(rowTimeLabel(new Date(2025, 11, 31, 8, 0).getTime(), now)).toBe('Dec 31, 2025');
   });
 
   it('labels scan history rows', () => {
-    expect(scanTimeLabel(new Date(2026, 10, 30, 9, 41).getTime(), now)).toBe('Today, 9:41');
-    expect(scanTimeLabel(new Date(2026, 10, 29, 20, 4).getTime(), now)).toBe('Yesterday, 20:04');
-    expect(scanTimeLabel(new Date(2026, 10, 27, 18, 2).getTime(), now)).toBe('27 Nov, 18:02');
+    expect(scanTimeLabel(new Date(2026, 10, 30, 9, 41).getTime(), now)).toBe('Today, 9:41 AM');
+    expect(scanTimeLabel(new Date(2026, 10, 29, 20, 4).getTime(), now)).toBe('Yesterday, 8:04 PM');
+    expect(scanTimeLabel(new Date(2026, 10, 27, 18, 2).getTime(), now)).toBe('Nov 27, 6:02 PM');
   });
 });
 

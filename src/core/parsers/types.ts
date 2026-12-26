@@ -74,6 +74,8 @@ export interface ParsedField {
   copyable?: boolean;
   /** A short qualifier shown after the value, e.g. "inferred" or "check digit invalid". */
   note?: string;
+  /** The zone a time is in, when it is not the device's: "London time". Shown under the value. */
+  zone?: string;
 }
 
 export type ActionKind =

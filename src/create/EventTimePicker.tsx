@@ -4,7 +4,7 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
 import { Platform } from 'react-native';
 
-import { eventFieldDate, eventFieldFromDate, suggestedEventTime } from '@/core';
+import { eventFieldDate, eventFieldFromDate, eventFieldLabel, suggestedEventTime } from '@/core';
 import { Button } from '@/ui/Button';
 import { useTheme } from '@/ui/theme';
 
@@ -17,6 +17,7 @@ export function EventTimePicker({
   value,
   start,
   allDay,
+  zone,
   onChange,
 }: {
   label: string;
@@ -25,6 +26,8 @@ export function EventTimePicker({
   /** The event's start, which an empty end follows. */
   start: string;
   allDay: boolean;
+  /** The time's zone, when it is not the device's: "London time". */
+  zone?: string;
   onChange(value: string): void;
 }) {
   const { colors, scheme } = useTheme();
@@ -40,7 +43,7 @@ export function EventTimePicker({
 
   return (
     <>
-      <DateRow label={label} onAdd={add} onClear={() => onChange('')}>
+      <DateRow label={label} zone={zone} onAdd={add} onClear={() => onChange('')}>
         {!date ? null : Platform.OS === 'ios' ? (
           <DateTimePicker
             value={date}
@@ -51,13 +54,7 @@ export function EventTimePicker({
             onValueChange={(_, d) => set(d)}
           />
         ) : (
-          <Button
-            label={date.toLocaleString(undefined, {
-              dateStyle: 'medium',
-              timeStyle: allDay ? undefined : 'short',
-            })}
-            onPress={add}
-          />
+          <Button label={eventFieldLabel(value, allDay)} onPress={add} />
         )}
       </DateRow>
       {picking ? (

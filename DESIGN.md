@@ -207,7 +207,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 - Rows are grouped by Today, Yesterday, This week, then month. Each row has:
   - a white thumbnail tile with the code
   - the name, and `<format> · <type>` underneath
-  - the time, plus a star or a plain repeat counter (×3) when set.
+  - the time, plus a star or a plain repeat counter (×3) when set. At the accessibility text
+    sizes these go under the secondary line, and the lines wrap to two.
 - Swipe left to delete, right to star. Long-press for Show code.
 - **Empty state:** the icon in grey, "No codes yet", "Codes you scan or create land
   here.", then Scan a code, Create one, and Import a backup.
@@ -305,6 +306,16 @@ in order:
   - Access denied: "Contacts access is off", "Calendar access is off" or "Location access is
     off" in secondary, with "Open Settings" trailing in the accent. The whole row opens
     Settings, and goes back to idle when the app returns with access.
+  - Choose an event opens a sheet, "Events", with search. A segmented switch shows Upcoming (from
+    today to a year ahead, and what is still on) or Past (30 days, the latest day first); search
+    looks through both. Rows are grouped by day (Today, Tomorrow, then dates): the calendar's
+    colour as a dot, the title, and in secondary the time and place. Tapping one fills Title,
+    Starts, Ends, All-day, Location and Notes, and closes the sheet. A repeating event fills the
+    time that was tapped and does not repeat. The people in it stay out.
+  - "Choose an .ics file" is the way in without calendar access: the sheet's first row, and a
+    second picker row while access is off. On the web "Choose an event" opens a file itself. A
+    file with several events lists them in the same sheet; one with none says "No events in that
+    file" in a notice.
   - No picker on this platform: no row.
   - Large text: the label wraps and the row grows; "Open Settings" moves under the label.
   - A button to screen readers, read before the first field. Working is announced as busy.
@@ -314,6 +325,17 @@ in order:
   the compact picker in the row on iOS, Material's date and time dialogs on Android
   (typed, where the screen is too short for the calendar and the clock). An
   empty date shows "Add", and a tap anywhere in its row adds one. Web keeps a text field.
+- **Event times** read the same in the Editor and on Detail.
+  - A time that is not in the device's time names its zone by city, "London time", in Footnote,
+    secondary, on its own line under the date. A time that is already right for the device
+    shows nothing extra.
+  - What counts is the clock on the event's own day, daylight saving included, not the zone's
+    name. When only one of Starts and Ends is elsewhere (a flight), both name their zone.
+  - Times written in UTC show in the device's time, with no label. Floating times (no zone)
+    and all-day events never have one. All-day events end on their last day, not on the day
+    after it that the code holds.
+  - Dates follow the device's language, region and 12 or 24-hour clock, in automatic names,
+    the Library and the scan history too.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.

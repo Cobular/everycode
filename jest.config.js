@@ -1,3 +1,6 @@
+// Event times depend on the device's zone, so the tests run in one, wherever they run.
+process.env.TZ = 'America/Los_Angeles';
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: 'jest-expo',

@@ -14,6 +14,7 @@ import {
   toHex,
 } from './bytes';
 import { formatName, getFormat } from './formats';
+import { formatClock, formatShortDay } from './local-dates';
 import { type Code, displayName, parseCode, type Scan, type ScanSource } from './model';
 import { TYPE_NAMES } from './parsers/types';
 import { parseUrl } from './parsers/url';
@@ -228,20 +229,6 @@ export function renderOptionRows(options: Code['renderOptions']): DetailRow[] {
 // ---------------------------------------------------------------------------------------------
 // Times
 
-const MONTHS_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function startOfDay(d: Date): number {
@@ -252,21 +239,26 @@ function daysAgo(at: number, now: Date): number {
   return Math.round((startOfDay(now) - startOfDay(new Date(at))) / 86_400_000);
 }
 
-/** "9:41", "20:04": 24-hour clock, local time. */
+const wall = (d: Date) => ({
+  year: d.getFullYear(),
+  month: d.getMonth() + 1,
+  day: d.getDate(),
+  hour: d.getHours(),
+  minute: d.getMinutes(),
+});
+
+/** "8:04 PM", or "20:04": local time, on the device's 12 or 24-hour clock. */
 export function clockTime(at: number): string {
-  const d = new Date(at);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return formatClock(wall(new Date(at)));
 }
 
 function dayMonth(at: number, now: Date): string {
-  const d = new Date(at);
-  const base = `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
-  return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+  return formatShortDay(wall(new Date(at)), now.getFullYear());
 }
 
 /**
  * A Library row's time, matching its date group: the clock time today and yesterday, the
- * weekday this week, then the date ("27 Nov", or "27 Nov 2025" in another year).
+ * weekday this week, then the date ("Nov 27", or "Nov 27, 2025" in another year).
  */
 export function rowTimeLabel(at: number, now: Date): string {
   const n = daysAgo(at, now);
@@ -328,6 +320,7 @@ export function codeJson(code: Code, scans: readonly Scan[], now = new Date()): 
       label: f.label,
       value: f.value,
       ...(f.note ? { note: f.note } : {}),
+      ...(f.zone ? { zone: f.zone } : {}),
     })),
     text: code.text,
     bytes: { length: code.bytes.length, hex: toHex(code.bytes), base64: toBase64(code.bytes) },

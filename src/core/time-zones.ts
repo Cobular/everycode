@@ -159,3 +159,65 @@ export function standardZone(tzid: string): string {
   const path = /^\/.*?\/([A-Z][A-Za-z]+\/[A-Z][A-Za-z_+-]+(?:\/[A-Z][A-Za-z_-]+)?)$/.exec(id);
   return path ? path[1] : id;
 }
+
+/** The offset of `zone` from UTC at `instant`, in ms, or null if the zone is unknown. */
+export function zoneOffset(zone: string, instant: number): number | null {
+  try {
+    const parts = clockIn(zone).formatToParts(instant);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    const wall = Date.UTC(
+      get('year'),
+      get('month') - 1,
+      get('day'),
+      get('hour') % 24,
+      get('minute'),
+      get('second')
+    );
+    return Number.isNaN(wall) ? null : wall - Math.floor(instant / 1000) * 1000;
+  } catch {
+    return null;
+  }
+}
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+/** Throws for a zone the platform does not know. */
+function clockIn(zone: string): Intl.DateTimeFormat {
+  let clock = clocks.get(zone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+    clocks.set(zone, clock);
+  }
+  return clock;
+}
+
+/** Whether the zone is an IANA zone this device knows (TZID may be any label). */
+export function knownZone(zone: string): boolean {
+  return zoneOffset(zone, 0) !== null;
+}
+
+/** The IANA name of the device's zone. */
+export function deviceZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/**
+ * What to call a zone beside a time: by its city, as calendars do ("London time", "New York
+ * time"). "Etc/GMT+8" is 8 hours behind, which everyone else writes GMT-8. A name the device
+ * does not know is given as written.
+ */
+export function zoneLabel(zone: string): string {
+  const fixed = /^Etc\/GMT([+-])(\d+)$/.exec(zone);
+  if (fixed) return `GMT${fixed[1] === '+' ? '-' : '+'}${fixed[2]}`;
+  if (!zone.includes('/') || !knownZone(zone)) return zone;
+  return `${zone.slice(zone.lastIndexOf('/') + 1).replace(/_/g, ' ')} time`;
+}

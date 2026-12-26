@@ -1,10 +1,5 @@
-import {
-  calendarEventInput,
-  eventFromText,
-  eventInstant,
-  icsFile,
-  recurrenceRule,
-} from '../calendarEvent';
+import { calendarEventInput, eventFromText, icsFile, recurrenceRule } from '../calendarEvent';
+import { eventInstant } from '@/core';
 
 const WORKSHOP = [
   'BEGIN:VCALENDAR',
@@ -85,11 +80,26 @@ describe('calendarEventInput', () => {
     ).toEqual(new Date('2026-01-15T14:30:00Z'));
   });
 
+  it('reads the zone names Outlook writes', () => {
+    const text = [
+      'BEGIN:VEVENT',
+      'SUMMARY:Budget review',
+      'DTSTART;TZID=W. Europe Standard Time:20270118T140000',
+      'DTEND;TZID=W. Europe Standard Time:20270118T150000',
+      'END:VEVENT',
+    ].join('\r\n');
+    expect(calendarEventInput(eventFromText(text)!, 'ios')).toMatchObject({
+      startDate: new Date('2027-01-18T13:00:00Z'),
+      endDate: new Date('2027-01-18T14:00:00Z'),
+      timeZone: 'Europe/Berlin',
+    });
+  });
+
   it('treats floating times and unknown TZIDs as device-local', () => {
     const text = [
       'BEGIN:VEVENT',
       'SUMMARY:Dinner',
-      'DTSTART;TZID=Pacific Standard Time:20261224T183000',
+      'DTSTART;TZID=Customized Time Zone:20261224T183000',
       'DTEND:20261224T203000',
       'END:VEVENT',
     ].join('\r\n');
