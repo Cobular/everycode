@@ -3,27 +3,36 @@
 // the box behind it.
 import { DatePickerDialog, TimePickerDialog } from '@expo/ui/jetpack-compose';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { fromPickerDay, toPickerDay } from '@/core/date-fields';
 import { MaterialHost } from '@/ui/MaterialHost.android';
 
 import type { DateDialogProps } from './DateDialog.types';
 
+/** Shorter than this (a phone on its side), the calendar and the clock don't fit. */
+const PICKER_HEIGHT = 560;
+
 export function DateDialog({ date, withTime, onPick, onDismiss }: DateDialogProps) {
   // The day just picked, while its time is set.
   const [day, setDay] = useState<Date | null>(null);
+  // Material types the date and time instead where there is no room.
+  const short = useWindowDimensions().height < PICKER_HEIGHT;
+  const variant = short ? 'input' : 'picker';
   return (
     <View style={styles.host} pointerEvents="none">
       <MaterialHost style={styles.host}>
         {day ? (
           <TimePickerDialog
+            variant={variant}
             initialDate={day.toISOString()}
             onDateSelected={onPick}
             onDismissRequest={onDismiss}
           />
         ) : (
           <DatePickerDialog
+            variant={variant}
+            showVariantToggle={!short}
             initialDate={toPickerDay(date).toISOString()}
             onDateSelected={(picked) => {
               const next = fromPickerDay(picked, date);
