@@ -87,6 +87,19 @@ export const darkColors: ThemeColors = {
   codeTile: '#FFFFFF',
 };
 
+/**
+ * Dark mode inside a sheet on iOS: the system's elevated greys, one step lighter than the screen
+ * behind, so the sheet stands off it. Light mode has no such step.
+ */
+export const elevatedDarkColors: ThemeColors = {
+  ...darkColors,
+  background: '#1C1C1E',
+  card: '#2C2C2E',
+  controlFill: '#3A3A3C',
+  searchField: '#3A3A3C',
+  separator: '#444446',
+};
+
 export const colors = { light: lightColors, dark: darkColors } as const;
 
 /** Dark glass for controls on the camera (used with a blur). */

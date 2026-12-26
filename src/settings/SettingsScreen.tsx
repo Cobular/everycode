@@ -10,7 +10,7 @@ import { useLibraryLock } from '@/lock/LibraryLock';
 import { formatFilterSummary, type ThemePreference } from '@/settings/model';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useTheme } from '@/ui/theme';
-import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
+import { useToolbarIcons } from '@/ui/toolbarIcon';
 
 import {
   ActionRow,
@@ -40,18 +40,22 @@ export function SettingsScreen() {
   const { settings, update } = useSettings();
   const lock = useLibraryLock();
   const actions = useSettingsActions();
+  const icons = useToolbarIcons({ close: 'xmark' }, colors.text);
 
   // An action is a plain label until the library has loaded.
   const whenReady = (run: () => Promise<void>) => (actions.ready ? () => void run() : undefined);
 
   return (
     <>
-      {/* A sheet on iOS, closed with Done; a screen on Android, left with the back arrow. */}
+      {/* A sheet on iOS, with the standard close button: changes apply as they are made, so there
+          is nothing to confirm with Done. A screen on Android, left with the back arrow. */}
       {Platform.OS === 'ios' && (
-        <Stack.Toolbar placement="right">
-          <ToolbarTextButton variant="done" tintColor={colors.accent} onPress={() => router.back()}>
-            Done
-          </ToolbarTextButton>
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button
+            icon={icons.close}
+            accessibilityLabel="Close"
+            onPress={() => router.back()}
+          />
         </Stack.Toolbar>
       )}
       <SettingsList>
