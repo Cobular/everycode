@@ -83,6 +83,9 @@ const BOTTOM_CLEARANCE = Platform.select({
 /** Space between a photo and the top bar, and between a photo and the card. */
 const PHOTO_GAP = 12;
 
+/** In place of the status bar's height, on a screen that is a sheet: the system's own margin. */
+const SHEET_TOP = 8;
+
 interface Outline {
   /** The code's id in the camera frame (two copies of one code differ). */
   id: string;
@@ -136,6 +139,8 @@ export interface ScanScreenProps {
   /** Images shared into the app, read in the camera's place. One is as from a photo, several a batch. */
   shared?: {
     images: readonly OpenedImage[];
+    /** The screen is itself a sheet, below the status bar (useInSheet). */
+    inSheet?: boolean;
     onClose(): void;
   };
 }
@@ -572,6 +577,7 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   }));
 
   const card = session.card;
+  const topBarTop = (shared?.inSheet ? SHEET_TOP : insets.top) + 8;
   let bottom: ReactNode = null;
   // In place of the card: a short notice, or "No code found" for as long as its photo is open.
   const noticeText =
@@ -709,7 +715,7 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
       {photo && (
         <PhotoView
           uri={photo.uri}
-          top={insets.top + 8 + glass.topBarButton + PHOTO_GAP}
+          top={topBarTop + glass.topBarButton + PHOTO_GAP}
           bottom={bottomHeight + PHOTO_GAP}
           onFrame={setPhotoFrame}
         />
@@ -725,7 +731,7 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
       )}
 
       {(granted || photo || shared) && (
-        <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <View style={[styles.topBar, { top: topBarTop }]} pointerEvents="box-none">
           {photo || shared ? (
             <GlassButton accessibilityLabel="Close photo" onPress={close}>
               <Icon name="xmark" size={18} color="#FFFFFF" weight={2.2} />
@@ -835,7 +841,12 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
       </KeyboardStickyView>
 
       {inSheet && (
-        <ResultSheet open={sheetOpen} onDismiss={onSheetClosed} onHeight={setSheetHeight}>
+        <ResultSheet
+          open={sheetOpen}
+          onDismiss={onSheetClosed}
+          onHeight={setSheetHeight}
+          solid={photo !== null}
+        >
           {bottom}
         </ResultSheet>
       )}

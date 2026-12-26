@@ -188,7 +188,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   it or Save all. Batch mode skips this step and saves them all.
 - **From a photo:** the photo takes the camera's place, whole, between the top bar and the
   sheet, and its codes get the same outlines. A spinner holds the sheet while it is read,
-  then the card, list or tray as usual, or "No code found". Close (in the torch's place) or
+  then the card, list or tray as usual, or "No code found". The sheet is opaque here: the black
+  around the photo would turn light glass grey. Close (in the torch's place) or
   swiping the sheet away goes back to the camera. A pasted or dropped image opens the same
   way.
 - **Camera permission:** before asking, the screen explains in one line that codes are
@@ -430,6 +431,8 @@ in order:
     code". A file that takes a moment to come says "Opening…".
   - **Images** are scanned instead, as from a photo and with the source `share`, on a screen of
     their own over whatever was open. Close, Done or swiping the sheet away goes back there.
+    Over the Editor or Settings on iOS that screen is a sheet, and so is Detail opened from it,
+    with Close where Back would be.
     Several images are a batch: each shows as it is read, counted at the top ("2 of 5"), then the
     tray lists every code; "No code in 2 of 5" says how many had none.
 - **Auto-save.** Every scan saves to the library (a setting can turn this off).
