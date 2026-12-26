@@ -8,6 +8,7 @@ import { eventFieldDate, eventFieldFromDate, suggestedEventTime } from '@/core';
 import { Button } from '@/ui/Button';
 import { useTheme } from '@/ui/theme';
 
+import { DateDialog } from './DateDialog';
 import { DateRow } from './DateRow';
 
 export function EventTimePicker({
@@ -28,14 +29,14 @@ export function EventTimePicker({
 }) {
   const { colors, scheme } = useTheme();
   const date = eventFieldDate(value);
-  const [step, setStep] = useState<{ step: 'date' | 'time'; date: Date } | null>(null);
+  const [picking, setPicking] = useState<Date | null>(null);
 
   const suggest = () => suggestedEventTime(field, start, allDay, new Date());
   const set = (d: Date) => onChange(eventFieldFromDate(d, allDay));
 
   const add = () =>
     // iOS shows the picker once there is a date; Android picks the date first.
-    Platform.OS === 'ios' ? set(suggest()) : setStep({ step: 'date', date: date ?? suggest() });
+    Platform.OS === 'ios' ? set(suggest()) : setPicking(date ?? suggest());
 
   return (
     <>
@@ -59,23 +60,15 @@ export function EventTimePicker({
           />
         )}
       </DateRow>
-      {step ? (
-        <DateTimePicker
-          key={step.step}
-          value={step.date}
-          mode={step.step}
-          presentation="dialog"
-          accentColor={colors.accent}
-          themeVariant={scheme}
-          onDismiss={() => setStep(null)}
-          onValueChange={(_, d) => {
-            if (step.step === 'date' && !allDay) {
-              setStep({ step: 'time', date: d });
-            } else {
-              setStep(null);
-              set(d);
-            }
+      {picking ? (
+        <DateDialog
+          date={picking}
+          withTime={!allDay}
+          onPick={(d) => {
+            setPicking(null);
+            set(d);
           }}
+          onDismiss={() => setPicking(null)}
         />
       ) : null}
     </>

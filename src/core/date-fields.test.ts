@@ -1,4 +1,4 @@
-import { dateToField, fieldToDate } from './date-fields';
+import { dateToField, fieldToDate, fromPickerDay, toPickerDay } from './date-fields';
 
 const NOW = new Date(2026, 11, 13);
 
@@ -47,5 +47,13 @@ describe('dateToField', () => {
       expect(dateToField('datetime', fieldToDate('datetime', text, NOW)!)).toBe(text);
     }
     expect(dateToField('yymmdd', fieldToDate('yymmdd', '271231', NOW)!)).toBe('271231');
+  });
+});
+
+describe("Material's picker days", () => {
+  it('keeps the local day and time of day, late in the evening too', () => {
+    const date = new Date(2026, 11, 31, 23, 45);
+    expect(toPickerDay(date).toISOString()).toBe('2026-12-31T00:00:00.000Z');
+    expect(fromPickerDay(toPickerDay(date), date)).toEqual(date);
   });
 });
