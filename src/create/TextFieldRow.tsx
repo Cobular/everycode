@@ -85,7 +85,9 @@ export function TextFieldRow({
       {/* Beside the row, not in it, so a tap on the bar is not a tap on the row; and before it,
           so the bar is attached by the time a field that starts focused brings up its keypad. */}
       {keypad ? (
-        <InputAccessoryView nativeID={accessory}>
+        // React Native leaves an empty view here, as wide as the screen, that takes the taps of the
+        // row above once the view has been reused. So it stands off the screen; the bar doesn't.
+        <InputAccessoryView nativeID={accessory} style={styles.offScreen}>
           <View style={[styles.keypadBar, { height: 40 + 20 * fontScale }]}>
             <Button
               label={input.returnKeyType === 'next' ? 'Next' : 'Done'}
@@ -181,6 +183,7 @@ const styles = StyleSheet.create({
     fontSize: font('footnote').fontSize,
     lineHeight: 20,
   },
+  offScreen: { top: -10000 },
   // Its height is set, for the text size, as it is measured before the SwiftUI button is.
   keypadBar: {
     justifyContent: 'center',
