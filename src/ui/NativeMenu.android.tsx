@@ -3,15 +3,16 @@
 // content and hid the button from TalkBack. Here the trigger stays an ordinary view that opens
 // the menu, and the host only anchors the menu, at the trigger's end. A long list opens as a dialog instead.
 import {
-  DropdownMenu,
+  Box,
+  DropdownMenuGroup,
   DropdownMenuItem,
-  HorizontalDivider,
+  DropdownMenuPopup,
   Icon,
   SelectableDropdownMenuItem,
   Spacer,
   Text,
 } from '@expo/ui/jetpack-compose';
-import { size } from '@expo/ui/jetpack-compose/modifiers';
+import { height as heightModifier, size, verticalScroll } from '@expo/ui/jetpack-compose/modifiers';
 import { Fragment, type ReactNode, useState } from 'react';
 import { Keyboard, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
@@ -23,6 +24,17 @@ import { useToolbarIcons } from './toolbarIcon.android';
 
 /** The most items a menu holds. Material's menus are for short lists. */
 const MENU_MAX = 10;
+/** Material's gap between a menu's groups. */
+const GROUP_GAP = 2;
+
+function toGroups(items: readonly MenuItem[]): MenuItem[][] {
+  const groups: MenuItem[][] = [];
+  for (const item of items) {
+    if (item.separated || groups.length === 0) groups.push([]);
+    groups[groups.length - 1]!.push(item);
+  }
+  return groups;
+}
 
 export function NativeMenu({
   items,
@@ -53,6 +65,7 @@ export function NativeMenu({
     item.onPress();
   };
 
+  const groups = toGroups(items);
   if (items.length > MENU_MAX) {
     return (
       <View style={style}>
@@ -73,39 +86,55 @@ export function NativeMenu({
       {children(open)}
       <View style={[styles.anchor, title ? styles.inRow : null]} pointerEvents="none">
         <MaterialHost colorScheme={light ? 'light' : scheme} style={styles.fill}>
-          <DropdownMenu expanded={expanded} onDismissRequest={() => setExpanded(false)}>
-            <DropdownMenu.Trigger>
-              <Spacer modifiers={[size(1, 1)]} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Items>
-              {items.map((item, i) => (
-                <Fragment key={i}>
-                  {item.separated && i > 0 ? <HorizontalDivider /> : null}
-                  {item.checked === undefined ? (
-                    <DropdownMenuItem
-                      elementColors={
-                        item.destructive ? { textColor: colors.destructive } : undefined
-                      }
-                      onClick={() => pick(item)}
-                    >
-                      <DropdownMenuItem.Text>
-                        <Text>{item.label}</Text>
-                      </DropdownMenuItem.Text>
-                    </DropdownMenuItem>
-                  ) : (
-                    <SelectableDropdownMenuItem selected={item.checked} onClick={() => pick(item)}>
-                      <SelectableDropdownMenuItem.Text>
-                        <Text>{item.label}</Text>
-                      </SelectableDropdownMenuItem.Text>
-                      <SelectableDropdownMenuItem.SelectedLeadingIcon>
-                        {icons.check ? <Icon source={icons.check} size={20} /> : null}
-                      </SelectableDropdownMenuItem.SelectedLeadingIcon>
-                    </SelectableDropdownMenuItem>
-                  )}
+          <Box>
+            <Spacer modifiers={[size(1, 1)]} />
+            <DropdownMenuPopup
+              expanded={expanded}
+              onDismissRequest={() => setExpanded(false)}
+              // Otherwise a menu near the bottom of an edge-to-edge screen comes off its anchor.
+              properties={{ clippingEnabled: false }}
+              modifiers={[verticalScroll()]}
+            >
+              {groups.map((group, g) => (
+                <Fragment key={g}>
+                  {g > 0 ? <Spacer modifiers={[heightModifier(GROUP_GAP)]} /> : null}
+                  <DropdownMenuGroup shapes={{ index: g, count: groups.length }}>
+                    {group.map((item, i) => {
+                      const shape = { index: i, count: group.length };
+                      return item.checked === undefined ? (
+                        <DropdownMenuItem
+                          key={i}
+                          shape={shape}
+                          elementColors={
+                            item.destructive ? { textColor: colors.destructive } : undefined
+                          }
+                          onClick={() => pick(item)}
+                        >
+                          <DropdownMenuItem.Text>
+                            <Text>{item.label}</Text>
+                          </DropdownMenuItem.Text>
+                        </DropdownMenuItem>
+                      ) : (
+                        <SelectableDropdownMenuItem
+                          key={i}
+                          shapes={shape}
+                          selected={item.checked}
+                          onClick={() => pick(item)}
+                        >
+                          <SelectableDropdownMenuItem.Text>
+                            <Text>{item.label}</Text>
+                          </SelectableDropdownMenuItem.Text>
+                          <SelectableDropdownMenuItem.SelectedLeadingIcon>
+                            {icons.check ? <Icon source={icons.check} size={20} /> : null}
+                          </SelectableDropdownMenuItem.SelectedLeadingIcon>
+                        </SelectableDropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuGroup>
                 </Fragment>
               ))}
-            </DropdownMenu.Items>
-          </DropdownMenu>
+            </DropdownMenuPopup>
+          </Box>
         </MaterialHost>
       </View>
     </View>
