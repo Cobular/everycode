@@ -206,7 +206,8 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
 - Rows are grouped by Today, Yesterday, This week, then month. Each row has:
   - a white thumbnail tile with the code
   - the name, and `<format> · <type>` underneath
-  - the time, plus a star or a plain repeat counter (×3) when set.
+  - the time, plus a star or a plain repeat counter (×3) when set. At the accessibility text
+    sizes these go under the secondary line, and the lines wrap to two.
 - Swipe left to delete, right to star. Long-press for Show code.
 - **Empty state:** the icon in grey, "No codes yet", "Codes you scan or create land
   here.", then Scan a code, Create one, and Import a backup.
@@ -332,8 +333,8 @@ in order:
   - Times written in UTC show in the device's time, with no label. Floating times (no zone)
     and all-day events never have one. All-day events end on their last day, not on the day
     after it that the code holds.
-  - Dates follow the device's language, region and 12 or 24-hour clock, in automatic names
-    too.
+  - Dates follow the device's language, region and 12 or 24-hour clock, in automatic names,
+    the Library and the scan history too.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.

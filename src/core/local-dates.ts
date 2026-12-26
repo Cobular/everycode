@@ -20,13 +20,14 @@ export interface WallTime {
 
 type Clock = boolean | null;
 /** `heading` and `heading-year` name a day in a list of them, by its weekday. */
-type Shape = 'date-time' | 'day' | 'time' | 'heading' | 'heading-year';
+type Shape = 'date-time' | 'day' | 'short-day' | 'time' | 'heading' | 'heading-year';
 
 const DAY = { year: 'numeric', month: 'short', day: 'numeric' } as const;
 const HEADING = { weekday: 'long', month: 'long', day: 'numeric' } as const;
 const PARTS: Record<Shape, Intl.DateTimeFormatOptions> = {
   'date-time': { ...DAY, hour: 'numeric', minute: '2-digit' },
   day: DAY,
+  'short-day': { month: 'short', day: 'numeric' },
   time: { hour: 'numeric', minute: '2-digit' },
   heading: HEADING,
   'heading-year': { ...HEADING, year: 'numeric' },
@@ -53,6 +54,11 @@ function formatAs(shape: Shape, { year, month, day, hour = 0, minute = 0 }: Wall
 /** "Dec 25, 2026, 6:00 PM", or "25 Dec 2026, 18:00"; without an hour, only the day. */
 export function formatWallTime(t: WallTime): string {
   return formatAs(t.hour === undefined ? 'day' : 'date-time', t);
+}
+
+/** "Nov 27", or "27 Nov", with the year when it is not this one. */
+export function formatShortDay(t: WallTime, thisYear: number): string {
+  return formatAs(t.year === thisYear ? 'short-day' : 'day', t);
 }
 
 /** "6:00 PM", or "18:00". */
