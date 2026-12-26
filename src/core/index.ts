@@ -6,6 +6,7 @@ export * from './checksums';
 export * from './hash';
 export * from './formats';
 export * from './parsers';
+export * from './local-dates';
 export * from './naming';
 export * from './model';
 export * from './identity';

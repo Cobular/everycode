@@ -328,6 +328,7 @@ export function codeJson(code: Code, scans: readonly Scan[], now = new Date()): 
       label: f.label,
       value: f.value,
       ...(f.note ? { note: f.note } : {}),
+      ...(f.zone ? { zone: f.zone } : {}),
     })),
     text: code.text,
     bytes: { length: code.bytes.length, hex: toHex(code.bytes), base64: toBase64(code.bytes) },

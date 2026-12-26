@@ -13,11 +13,14 @@ const MATERIAL = Platform.OS === 'android';
 
 export function DateRow({
   label,
+  zone,
   onAdd,
   onClear,
   children,
 }: {
   label: string;
+  /** The time's zone, when it is not the device's: "London time". */
+  zone?: string;
   onAdd(): void;
   onClear(): void;
   /** The picker, once there is a date. */
@@ -73,11 +76,26 @@ export function DateRow({
   const wholeWidth = fontScale >= ACCESSIBILITY_TEXT;
   return (
     <View style={styles.row}>
-      <Txt style={styles.label}>{label}</Txt>
+      <Txt accessibilityLabel={zone ? `${label}, ${zone}` : undefined} style={styles.label}>
+        {label}
+      </Txt>
       {wholeWidth ? clear : null}
       <View style={[styles.value, wholeWidth && styles.wholeWidth]}>
-        {children}
-        {wholeWidth ? null : clear}
+        <View style={[styles.picker, wholeWidth && styles.wholeWidth]}>
+          {children}
+          {wholeWidth ? null : clear}
+        </View>
+        {zone ? (
+          // Screen readers have it from the label, before the time it is about.
+          <Txt
+            aria-hidden
+            variant="footnote"
+            color={colors.secondaryText}
+            style={!wholeWidth && styles.zone}
+          >
+            {zone}
+          </Txt>
+        ) : null}
       </View>
     </View>
   );
@@ -96,13 +114,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { flexGrow: 1 },
-  value: {
-    flexGrow: 1,
+  value: { flexGrow: 1, gap: 2 },
+  picker: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: MATERIAL ? 4 : 12,
   },
+  // Ends where the picker does, before the clear button.
+  zone: { textAlign: 'right', marginRight: MATERIAL ? 40 : 32 },
   wholeWidth: { width: '100%', justifyContent: 'flex-start' },
   clear: {
     width: 20,

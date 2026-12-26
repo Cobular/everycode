@@ -35,6 +35,8 @@ import {
   encodeVEvent,
   encodeWifi,
   encodeGeo,
+  eventZoneLabels,
+  formatEventTime,
   isEmailAddress,
   joinName,
   parseDigitalLink,
@@ -47,6 +49,8 @@ import {
   parseVCard,
   parseVEvent,
   parseWifi,
+  shownEventEnd,
+  shownEventTime,
   toGs1Hri,
   type ContactData,
   type EmailData,
@@ -67,6 +71,7 @@ import {
   type RenderInput,
   type RenderResult,
 } from './render';
+import { standardZone } from './time-zones';
 
 // ---------------------------------------------------------------------------------------------
 // Data types
@@ -174,6 +179,12 @@ export function eventFieldDate(value: string): Date | null {
   if (!m) return null;
   const d = new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 9, m[5] ? +m[5] : 0);
   return Number.isNaN(d.getTime()) || d.getDate() !== +m[3] ? null : d;
+}
+
+/** An event field as the device writes dates: "Dec 13, 2026, 7:30 PM", or the day when all day. */
+export function eventFieldLabel(value: string, allDay: boolean): string {
+  const time = fieldEventTime(value, allDay, undefined);
+  return time ? formatEventTime(time) : value;
 }
 
 /** A picked date as an event field: "2026-12-13 19:30", or "2026-12-13" when all day. */
@@ -317,16 +328,10 @@ export type Extras =
 
 const pad = (n: number | undefined, w = 2) => String(n ?? 0).padStart(w, '0');
 
-/**
- * An event time as its field shows it. A UTC time is shown in the device's time, as a calendar
- * would; the payload stays in UTC. Other times are as written, in the event's own zone.
- */
-function eventTimeField(t: EventTime | undefined): string {
-  if (!t) return '';
-  if (!t.allDay && t.zone === 'UTC') {
-    const utc = Date.UTC(t.year, t.month - 1, t.day, t.hour ?? 0, t.minute ?? 0);
-    return eventFieldFromDate(new Date(utc), false);
-  }
+/** An event time as its field shows it: a UTC time in the device's time, others as written. */
+function eventTimeField(time: EventTime | undefined): string {
+  if (!time) return '';
+  const t = shownEventTime(time);
   const d = `${pad(t.year, 4)}-${pad(t.month)}-${pad(t.day)}`;
   return t.allDay ? d : `${d} ${pad(t.hour)}:${pad(t.minute)}`;
 }
@@ -344,19 +349,12 @@ function utcTime(d: Date): EventTime {
   };
 }
 
-/** An all-day event's last day, which people name; DTEND is the day after it. */
-function lastDay(start: EventTime | undefined, end: EventTime | undefined): EventTime | undefined {
-  if (!start?.allDay || !end) return end;
-  const last = addDays(end, -1);
-  return eventTimeField(last) < eventTimeField(start) ? start : last;
-}
-
 /** An event's Starts, Ends and All-day fields. */
 export function eventTimeFields(d: Pick<EventData, 'start' | 'end'>): FieldValues {
   return {
     allDay: d.start?.allDay ?? false,
     start: eventTimeField(d.start),
-    end: eventTimeField(lastDay(d.start, d.end)),
+    end: eventTimeField(shownEventEnd(d)),
   };
 }
 
@@ -369,7 +367,7 @@ function fieldEventTime(
   if (!m) return undefined;
   // Unchanged: as it was written, seconds included.
   if (previous && !allDay && value === eventTimeField(previous)) return previous;
-  if (!allDay && previous?.zone === 'UTC') {
+  if (!allDay && previous?.zone && standardZone(previous.zone) === 'UTC') {
     const local = eventFieldDate(value);
     if (local) return utcTime(local);
   }
@@ -381,6 +379,25 @@ function fieldEventTime(
     if (previous?.zone) t.zone = previous.zone;
   }
   return t;
+}
+
+/** The event times the fields name. An all-day end is the last day. */
+function fieldEventTimes(
+  fields: FieldValues,
+  base: EventData | undefined
+): Pick<EventData, 'start' | 'end'> {
+  const allDay = bool(fields.allDay);
+  return {
+    start: fieldEventTime(str(fields.start), allDay, base?.start),
+    end: fieldEventTime(str(fields.end), allDay, base?.end ?? base?.start),
+  };
+}
+
+/** The zones to name beside Starts and Ends: none when they are in the device's time. */
+export function editorZoneLabels(state: EditorState): { start?: string; end?: string } {
+  if (state.type !== 'event') return {};
+  const base = state.extras?.type === 'event' ? state.extras.data : undefined;
+  return eventZoneLabels(fieldEventTimes(state.fields, base));
 }
 
 /** A contact's first and last name fields. Without an N value they come from the display name. */
@@ -500,8 +517,7 @@ export function buildPayload(type: DataType, fields: FieldValues, extras: Extras
     case 'event': {
       const base = extras?.type === 'event' ? extras.data : undefined;
       const allDay = bool(fields.allDay);
-      const start = fieldEventTime(f('start'), allDay, base?.start);
-      const last = fieldEventTime(f('end'), allDay, base?.end ?? base?.start);
+      const { start, end: last } = fieldEventTimes(fields, base);
       const end = last && allDay ? addDays(last, 1) : last;
       if (f('summary') === '' && !start && f('location') === '' && f('description') === '') {
         return '';

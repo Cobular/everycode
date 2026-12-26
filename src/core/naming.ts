@@ -35,6 +35,12 @@ function field(p: ParsedContent, ...keys: string[]): string {
   return '';
 }
 
+/** An event with nothing but a time: "Dec 25, 2026, 6:00 PM London time". */
+function eventStart(p: ParsedContent): string {
+  const start = p.fields.find((f) => f.key === 'start');
+  return [start?.value, start?.zone].filter(Boolean).join(' ');
+}
+
 function fromParsed(p: ParsedContent, text: string): string {
   switch (p.type) {
     case 'wifi':
@@ -44,7 +50,7 @@ function fromParsed(p: ParsedContent, text: string): string {
     case 'aamva':
       return field(p, 'name', 'org', 'email1', 'phone1');
     case 'vevent':
-      return field(p, 'summary', 'location', 'start');
+      return field(p, 'summary', 'location') || eventStart(p);
     case 'bcbp': {
       const route = field(p, 'route', 'leg1.route');
       const seat = field(p, 'seat', 'leg1.seat');

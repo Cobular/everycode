@@ -237,6 +237,31 @@ describe('Editor fields', () => {
     expect(direction((await open({ type: 'wifi' })).field('Password'))).toBe('column');
   });
 
+  it('names the zone of event times that are not in the device’s time', async () => {
+    const { root, field } = await open({ type: 'event' });
+    const zones = () =>
+      root.container
+        .queryAll((i) => i.type === 'Text' && i.children[0] === 'London time')
+        .map((i) => i.props['aria-hidden'] ?? i.props.accessibilityElementsHidden);
+    const event = (time: (d: string) => string) =>
+      `BEGIN:VEVENT\r\nSUMMARY:Dinner\r\nDTSTART${time('20261225T180000')}\r\nDTEND${time('20261225T213000')}\r\nEND:VEVENT`;
+    await type(
+      field('Payload'),
+      event((d) => `;TZID=Europe/London:${d}`)
+    );
+    expect(zones()).toHaveLength(2);
+    const labels = root.container.queryAll((i) => /^(Starts|Ends)$/.test(String(i.children[0])));
+    expect(labels.map((i) => i.props.accessibilityLabel)).toEqual([
+      'Starts, London time',
+      'Ends, London time',
+    ]);
+    await type(
+      field('Payload'),
+      event((d) => `:${d}Z`)
+    );
+    expect(zones()).toHaveLength(0);
+  });
+
   it('lets screen readers reach the field, not the row around it', async () => {
     const { field } = await open({ type: 'wifi' });
     let row: TestInstance | null = field('Name').parent;

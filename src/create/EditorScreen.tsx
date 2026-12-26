@@ -29,6 +29,7 @@ import {
   editorFromCode,
   editorRoute,
   editorTitle,
+  editorZoneLabels,
   encodedBytes,
   errorCorrectionChoices,
   FIELD_SPECS,
@@ -698,6 +699,7 @@ function TypeFields({
   const [editing, setEditing] = useState(false);
   const only = isOnlyField(type);
   const { fields } = state;
+  const zones = editorZoneLabels(state);
   const text = (key: string) => {
     const value = fields[key];
     return typeof value === 'string' ? value : '';
@@ -721,6 +723,7 @@ function TypeFields({
               value={fields[spec.key] === true ? true : text(spec.key)}
               start={spec.kind === 'datetime' ? text('start') : ''}
               allDay={fields.allDay === true}
+              zone={spec.key === 'start' ? zones.start : spec.key === 'end' ? zones.end : undefined}
               only={only}
               focus={focus}
               autoFocus={state.mode === 'new' && spec.key === order[0]}
@@ -745,6 +748,7 @@ const Field = memo(function Field({
   value,
   start,
   allDay,
+  zone,
   only,
   focus,
   autoFocus,
@@ -758,6 +762,8 @@ const Field = memo(function Field({
   /** For an event's times. */
   start: string;
   allDay: boolean;
+  /** An event time's zone, when it is not the device's: "London time". */
+  zone?: string;
   /** The type's only field, which the section header names. */
   only: boolean;
   focus: FieldFocus;
@@ -794,6 +800,7 @@ const Field = memo(function Field({
         value={text}
         start={start}
         allDay={allDay}
+        zone={zone}
         onChange={onChange}
       />
     );
@@ -819,47 +826,57 @@ const Field = memo(function Field({
   const multiline = spec.kind === 'multiline' || spec.kind === 'hex';
   const typed = fieldKeyboard(type, spec, format);
   return (
-    <TextFieldRow
-      ref={focus.register(spec.key)}
-      label={spec.label}
-      hideLabel={only}
-      labelWidth={type === 'gs1' ? 140 : undefined}
-      mono={spec.kind === 'hex'}
-      {...typed}
-      {...(spec.kind === 'datetime' && {
-        placeholder: allDay ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:MM',
-      })}
-      {...(only && !typed.placeholder && { placeholder: ONLY_PLACEHOLDER })}
-      {...(multiline ? { multiline } : focus.returnProps(spec.key))}
-      autoFocus={autoFocus}
-      secureTextEntry={spec.kind === 'secret' && !revealed}
-      value={text}
-      onChangeText={spec.kind === 'datetime' ? (v) => onChange(maskEventTime(v, allDay)) : onChange}
-      onFocus={() => onEditing(true)}
-      onBlur={() => onEditing(false)}
-      trailing={
-        spec.kind === 'number' && SIGN_KEY ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
-            onPress={() => onChange(toggleSign(text))}
-            style={({ pressed }) => [styles.trailing, pressed && styles.pressed]}
-          >
-            <Txt color={colors.accentText}>±</Txt>
-          </Pressable>
-        ) : spec.kind === 'secret' ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
-            onPress={() => setRevealed((r) => !r)}
-            android_ripple={{ ...press.ripple.android_ripple, borderless: true, radius: 20 }}
-            style={({ pressed }) => [styles.trailing, pressed && !MATERIAL && styles.pressed]}
-          >
-            <EyeIcon open={revealed} color={colors.secondaryText} size={MATERIAL ? 24 : 20} />
-          </Pressable>
-        ) : null
-      }
-    />
+    <>
+      <TextFieldRow
+        ref={focus.register(spec.key)}
+        label={spec.label}
+        hideLabel={only}
+        labelWidth={type === 'gs1' ? 140 : undefined}
+        mono={spec.kind === 'hex'}
+        {...typed}
+        {...(spec.kind === 'datetime' && {
+          placeholder: allDay ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:MM',
+        })}
+        {...(only && !typed.placeholder && { placeholder: ONLY_PLACEHOLDER })}
+        {...(multiline ? { multiline } : focus.returnProps(spec.key))}
+        autoFocus={autoFocus}
+        secureTextEntry={spec.kind === 'secret' && !revealed}
+        value={text}
+        onChangeText={
+          spec.kind === 'datetime' ? (v) => onChange(maskEventTime(v, allDay)) : onChange
+        }
+        onFocus={() => onEditing(true)}
+        onBlur={() => onEditing(false)}
+        trailing={
+          spec.kind === 'number' && SIGN_KEY ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Make ${spec.label.toLowerCase()} positive or negative`}
+              onPress={() => onChange(toggleSign(text))}
+              style={({ pressed }) => [styles.trailing, pressed && styles.pressed]}
+            >
+              <Txt color={colors.accentText}>±</Txt>
+            </Pressable>
+          ) : spec.kind === 'secret' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
+              onPress={() => setRevealed((r) => !r)}
+              android_ripple={{ ...press.ripple.android_ripple, borderless: true, radius: 20 }}
+              style={({ pressed }) => [styles.trailing, pressed && !MATERIAL && styles.pressed]}
+            >
+              <EyeIcon open={revealed} color={colors.secondaryText} size={MATERIAL ? 24 : 20} />
+            </Pressable>
+          ) : null
+        }
+      />
+      {/* Only the web types its dates. */}
+      {zone ? (
+        <Txt variant="footnote" color={colors.secondaryText} style={styles.typedZone}>
+          {zone}
+        </Txt>
+      ) : null}
+    </>
   );
 });
 
@@ -927,6 +944,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: 0.5 },
+  // Under the value, past the row's 96 label and 12 gap.
+  typedZone: { marginTop: -8, paddingBottom: 10, paddingLeft: spacing.rowPadding + 108 },
   stackRow: { paddingHorizontal: spacing.rowPadding, paddingVertical: 12, gap: 8 },
   labelLine: {
     flexDirection: 'row',

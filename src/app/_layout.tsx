@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider } from '@/data/StoreProvider';
 import { LibraryLockProvider } from '@/lock/LibraryLock';
 import { SettingsProvider } from '@/settings/SettingsProvider';
+import '@/ui/deviceClock';
 import { DialogHost } from '@/ui/DialogHost';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
 import { useTheme } from '@/ui/theme';

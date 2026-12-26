@@ -646,6 +646,11 @@ function FieldRow({
         {field.note ? (
           <Text style={{ color: colors.secondaryText }}>{` (${field.note})`}</Text>
         ) : null}
+        {field.zone ? (
+          <Text
+            style={[typography.secondary, { color: colors.secondaryText }]}
+          >{`\n${field.zone}`}</Text>
+        ) : null}
       </Text>
       {field.secret ? (
         <Pressable

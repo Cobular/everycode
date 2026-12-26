@@ -313,6 +313,17 @@ in order:
   the compact picker in the row on iOS, Material's date and time dialogs on Android
   (typed, where the screen is too short for the calendar and the clock). An
   empty date shows "Add", and a tap anywhere in its row adds one. Web keeps a text field.
+- **Event times** read the same in the Editor and on Detail.
+  - A time that is not in the device's time names its zone by city, "London time", in Footnote,
+    secondary, on its own line under the date. A time that is already right for the device
+    shows nothing extra.
+  - What counts is the clock on the event's own day, daylight saving included, not the zone's
+    name. When only one of Starts and Ends is elsewhere (a flight), both name their zone.
+  - Times written in UTC show in the device's time, with no label. Floating times (no zone)
+    and all-day events never have one. All-day events end on their last day, not on the day
+    after it that the code holds.
+  - Dates follow the device's language, region and 12 or 24-hour clock, in automatic names
+    too.
 - Choices with a few options (Security, Error correction) are native segmented
   controls; longer lists (Size) are native menus.
 - **Name:** empty by default, with the automatic name shown as the placeholder.
