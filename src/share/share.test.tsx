@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { createRoot } from 'test-renderer';
 
 import { redirectSystemPath } from '@/app/+native-intent';
@@ -59,6 +59,7 @@ jest.mock('expo-file-system', () => ({
   },
 }));
 const mockPush = jest.fn();
+const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -208,6 +209,8 @@ describe('while the app is open', () => {
     await app.share(SHARE);
     expect(app.said()).toEqual(['Nothing to open']);
     expect(mockPush).not.toHaveBeenCalled();
+    await app.wait(1000);
+    expect(announce).toHaveBeenCalledWith('Nothing to open');
   });
 
   it('opens only the newest, and does not clear one that came while it read', async () => {

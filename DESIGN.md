@@ -418,9 +418,9 @@ in order:
 
 - **Shared into Everycode.** Text, links, contacts (.vcf) and events (.ics) that another app
   shares, or a file opened with Everycode, become a new code.
-  - The Editor opens filled in, over whatever was open. Nothing is saved until Save. Cancel goes
-    back there, and an Editor with unsaved changes is as it was left. The library lock doesn't
-    ask first.
+  - The Editor opens filled in, over whatever was open, with no field focused. Nothing is saved
+    until Save. Cancel goes back there, and an Editor with unsaved changes is as it was left.
+    The library lock doesn't ask first.
   - Save opens the code on Detail. Over another Editor it goes back to that Editor instead, with
     the notice "Saved".
   - Several events: the Events sheet lists them, and the Editor opens with the one tapped.

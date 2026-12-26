@@ -2,7 +2,7 @@
 // nothing to open (DESIGN.md, "Shared into Everycode"). One, at the root of the app.
 import { useRouter } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NoticeView, useNotice } from '@/ui/Notice';
@@ -12,6 +12,8 @@ import { OverEverything } from './OverEverything';
 
 /** Reading is instant unless another app has to fetch the file. */
 const SLOW_MS = 400;
+/** A share switches to the app, and what a screen reader says of that drowns out the notice. */
+const ANNOUNCE_MS = 1000;
 /** Above the tab bar. */
 const NOTICE_BOTTOM = 96;
 
@@ -39,8 +41,7 @@ export function ShareHost() {
     if (href) leaveFor(() => router.push(href));
     if (notice) {
       show(notice);
-      // Android reads the notice out as it appears.
-      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(notice);
+      setTimeout(() => AccessibilityInfo.announceForAccessibility(notice), ANNOUNCE_MS);
     }
   });
 
