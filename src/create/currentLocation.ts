@@ -3,6 +3,7 @@ import {
   Accuracy,
   getCurrentPositionAsync,
   getForegroundPermissionsAsync,
+  hasServicesEnabledAsync,
   requestForegroundPermissionsAsync,
 } from 'expo-location';
 
@@ -31,6 +32,11 @@ export const locationAccess: PickerAccess = {
 export async function currentLocation(): Promise<Coordinates | 'denied' | null> {
   const { granted } = await requestForegroundPermissionsAsync();
   if (!granted) return 'denied';
-  const { coords } = await getCurrentPositionAsync({ accuracy: Accuracy.High });
+  const { coords } = await getCurrentPositionAsync({
+    accuracy: Accuracy.High,
+    // Android's own question when the phone's location is switched off. By default it also comes up
+    // to turn on Google's Location Accuracy, which GPS does without.
+    mayShowUserSettingsDialog: !(await hasServicesEnabledAsync()),
+  });
   return coords;
 }

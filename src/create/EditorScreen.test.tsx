@@ -70,6 +70,7 @@ const mockLocation = {
 };
 jest.mock('expo-location', () => ({
   Accuracy: { High: 4 },
+  hasServicesEnabledAsync: async () => true,
   getForegroundPermissionsAsync: () => mockLocation.getForegroundPermissionsAsync(),
   requestForegroundPermissionsAsync: () => mockLocation.requestForegroundPermissionsAsync(),
   getCurrentPositionAsync: () => mockLocation.getCurrentPositionAsync(),
