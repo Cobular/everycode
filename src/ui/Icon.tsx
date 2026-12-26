@@ -23,6 +23,7 @@ export type IconName =
   | 'phone'
   | 'message'
   | 'pin'
+  | 'location'
   | 'text'
   | 'file'
   | 'barcode'
@@ -72,6 +73,7 @@ const SF: Record<IconName, SFSymbol> = {
   phone: 'phone',
   message: 'message',
   pin: 'mappin.and.ellipse',
+  location: 'location',
   text: 'text.alignleft',
   file: 'doc',
   barcode: 'barcode',
@@ -124,6 +126,7 @@ export const MD: Record<IconName, AndroidSymbol> = {
   phone: 'call',
   message: 'chat_bubble',
   pin: 'location_on',
+  location: 'my_location',
   text: 'notes',
   file: 'description',
   barcode: 'barcode',
@@ -254,6 +257,8 @@ function Outline({ name, color }: { name: IconName; color: string }) {
           <Circle cx={12} cy={10} r={2.3} />
         </>
       );
+    case 'location':
+      return <Path d="M20.5 3.5L3.5 10.8l7.7 2 2 7.7z" />;
     case 'text':
       return <Path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h10" />;
     case 'file':

@@ -6,6 +6,7 @@ import { type DataType, deviceEventChoice, FIELD_SPECS, fileEventChoices } from 
 
 import { lightColors } from '@/ui/theme';
 
+import { ContactPickerError } from '../../modules/contact-picker/src/types';
 import { EditorScreen } from './EditorScreen';
 import { EditorSessionProvider } from './EditorSession';
 import { EventPicker } from './EventPicker';
@@ -69,6 +70,41 @@ jest.mock('@expo/ui/community/segmented-control', () => ({ SegmentedControl: () 
 jest.mock('@expo/ui/community/datetime-picker', () => ({ DateTimePicker: () => null }));
 jest.mock('@/ui/NativeMenu', () => ({
   NativeMenu: ({ children }: { children: (open?: () => void) => React.ReactNode }) => children(),
+}));
+const mockLocation = {
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+};
+jest.mock('expo-location', () => ({
+  Accuracy: { High: 4 },
+  hasServicesEnabledAsync: async () => true,
+  getForegroundPermissionsAsync: () => mockLocation.getForegroundPermissionsAsync(),
+  requestForegroundPermissionsAsync: () => mockLocation.requestForegroundPermissionsAsync(),
+  getCurrentPositionAsync: () => mockLocation.getCurrentPositionAsync(),
+}));
+const mockContacts = {
+  canPickContacts: true,
+  contactsAccess: jest.fn(),
+  pickContact: jest.fn(),
+  pickContactValue: jest.fn(),
+};
+jest.mock('../../modules/contact-picker', () =>
+  Object.defineProperty(
+    {
+      ...jest.requireActual('../../modules/contact-picker/src/types'),
+      contactsAccess: async () => mockContacts.contactsAccess(),
+      pickContact: () => mockContacts.pickContact(),
+      pickContactValue: (kind: string) => mockContacts.pickContactValue(kind),
+    },
+    'canPickContacts',
+    { get: () => mockContacts.canPickContacts }
+  )
+);
+const mockPickContactFile = jest.fn();
+jest.mock('./contactFile', () => ({
+  pickContactFile: () => mockPickContactFile(),
+  onContactFileDropped: () => () => {},
 }));
 jest.mock('expo-file-system', () => ({}));
 jest.mock('expo-document-picker', () => ({}));
@@ -137,6 +173,10 @@ async function tap(target: TestInstance | null) {
   await act(async () => at.props.onClick({ stopPropagation() {} }));
 }
 
+const ASK = { granted: false, status: 'undetermined', canAskAgain: true };
+const GRANTED = { granted: true, status: 'granted', canAskAgain: true };
+const DENIED = { granted: false, status: 'denied', canAskAgain: false };
+
 const TYPES = Object.keys(FIELD_SPECS) as DataType[];
 /** Fields that are not typed into: switches, segmented controls and date pickers. */
 const PICKED = new Set(['toggle', 'choice', 'datetime', 'yymmdd']);
@@ -152,6 +192,7 @@ describe('Editor fields', () => {
     jest.useFakeTimers();
     focus.mockClear();
     mockFontScale = 1;
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(ASK);
     mockCalendar.status.mockResolvedValue('ask');
     // The Reanimated plugin warns about every `colors.value` in a style, a dev-only false alarm.
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -291,6 +332,196 @@ describe('Editor fields', () => {
   });
 });
 
+describe('Use current location', () => {
+  const row = (root: ReturnType<typeof createRoot>, label = 'Use current location') =>
+    root.container.queryAll((i) => i.props.accessibilityLabel === label)[0];
+  const press = async (root: ReturnType<typeof createRoot>, label?: string) =>
+    tap(row(root, label)!);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    Object.values(mockLocation).forEach((fn) => fn.mockReset());
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(ASK);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('is only there for a location, above the first field, and asks for nothing by itself', async () => {
+    expect(row((await open({ type: 'contact' })).root)).toBeUndefined();
+    const { root, field } = await open({ type: 'location' });
+    const found = root.container.queryAll((i) => i === row(root) || i === field('Latitude'));
+    expect(found[0]).toBe(row(root));
+    expect(mockLocation.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('puts the keyboard away, shows it is working, then fills the coordinates alone', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    let found = (_: unknown) => {};
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    mockLocation.getCurrentPositionAsync.mockReturnValue(new Promise((r) => (found = r)));
+    const { root, field } = await open({ type: 'location' });
+    await type(field('Place'), 'Ferry Building');
+    await press(root);
+    expect(dismiss).toHaveBeenCalled();
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: true });
+    await press(root);
+    expect(mockLocation.getCurrentPositionAsync).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      found({ coords: { latitude: 37.795500123, longitude: -122.39370049, altitude: 4 } })
+    );
+    expect(field('Latitude').props.value).toBe('37.7955');
+    expect(field('Longitude').props.value).toBe('-122.3937');
+    expect(field('Place').props.value).toBe('Ferry Building');
+    expect(field('Payload').props.value).toBe('geo:37.7955,-122.3937?q=Ferry%20Building');
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
+  });
+
+  it('leads to Settings once access is denied, and back when it returns with access', async () => {
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(DENIED);
+    const { root } = await open({ type: 'location' });
+    await press(root);
+    const off = 'Location access is off, Open Settings';
+    expect(mockLocation.getCurrentPositionAsync).not.toHaveBeenCalled();
+    await press(root, off);
+    expect(settings).toHaveBeenCalledTimes(1);
+    const back = () =>
+      act(async () => listen.mock.calls.forEach(([, changed]) => changed('active')));
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(DENIED);
+    await back();
+    expect(row(root, off)).toBeDefined();
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    await back();
+    expect(row(root)).toBeDefined();
+  });
+
+  it('opens as off only when the system will not ask again', async () => {
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue(DENIED);
+    const denied = await open({ type: 'location' });
+    expect(row(denied.root)).toBeUndefined();
+    // "Only this time", run out.
+    mockLocation.getForegroundPermissionsAsync.mockResolvedValue({ ...DENIED, canAskAgain: true });
+    expect(row((await open({ type: 'location' })).root)).toBeDefined();
+  });
+
+  it('says so when the position cannot be found, and can be tried again', async () => {
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    mockLocation.getCurrentPositionAsync.mockRejectedValue(new Error('unavailable'));
+    const { root, field } = await open({ type: 'location' });
+    await press(root);
+    expect(
+      JSON.stringify(root.container.queryAll((i) => i.type === 'Text').map((i) => i.children))
+    ).toContain('Can’t find your location');
+    expect(field('Latitude').props.value).toBe('');
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
+  });
+});
+
+describe('Choose a contact', () => {
+  const ANA = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    'N:Lima;Ana;;Dr.;',
+    'FN:Dr. Ana Lima',
+    'ORG:Ferry Building;',
+    'TEL;type=CELL;type=VOICE;type=pref:+1 (415) 555-0132',
+    'EMAIL;type=INTERNET;type=WORK:ana@ferrybuilding.example',
+    'END:VCARD',
+  ].join('\r\n');
+  const row = (root: ReturnType<typeof createRoot>, label = 'Choose a contact') =>
+    root.container.queryAll((i) => i.props.accessibilityLabel === label)[0];
+  const OFF = 'Contacts access is off, Open Settings';
+  const FILE = 'Choose a contact file';
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockContacts.canPickContacts = true;
+    mockContacts.contactsAccess.mockReset().mockResolvedValue('granted');
+    mockContacts.pickContact.mockReset().mockResolvedValue(ANA);
+    mockContacts.pickContactValue.mockReset();
+    mockPickContactFile.mockReset();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('replaces the contact with the picked one', async () => {
+    const { root, field } = await open({ type: 'contact' });
+    expect(row(root, FILE)).toBeUndefined();
+    await type(field('Job title'), 'Baker');
+    await tap(row(root)!);
+    expect(field('First name').props.value).toBe('Ana');
+    expect(field('Last name').props.value).toBe('Lima');
+    expect(field('Job title').props.value).toBe('');
+    expect(field('Phone').props.value).toBe('+1 (415) 555-0132');
+    expect(field('Payload').props.value).toContain('FN:Dr. Ana Lima');
+  });
+
+  it('changes nothing when nothing is picked', async () => {
+    mockContacts.pickContact.mockResolvedValue(null);
+    const { root, field } = await open({ type: 'contact' });
+    await type(field('Job title'), 'Baker');
+    await tap(row(root)!);
+    expect(field('Job title').props.value).toBe('Baker');
+    expect(row(root)!.props.accessibilityState).toMatchObject({ busy: false });
+  });
+
+  it('picks one number or address for Phone, Message and Email', async () => {
+    mockContacts.pickContactValue.mockImplementation(async (kind) =>
+      kind === 'phone' ? '+1 (415) 555-0132' : 'ana@ferrybuilding.example'
+    );
+    const phone = await open({ type: 'phone' });
+    await tap(row(phone.root)!);
+    expect(phone.field('Payload').props.value).toBe('tel:+1(415)555-0132');
+    const message = await open({ type: 'message' });
+    await type(message.field('To'), '+1 415 555 0199');
+    await tap(row(message.root)!);
+    expect(message.field('To').props.value).toBe('+1 415 555 0199, +1 (415) 555-0132');
+    const email = await open({ type: 'email' });
+    await tap(row(email.root)!);
+    expect(email.field('To').props.value).toBe('ana@ferrybuilding.example');
+    expect(mockContacts.contactsAccess).not.toHaveBeenCalled();
+  });
+
+  it('offers a contact file once access is denied', async () => {
+    mockContacts.pickContact.mockRejectedValue(new ContactPickerError('denied', 'no'));
+    mockPickContactFile.mockResolvedValue(ANA);
+    const { root, field } = await open({ type: 'contact' });
+    await tap(row(root)!);
+    expect(row(root, OFF)).toBeDefined();
+    await tap(row(root, FILE)!);
+    expect(field('First name').props.value).toBe('Ana');
+  });
+
+  it('says so when a file has no contact in it', async () => {
+    mockContacts.contactsAccess.mockResolvedValue('off');
+    mockPickContactFile.mockRejectedValue(new Error('No contact in this file'));
+    const { root } = await open({ type: 'contact' });
+    await tap(row(root, FILE)!);
+    expect(
+      JSON.stringify(root.container.queryAll((i) => i.type === 'Text').map((i) => i.children))
+    ).toContain('Can’t read that file');
+  });
+
+  it('has only the file, for a contact alone, where there is no picker', async () => {
+    mockContacts.canPickContacts = false;
+    const contact = await open({ type: 'contact' });
+    expect(row(contact.root)).toBeUndefined();
+    expect(row(contact.root, FILE)).toBeDefined();
+    const phone = await open({ type: 'phone' });
+    expect(row(phone.root)).toBeUndefined();
+    expect(row(phone.root, FILE)).toBeUndefined();
+  });
+});
+
 describe('Choose an event', () => {
   const now = new Date();
   const at = (days: number, hour: number) =>
@@ -338,7 +569,7 @@ describe('Choose an event', () => {
   });
 
   it('is only there for an event, above the first field, and asks for nothing by itself', async () => {
-    expect(labelled((await open({ type: 'contact' })).root, 'Choose')).toBeUndefined();
+    expect(labelled((await open({ type: 'location' })).root, 'Choose')).toBeUndefined();
     const { root, field } = await open({ type: 'event' });
     const row = labelled(root, 'Choose an event');
     const found = root.container.queryAll((i) => i === row || i === field('Title'));
@@ -358,7 +589,7 @@ describe('Choose an event', () => {
   });
 
   it('leads to Settings or a file once access is denied', async () => {
-    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const settings = jest.spyOn(Linking, 'openSettings').mockClear().mockResolvedValue();
     const listen = jest.spyOn(AppState, 'addEventListener');
     mockCalendar.request.mockResolvedValue(false);
     const { root, field } = await open({ type: 'event' });

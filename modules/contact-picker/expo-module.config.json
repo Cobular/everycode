@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ContactPickerModule"],
+    "podspecPath": "EverycodeContactPicker.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.contactpicker.ContactPickerModule"]
+  }
+}

@@ -101,16 +101,20 @@ import { Txt } from '@/ui/Txt';
 
 import { confirmDiscard } from './confirmDiscard';
 import { BarButton, EyeIcon } from './controls';
+import { CAN_LOCATE } from './currentLocation';
+import { CurrentLocationRow } from './CurrentLocationRow';
 import { DateField, HAS_DATE_PICKER } from './DateField';
 import { useEditorSession } from './EditorSession';
 import { takePendingImport } from './pendingImport';
 import { EventTimePicker } from './EventTimePicker';
 import { fieldKeyboard, isOnlyField, payloadKeyboard, typedFields } from './fieldEntry';
 import { openFormatMemory } from './formatMemory';
+import { PickerRow } from './PickerRow';
 import { TextFieldRow } from './TextFieldRow';
 import { ACCESSIBILITY_TEXT } from './textSize';
 import { TypeIcon } from './TypeIcon';
 import { hasUnsavedChanges } from './unsaved';
+import { useContactPicker } from './useContactPicker';
 import { useEventRows } from './useEventRows';
 import { type FieldFocus, useFieldFocus } from './useFieldFocus';
 import { useSettled } from './useSettled';
@@ -722,11 +726,27 @@ function TypeFields({
     [update]
   );
 
+  const contacts = useContactPicker(type, update, onNotice);
+
   // Too short is only wrong once typing stops; a wrong character or check digit is wrong now.
   return (
     <>
       <View style={!state.fieldsInSync && styles.outOfSync}>
         <GroupedSection title={FIELDS_HEADER[type] ?? dataTypeInfo(type).title}>
+          {type === 'location' && CAN_LOCATE ? (
+            <CurrentLocationRow update={update} onNotice={onNotice} />
+          ) : null}
+          {contacts.picker ? (
+            <PickerRow
+              icon="person"
+              label="Choose a contact"
+              offLabel="Contacts access is off"
+              {...contacts.picker}
+            />
+          ) : null}
+          {contacts.file ? (
+            <PickerRow icon="person" label="Choose a contact file" {...contacts.file} />
+          ) : null}
           {eventRows}
           {specs.map((spec) => (
             <Field

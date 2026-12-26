@@ -305,7 +305,24 @@ in order:
     ignores taps. The fields stay editable.
   - Access denied: "Contacts access is off", "Calendar access is off" or "Location access is
     off" in secondary, with "Open Settings" trailing in the accent. The whole row opens
-    Settings, and goes back to idle when the app returns with access.
+    Settings, and goes back to idle when the app returns with access. A new Editor opens this
+    way only if the system won't ask again (on Android it asks a second time after a first
+    "Don't allow", and each time after "Only this time"). Web can't open the browser's
+    settings, so it shows the label alone.
+  - Nothing found: a notice at the foot of the screen ("Can’t find your location").
+  - Use current location fills Latitude and Longitude to 6 decimals and leaves Place alone. The
+    position is the OS's, precise or approximate as the person allowed.
+  - Choose a contact:
+    - Contact: replaces every field with the picked contact. The photo and the note stay out.
+    - Phone: one number. Message and Email: one number or address, added to To.
+    - iOS and Android 17 use the system's picker and ask for nothing. Android 16 and older ask
+      for Contacts access once a contact is picked, to read that contact alone; a single number
+      or address needs no access.
+    - Contact file: a second row, "Choose a contact file" with the same icon, picks a .vcf file.
+      It is under "Contacts access is off" on Android, and is the only row for Contact in
+      browsers without a contact picker (all but Chrome on Android), where a .vcf file can also
+      be dropped on the page.
+    - Can't be done: the notices "Can’t open Contacts" and "Can’t read that file".
   - Choose an event opens a sheet, "Events", with search. A segmented switch shows Upcoming (from
     today to a year ahead, and what is still on) or Past (30 days, the latest day first); search
     looks through both. Rows are grouped by day (Today, Tomorrow, then dates): the calendar's
@@ -451,8 +468,9 @@ in order:
     paste or drop.
   - **iOS and Android:** a local Expo module wrapping zxing-cpp's official iOS and
     Android libraries. It is fed by VisionCamera frame processors for live scanning
-    and called directly for photos. This module and a small Wi-Fi join module
-    (`modules/wifi`) are the app's only native code.
+    and called directly for photos. This module, a small Wi-Fi join module
+    (`modules/wifi`) and the system contact picker (`modules/contact-picker`) are the app's
+    only native code.
   - A spike on 30 Nov 2026 confirmed the fields: version, ecLevel, mask (via `extra`),
     symbology identifier, content type, bytes and ECI.
 - **Writing:** `bwip-js` `toSVG`, rendered with react-native-svg on native and inline

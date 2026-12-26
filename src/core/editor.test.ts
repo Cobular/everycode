@@ -28,6 +28,7 @@ import {
   saveActions,
   saveRequest,
   setColors,
+  setCoordinates,
   setErrorCorrection,
   setField,
   setFormat,
@@ -430,6 +431,21 @@ describe('the other data types', () => {
       query: '',
     });
     expect(setField(s, 'latitude', '123').payload).toBe('');
+  });
+
+  it('Location, filled in from the device', () => {
+    const place = setField(newEditor('location'), 'query', 'Buckingham Palace');
+    expect(setCoordinates(place, 51.50136412, -0.14189034).payload).toBe(
+      'geo:51.501364,-0.14189?q=Buckingham%20Palace'
+    );
+    // Null Island: no "-0", and no exponents.
+    expect(setCoordinates(place, 0.0000012, -0.0000001).fields).toMatchObject({
+      latitude: '0.000001',
+      longitude: '0',
+    });
+    // The height belonged to the point before.
+    const summit = setPayload(newEditor('location'), 'geo:45.8326,6.8652,4808');
+    expect(setCoordinates(summit, 48.8584, 2.2945).payload).toBe('geo:48.8584,2.2945');
   });
 
   it('Product number in EAN-13, ISBN or UPC-A', () => {

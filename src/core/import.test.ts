@@ -20,7 +20,13 @@ import {
   OUTLOOK_CONTACT,
   OUTLOOK_INVITE,
 } from './import-fixtures';
-import { decodeImport, importedEditor, importPayload, importTarget } from './import';
+import {
+  addPickedValue,
+  decodeImport,
+  importedEditor,
+  importPayload,
+  importTarget,
+} from './import';
 import { parseVCard, parseVEvent } from './parsers';
 import { renderCode } from './render';
 
@@ -473,5 +479,33 @@ describe('decodeImport', () => {
       ...utf8Encode('\r\nEND'),
     ]);
     expect(decodeImport(bytes)).toBe('NOTE:Café\r\nEND');
+  });
+});
+
+describe('addPickedValue', () => {
+  it('replaces a phone number, without the marks Contacts puts around it', () => {
+    const typed = setField(newEditor('phone'), 'number', '911');
+    const state = addPickedValue(typed, '\u202a(415)\u00a0555\u20110132\u202c');
+    expect(state.fields.number).toBe('(415) 555-0132');
+    expect(state.payload).toBe('tel:(415)555-0132');
+  });
+
+  it('adds to who a message goes to, once, and keeps the message', () => {
+    const typed = setField(setField(newEditor('message'), 'to', '+1 415 555 0199'), 'body', 'Hi');
+    const added = addPickedValue(typed, '+1 (415) 555-0132,,42#');
+    expect(added.fields).toMatchObject({ to: '+1 415 555 0199, +1 (415) 555-0132', body: 'Hi' });
+    expect(addPickedValue(added, '+14155550199')).toBe(added);
+  });
+
+  it('adds an email address', () => {
+    const one = addPickedValue(newEditor('email'), 'ana@ferrybuilding.example');
+    const two = addPickedValue(one, 'li.wei@example.com');
+    expect(two.payload).toBe('mailto:ana@ferrybuilding.example,li.wei@example.com');
+    expect(addPickedValue(two, 'Ana@FerryBuilding.example')).toBe(two);
+  });
+
+  it('ignores an empty value', () => {
+    const state = newEditor('phone');
+    expect(addPickedValue(state, ' ')).toBe(state);
   });
 });

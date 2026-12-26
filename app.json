@@ -30,7 +30,6 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "blockedPermissions": [
-        "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS",
         "android.permission.WRITE_CALENDAR"
       ]
@@ -65,6 +64,7 @@
       "expo-asset",
       "./modules/zxing/app.plugin.js",
       "./modules/wifi/app.plugin.js",
+      "./modules/contact-picker/app.plugin.js",
       "expo-sqlite",
       "expo-sharing",
       [
@@ -94,6 +94,16 @@
           "writeOnlyAccess": true,
           "writeOnlyCalendarPermission": "Add the events you scan to your calendar.",
           "remindersPermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Put your location in a code.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false
         }
       ],
       [

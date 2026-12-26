@@ -54,6 +54,11 @@ export const LICENCES: readonly LicenceEntry[] = [
   },
   { name: 'SQLite', licence: 'Public domain', url: 'https://sqlite.org/copyright.html' },
   { name: 'Expo and Expo SDK modules', licence: 'MIT', url: 'https://github.com/expo/expo' },
+  {
+    name: 'Google Play services location (Android)',
+    licence: 'Android SDK License',
+    url: 'https://developer.android.com/studio/terms',
+  },
   { name: 'React Native', licence: 'MIT', url: 'https://github.com/facebook/react-native' },
   { name: 'React', licence: 'MIT', url: 'https://github.com/facebook/react' },
 ];
