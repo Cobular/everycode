@@ -556,10 +556,10 @@ describe('symbol options', () => {
     let s = setField(newEditor('text'), 'text', 'Hello');
     s = setColors(s, '#1b2a4a', '#fff8e7');
     expect(s.options).toMatchObject({ barcolor: '1B2A4A', backgroundcolor: 'FFF8E7' });
-    expect(colorProblem(s)).toBeNull();
+    expect(colorProblem(s.options)).toBeNull();
     expect(setColors(s, 'red', 'FFFFFF')).toBe(s);
     const inverted = setColors(s, 'FFFFFF', '000000');
-    expect(colorProblem(inverted)).toBe('Use a dark color on a light background');
+    expect(colorProblem(inverted.options)).toBe('Use a dark color on a light background');
     const r = renderCode(renderInput(inverted));
     expect(r.ok && r.bwipOptions).toMatchObject({ barcolor: '000000', backgroundcolor: 'FFFFFF' });
   });

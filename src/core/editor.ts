@@ -1046,8 +1046,8 @@ export function formatChoices(state: EditorState): FormatEntry[] {
 }
 
 /** A message when the colours would not keep the code dark on light, else null. */
-export function colorProblem(state: EditorState): string | null {
-  return checkColors(state.options.barcolor, state.options.backgroundcolor)
+export function colorProblem(options: EditorState['options']): string | null {
+  return checkColors(options.barcolor, options.backgroundcolor)
     ? null
     : 'Use a dark color on a light background';
 }

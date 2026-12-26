@@ -8,7 +8,7 @@ import {
   usePreventRemove,
   useRouter,
 } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   Platform,
@@ -21,6 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  type Code,
   CODE_COLOR_PRESETS,
   colorProblem,
   dataTypeInfo,
@@ -43,6 +44,7 @@ import {
   previewPills,
   renderInput,
   type SaveAction,
+  type SaveRequest,
   saveActions,
   saveRequest,
   setColors,
@@ -58,10 +60,12 @@ import {
   toggleSign,
 } from '@/core';
 import { notifyLibraryChanged, useCodeStore, useStoreState } from '@/data/StoreProvider';
+import type { CodeStore } from '@/data/store';
 import {
   CodeImage,
   exportCode,
   type ExportKind,
+  type ExportSource,
   printCode,
   renderCached,
   shareCode,
@@ -223,6 +227,27 @@ export function EditorScreen() {
   return <EditorForm state={state} top={top} onClose={close} />;
 }
 
+// Outside the component: React Compiler skips a component with a condition inside a `try`, and
+// then every keystroke renders the native header and all the rows and buttons again.
+async function writeCode(
+  store: CodeStore,
+  req: Extract<SaveRequest, { ok: true }>,
+  state: EditorState
+): Promise<Code> {
+  const code =
+    req.kind === 'save'
+      ? await store.saveCreated(req.id ? { ...req.input, id: req.id } : req.input)
+      : await store.saveAsCopy(req.sourceId, req.input);
+  const remember = formatToRemember(state);
+  if (remember) {
+    await openFormatMemory(store)
+      .then((m) => m.remember(remember.type, remember.format))
+      .catch(() => {});
+  }
+  notifyLibraryChanged();
+  return code;
+}
+
 function EditorForm({ state, top, onClose }: { state: EditorState; top: number; onClose(): void }) {
   const router = useRouter();
   const navigation = useNavigation();
@@ -257,32 +282,27 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const problem = empty || drawn.payload.trim() === '' ? null : fieldProblem(drawn, rendered);
   const actions = saveActions(state);
   const primary: SaveAction = actions[0];
-  // What has been typed, not what was last drawn.
-  const source = { ...renderInput(state), name: state.name.trim() || namePlaceholder(state) };
+  // What has been typed, not what was last drawn. The buttons read it when they are pressed, so
+  // typing doesn't render the native header and every button again.
+  const latest = useRef(state);
+  useLayoutEffect(() => {
+    latest.current = state;
+  }, [state]);
 
   const save = async (action: SaveAction) => {
     if (busy || !store) return;
+    const state = latest.current;
     const req = saveRequest(state, action);
     if (!req.ok) {
       notify(
-        empty ? 'Nothing to save yet' : 'Can’t save this code',
-        empty ? undefined : req.message
+        state.payload.trim() === '' ? 'Nothing to save yet' : 'Can’t save this code',
+        state.payload.trim() === '' ? undefined : req.message
       );
       return;
     }
     setBusy(true);
     try {
-      const code =
-        req.kind === 'save'
-          ? await store.saveCreated(req.id ? { ...req.input, id: req.id } : req.input)
-          : await store.saveAsCopy(req.sourceId, req.input);
-      const remember = formatToRemember(state);
-      if (remember) {
-        await openFormatMemory(store)
-          .then((m) => m.remember(remember.type, remember.format))
-          .catch(() => {});
-      }
-      notifyLibraryChanged();
+      const code = await writeCode(store, req, state);
       setLeave(() => () => {
         if (wide) {
           // The wide layout has no full-screen Detail: back in the shell, the code opens in the
@@ -300,14 +320,19 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
     }
   };
 
-  const run = (task: () => Promise<unknown>) => {
+  const run = (task: (source: ExportSource) => Promise<unknown>) => {
+    const { current } = latest;
+    const source = {
+      ...renderInput(current),
+      name: current.name.trim() || namePlaceholder(current),
+    };
     if (!renderCached(source).ok) return;
-    task().catch((e: unknown) =>
+    task(source).catch((e: unknown) =>
       notify('Something went wrong', e instanceof Error ? e.message : String(e))
     );
   };
   const exportAs = (kind: ExportKind) =>
-    run(() => (Platform.OS === 'web' ? exportCode(source, kind) : shareCode(source, kind)));
+    run((source) => (Platform.OS === 'web' ? exportCode(source, kind) : shareCode(source, kind)));
   // Web draws its buttons, and their fill is too close to the page's.
   const stacked = fontScale >= ACCESSIBILITY_TEXT;
   const action = [
@@ -387,7 +412,12 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           />
         </GroupedSection>
 
-        <SymbolOptions state={state} rendered={rendered} update={update} />
+        <SymbolOptions
+          format={state.format}
+          options={state.options}
+          rendered={rendered}
+          update={update}
+        />
 
         <GroupedSection title="Payload" footer={byteCount(state)}>
           <TextFieldRow
@@ -411,14 +441,14 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
             fill
             style={action}
             disabled={!rendered.ok}
-            onPress={() => run(() => shareCode(source, 'png'))}
+            onPress={() => run((source) => shareCode(source, 'png'))}
           />
           <Button
             label="Print"
             fill
             style={action}
             disabled={!rendered.ok}
-            onPress={() => run(() => printCode(source))}
+            onPress={() => run(printCode)}
           />
         </View>
         {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
@@ -478,34 +508,36 @@ function Preview({ state, rendered }: { state: EditorState; rendered: RenderResu
 }
 
 function SymbolOptions({
-  state,
+  format,
+  options,
   rendered,
   update,
 }: {
-  state: EditorState;
+  format: string;
+  options: EditorState['options'];
   rendered: RenderResult;
   update(fn: (s: EditorState) => EditorState): void;
 }) {
   const router = useRouter();
   const { colors } = useTheme();
   const press = rowPressFeedback(colors);
-  const ec = errorCorrectionChoices(state.format);
-  const sizes = sizeChoices(state.format);
-  const ecNow = ec.find((l) => l.value === state.options.eclevel);
+  const ec = errorCorrectionChoices(format);
+  const sizes = sizeChoices(format);
+  const ecNow = ec.find((l) => l.value === options.eclevel);
   const sizeLabel =
-    state.options.version === null
+    options.version === null
       ? rendered.ok && rendered.sizeLabel
         ? `Auto · ${rendered.sizeLabel}`
         : 'Auto'
-      : (sizes.find((s) => s.value === state.options.version)?.label ?? state.options.version);
-  const problem = colorProblem(state);
+      : (sizes.find((s) => s.value === options.version)?.label ?? options.version);
+  const problem = colorProblem(options);
 
   return (
     <>
       <GroupedSection title="Symbol">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Format, ${formatName(state.format)}`}
+          accessibilityLabel={`Format, ${formatName(format)}`}
           onPress={() => {
             Keyboard.dismiss();
             router.push('/editor/formats');
@@ -515,7 +547,7 @@ function SymbolOptions({
         >
           <Txt>Format</Txt>
           <Txt color={colors.secondaryText} style={styles.value}>
-            {formatName(state.format)}
+            {formatName(format)}
           </Txt>
           {MATERIAL ? null : (
             <Icon name="chevron-right" size={14} color={colors.secondaryText} weight={2.2} />
@@ -534,7 +566,7 @@ function SymbolOptions({
             </View>
             <SegmentedControl
               options={ec}
-              value={state.options.eclevel}
+              value={options.eclevel}
               onChange={(v) => update((s) => setErrorCorrection(s, v))}
               accessibilityLabel="Error correction"
             />
@@ -544,7 +576,7 @@ function SymbolOptions({
             label="Error correction"
             detail={ecNow?.recovery ? `Recovers ${ecNow.recovery}` : undefined}
             options={ec}
-            value={state.options.eclevel}
+            value={options.eclevel}
             onChange={(v) => update((s) => setErrorCorrection(s, v))}
           />
         )}
@@ -553,7 +585,7 @@ function SymbolOptions({
           <MenuRow
             label="Size"
             options={sizes.map((z) => ({ value: z.value ?? 'auto', label: z.label }))}
-            value={state.options.version ?? 'auto'}
+            value={options.version ?? 'auto'}
             valueLabel={sizeLabel}
             onChange={(v) => update((s) => setSize(s, v === 'auto' ? null : v))}
           />
@@ -563,8 +595,7 @@ function SymbolOptions({
           <Txt style={styles.grow}>Colors</Txt>
           <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Colors">
             {CODE_COLOR_PRESETS.map((p) => {
-              const on =
-                p.bar === state.options.barcolor && p.background === state.options.backgroundcolor;
+              const on = p.bar === options.barcolor && p.background === options.backgroundcolor;
               return (
                 <Pressable
                   key={p.id}
@@ -598,7 +629,7 @@ function SymbolOptions({
 
         <SwitchRow
           label="Quiet zone"
-          value={state.options.quietZone}
+          value={options.quietZone}
           onValueChange={(v) => update((s) => setQuietZone(s, v))}
         />
       </GroupedSection>
@@ -661,6 +692,15 @@ function TypeFields({
   const focus = useFieldFocus(order);
   const [editing, setEditing] = useState(false);
   const only = isOnlyField(type);
+  const { fields } = state;
+  const text = (key: string) => {
+    const value = fields[key];
+    return typeof value === 'string' ? value : '';
+  };
+  const change = useCallback(
+    (key: string, value: string | boolean) => update((s) => setField(s, key, value)),
+    [update]
+  );
 
   // Too short is only wrong once typing stops; a wrong character or check digit is wrong now.
   return (
@@ -671,12 +711,16 @@ function TypeFields({
             <Field
               key={spec.key}
               spec={spec}
-              state={state}
+              type={type}
+              format={state.format}
+              value={fields[spec.key] === true ? true : text(spec.key)}
+              start={spec.kind === 'datetime' ? text('start') : ''}
+              allDay={fields.allDay === true}
               only={only}
               focus={focus}
               autoFocus={state.mode === 'new' && spec.key === order[0]}
               onEditing={setEditing}
-              onChange={(v) => update((s) => setField(s, spec.key, v))}
+              onChange={change}
             />
           ))}
         </GroupedSection>
@@ -688,28 +732,38 @@ function TypeFields({
   );
 }
 
-function Field({
+/** One field, with only the values it shows: typing in one doesn't render the others. */
+const Field = memo(function Field({
   spec,
-  state,
+  type,
+  format,
+  value,
+  start,
+  allDay,
   only,
   focus,
   autoFocus,
   onEditing,
-  onChange,
+  onChange: change,
 }: {
   spec: FieldSpec;
-  state: EditorState;
+  type: EditorState['type'];
+  format: string;
+  value: string | boolean;
+  /** For an event's times. */
+  start: string;
+  allDay: boolean;
   /** The type's only field, which the section header names. */
   only: boolean;
   focus: FieldFocus;
   autoFocus: boolean;
   onEditing(editing: boolean): void;
-  onChange(value: string | boolean): void;
+  onChange(key: string, value: string | boolean): void;
 }) {
   const { colors } = useTheme();
   const press = rowPressFeedback(colors);
   const [revealed, setRevealed] = useState(false);
-  const value = state.fields[spec.key];
+  const onChange = (v: string | boolean) => change(spec.key, v);
   const text = typeof value === 'string' ? value : '';
 
   if (spec.kind === 'toggle') {
@@ -728,14 +782,13 @@ function Field({
 
   // Native date pickers on iOS and Android; the web types digits into a masked field below.
   if (spec.kind === 'datetime' && Platform.OS !== 'web') {
-    const start = state.fields.start;
     return (
       <EventTimePicker
         label={spec.label}
         field={spec.key === 'end' ? 'end' : 'start'}
         value={text}
-        start={typeof start === 'string' ? start : ''}
-        allDay={state.fields.allDay === true}
+        start={start}
+        allDay={allDay}
         onChange={onChange}
       />
     );
@@ -758,15 +811,14 @@ function Field({
     );
   }
 
-  const allDay = state.fields.allDay === true;
   const multiline = spec.kind === 'multiline' || spec.kind === 'hex';
-  const typed = fieldKeyboard(state.type, spec, state.format);
+  const typed = fieldKeyboard(type, spec, format);
   return (
     <TextFieldRow
       ref={focus.register(spec.key)}
       label={spec.label}
       hideLabel={only}
-      labelWidth={state.type === 'gs1' ? 140 : undefined}
+      labelWidth={type === 'gs1' ? 140 : undefined}
       mono={spec.kind === 'hex'}
       {...typed}
       {...(spec.kind === 'datetime' && {
@@ -804,7 +856,7 @@ function Field({
       }
     />
   );
-}
+});
 
 /** iOS and web number pads have no minus key. */
 const SIGN_KEY = !MATERIAL;
