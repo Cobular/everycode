@@ -3,8 +3,10 @@
 // labels and its text-field Picker don't match the app's other lists, and only the text of its
 // switch rows takes a tap.
 import {
+  Box,
   Column,
-  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuPopup,
   Host,
   Icon,
   isDynamicColorAvailable,
@@ -23,6 +25,7 @@ import {
   padding,
   Shapes,
   toggleable,
+  verticalScroll,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { Children, createContext, isValidElement, type ReactNode, use, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -201,33 +204,39 @@ export function MenuRow<T extends string>({ label, options, value, onChange }: M
       label={label}
       press={clickable(() => setOpen(true))}
       trailing={
-        <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
-          <DropdownMenu.Trigger>
-            <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 4 }}>
-              <Value>{options.find((o) => o.value === value)?.label ?? ''}</Value>
-              {icons.down ? <Icon source={icons.down} size={20} /> : null}
-            </Row>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            {options.map((o) => (
-              <SelectableDropdownMenuItem
-                key={o.value}
-                selected={o.value === value}
-                onClick={() => {
-                  setOpen(false);
-                  onChange(o.value);
-                }}
-              >
-                <SelectableDropdownMenuItem.Text>
-                  <Text>{o.label}</Text>
-                </SelectableDropdownMenuItem.Text>
-                <SelectableDropdownMenuItem.SelectedLeadingIcon>
-                  {icons.check ? <Icon source={icons.check} size={20} /> : null}
-                </SelectableDropdownMenuItem.SelectedLeadingIcon>
-              </SelectableDropdownMenuItem>
-            ))}
-          </DropdownMenu.Items>
-        </DropdownMenu>
+        <Box>
+          <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 4 }}>
+            <Value>{options.find((o) => o.value === value)?.label ?? ''}</Value>
+            {icons.down ? <Icon source={icons.down} size={20} /> : null}
+          </Row>
+          {/* Material's grouped menu: in a plain one each choice sits on a patch of its own. */}
+          <DropdownMenuPopup
+            expanded={open}
+            onDismissRequest={() => setOpen(false)}
+            modifiers={[verticalScroll()]}
+          >
+            <DropdownMenuGroup shapes={{ index: 0, count: 1 }}>
+              {options.map((o, i) => (
+                <SelectableDropdownMenuItem
+                  key={o.value}
+                  shapes={{ index: i, count: options.length }}
+                  selected={o.value === value}
+                  onClick={() => {
+                    setOpen(false);
+                    onChange(o.value);
+                  }}
+                >
+                  <SelectableDropdownMenuItem.Text>
+                    <Text>{o.label}</Text>
+                  </SelectableDropdownMenuItem.Text>
+                  <SelectableDropdownMenuItem.SelectedLeadingIcon>
+                    {icons.check ? <Icon source={icons.check} size={20} /> : null}
+                  </SelectableDropdownMenuItem.SelectedLeadingIcon>
+                </SelectableDropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuPopup>
+        </Box>
       }
     />
   );
