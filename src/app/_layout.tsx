@@ -40,7 +40,7 @@ function RootStack() {
     statusBarScreen(useRootNavigationState(), Platform.OS) ?? (pathname === '/' ? 'index' : null);
   // The wide layout keeps its light sidebar under the status bar, even while scanning.
   const wide = useIsWide();
-  const onScan = screen === 'index' && !wide;
+  const onScan = (screen === 'index' && !wide) || screen === 'shared';
   const onShow = screen === 'show/[id]';
   const statusBar = onShow ? 'dark' : onScan || scheme === 'dark' ? 'light' : 'dark';
   return (
@@ -68,6 +68,8 @@ function RootStack() {
           options={NATIVE_HEADER ? { ...header, headerShown: true, title: '' } : undefined}
         />
         <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
+        {/* No swipe back: Scan's sheet would be left behind it. Close and swiping the sheet away go back. */}
+        <Stack.Screen name="shared" options={{ gestureEnabled: false }} />
         <Stack.Screen
           name="show/[id]"
           options={{

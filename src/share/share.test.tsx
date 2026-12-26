@@ -8,6 +8,8 @@ import { GOOGLE_CALENDAR, GOOGLE_CONTACTS, IOS_CONTACT } from '@/core/import-fix
 import { heldFileEvents } from '@/create/heldEvents';
 import { takePendingImport } from '@/create/pendingImport';
 
+import { heldSharedImages } from '@/scan/sharedImages';
+
 import { onLeaving, received } from './arrivals';
 import { ShareHost } from './ShareHost';
 
@@ -39,7 +41,9 @@ jest.mock('expo-file-system', () => ({
     get size() {
       return (mockFiles[this.uri] as string).length;
     }
-    type = '';
+    get type() {
+      return this.uri.endsWith('.png') ? 'image/png' : '';
+    }
     async copy(to: { uri: string }) {
       if (!this.exists) throw new Error('No permission');
       mockFiles[to.uri] = await mockFiles[this.uri];
@@ -61,7 +65,19 @@ jest.mock('expo-file-system', () => ({
 }));
 const mockPush = jest.fn();
 const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockReplace = jest.fn();
+let mockPathname = '/library';
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
+  usePathname: () => mockPathname,
+}));
+/** A screenshot, as the reader measures it; anything else is no image. */
+jest.mock('../../modules/zxing', () => ({
+  imageSize: async (uri: string) => {
+    if (mockFiles[uri] !== 'screenshot') throw new Error('Could not read an image');
+    return { width: 1080, height: 2340 };
+  },
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -75,6 +91,7 @@ beforeEach(() => {
   Platform.OS = 'android';
   mockPayloads = [];
   mockFiles = {};
+  mockPathname = '/library';
   received();
   jest.clearAllMocks();
 });
@@ -268,5 +285,64 @@ describe('while the app is open', () => {
     await app.wait(1000);
     expect(mockPush).toHaveBeenCalledTimes(2);
     stop();
+  });
+});
+
+describe('images', () => {
+  const PHOTOS = 'content://media/external/images/media/';
+  const share = (...files: string[]) => {
+    mockFiles = Object.fromEntries(files.map((file, i) => [`${PHOTOS}${i}`, file]));
+    mockPayloads = files.map((_, i) => ({
+      shareType: 'image',
+      value: `${PHOTOS}${i}`,
+      mimeType: 'image/png',
+    }));
+  };
+
+  it('opens a copy of a shared image to scan', async () => {
+    share('screenshot');
+    expect(await launch(SHARE)).toBe('/shared');
+    const [image] = heldSharedImages();
+    expect(image).toMatchObject({ width: 1080, height: 2340 });
+    expect(image.uri).toMatch(/^file:\/\/\/cache\//);
+    expect(mockFiles[image.uri]).toBe('screenshot');
+    expect(mockClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens an image file, and deletes the Inbox copy iOS makes', async () => {
+    Platform.OS = 'ios';
+    const inbox = 'file:///data/Documents/Inbox/ticket.png';
+    mockFiles = { [inbox]: 'screenshot' };
+    expect(await launch(inbox)).toBe('/shared');
+    expect(Object.keys(mockFiles)).toEqual([heldSharedImages()[0].uri]);
+  });
+
+  it('says so when none can be read, and opens the rest when some can', async () => {
+    const app = await running();
+    share('%PDF-1.7');
+    await app.share(SHARE);
+    expect(app.said()).toEqual(['Can’t read that file']);
+    expect(mockPush).not.toHaveBeenCalled();
+    share('screenshot', '%PDF-1.7');
+    await app.share(SHARE);
+    expect(mockPush).toHaveBeenCalledWith('/shared');
+    expect(heldSharedImages()).toHaveLength(2);
+  });
+
+  it('takes the first 20', async () => {
+    const app = await running();
+    share(...Array<string>(34).fill('screenshot'));
+    await app.share(SHARE);
+    expect(heldSharedImages()).toHaveLength(20);
+    expect(app.said()).toEqual(['First 20 of 34 images']);
+  });
+
+  it('replaces images still on screen', async () => {
+    mockPathname = '/shared';
+    const app = await running();
+    share('screenshot');
+    await app.share(SHARE);
+    expect(mockReplace).toHaveBeenCalledWith('/shared');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

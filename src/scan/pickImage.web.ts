@@ -1,5 +1,5 @@
 // "Scan from a photo" on web: a file input, then zxing-wasm in the reader's worker.
-import type { DecodeOptions } from '@/core/scan-result';
+import type { DecodeOptions, ScanResult } from '@/core/scan-result';
 
 import { decodeImageWithSize } from '../../modules/zxing/index.web';
 import type { DecodedImage, OpenedImage } from './types';
@@ -17,6 +17,14 @@ export async function decodeImageFile(
   onOpened?.({ uri, width: 0, height: 0 });
   const { results, width, height } = await decodeImageWithSize(file, options);
   return { uri, width, height, results };
+}
+
+/** Nothing is shared into the web app. */
+export async function decodeSharedImage(
+  _image: OpenedImage,
+  _options?: DecodeOptions
+): Promise<ScanResult[]> {
+  return [];
 }
 
 /** Lets go of an image (its blob: URL) once it is off screen. */
