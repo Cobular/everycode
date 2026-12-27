@@ -7,6 +7,7 @@ import { resolveOptions, toScanResult, type RawBarcode } from './toScanResult';
 
 declare class ZxingNativeModule extends NativeModule {
   readonly zxingVersion: string;
+  imageSize(uri: string): Promise<[number, number]>;
   decodeImage(uri: string, options: NativeReaderOptions): Promise<RawBarcode[]>;
 }
 
@@ -14,6 +15,12 @@ const Zxing = requireNativeModule<ZxingNativeModule>('Zxing');
 
 /** The zxing-cpp version compiled into the app, e.g. "3.2.0". */
 export const zxingVersion: string = Zxing.zxingVersion;
+
+/** An image's size as displayed: what the positions of its codes refer to. Rejects if unreadable. */
+export async function imageSize(uri: string): Promise<{ width: number; height: number }> {
+  const [width, height] = await Zxing.imageSize(uri);
+  return { width, height };
+}
 
 /**
  * Decodes every symbol in a still image (a `file://` URI on iOS; `file://` or `content://`

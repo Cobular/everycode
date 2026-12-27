@@ -368,7 +368,7 @@ const makeStyles = (c: ThemeColors) =>
       justifyContent: 'center',
     },
     numberText: { ...font('footnote', 'emphasized') },
-    trayHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+    trayHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     trayList: { maxHeight: 4 * 38 },
     trayRow: {
       flexDirection: 'row',

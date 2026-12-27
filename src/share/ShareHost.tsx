@@ -1,6 +1,6 @@
 // Opens what other apps share into Everycode over whatever is open, and says so when there is
 // nothing to open (DESIGN.md, "Shared into Everycode"). One, at the root of the app.
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
@@ -22,6 +22,7 @@ const KEYBOARD_GAP = 16;
 
 export function ShareHost() {
   const router = useRouter();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardState((s) => (s.isVisible ? s.height : 0));
   const incoming = useSyncExternalStore(subscribe, currentIncoming, () => null);
@@ -42,7 +43,9 @@ export function ShareHost() {
     if (incoming?.state !== 'here') return;
     const { href, notice } = incoming.arrival;
     received();
-    if (href) leaveFor(() => router.push(href));
+    // Images shared after others take their place: those are dealt with, and there is no draft.
+    const again = href === '/shared' && pathname === href;
+    if (href) leaveFor(() => (again ? router.replace(href) : router.push(href)));
     if (notice) {
       show(notice);
       setTimeout(() => AccessibilityInfo.announceForAccessibility(notice), ANNOUNCE_MS);

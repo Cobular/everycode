@@ -1,10 +1,12 @@
 // "Scan from a photo" on iOS and Android: the system photo picker (no library permission
 // needed), then the native zxing reader. Web: pickImage.web.ts.
+import { File } from 'expo-file-system';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 
-import type { DecodeOptions } from '@/core/scan-result';
+import type { DecodeOptions, ScanResult } from '@/core/scan-result';
 
 import { decodeImage } from '../../modules/zxing';
+import { SHARED_COPY } from './sharedImages';
 import type { DecodedImage, OpenedImage } from './types';
 
 /**
@@ -25,5 +27,20 @@ export async function pickAndDecodeImage(
   return { ...image, results };
 }
 
+/** Every code in an image shared into the app. */
+export function decodeSharedImage(
+  image: OpenedImage,
+  options?: DecodeOptions
+): Promise<ScanResult[]> {
+  return decodeImage(image.uri, options);
+}
+
 /** Lets go of an image once it is off screen. The picker's copy stays in the cache directory. */
-export function releaseImage(_uri: string): void {}
+export function releaseImage(uri: string): void {
+  if (!uri.includes(SHARED_COPY)) return;
+  try {
+    new File(uri).delete();
+  } catch {
+    // The system clears caches itself.
+  }
+}

@@ -93,16 +93,18 @@ export interface DetailScreenProps {
     /** The code was deleted; the pane should show something else. */
     onDeleted(): void;
   };
+  /** Opened over a sheet, and so a sheet too (useInSheet): Close stands in for Back. */
+  inSheet?: boolean;
 }
 
-export function DetailScreen({ id, embedded }: DetailScreenProps) {
+export function DetailScreen({ id, embedded, inSheet }: DetailScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { colors } = useTheme();
   const headerOptions = useNativeHeaderOptions();
   const icons = useToolbarIcons(
-    { pencil: 'pencil', star: 'star', starOn: 'star-fill', share: 'share' },
+    { pencil: 'pencil', star: 'star', starOn: 'star-fill', share: 'share', close: 'xmark' },
     colors.text
   );
   const store = useCodeStore();
@@ -174,6 +176,11 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
         <Icon name="chevron-left" size={18} color={colors.text} weight={2.2} />
       </TopBarButton>
     );
+  const closeButton = inSheet ? (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button icon={icons.close} accessibilityLabel="Close" onPress={goBack} />
+    </Stack.Toolbar>
+  ) : null;
   // Measured on the loading view too: on web the loaded view reuses its element, whose size
   // does not change, so it would never report a layout of its own.
   const onLayout = embedded
@@ -189,7 +196,10 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]} onLayout={onLayout}>
         {native ? (
-          <Stack.Screen options={{ ...headerOptions, headerShown: true, title: '' }} />
+          <>
+            <Stack.Screen options={{ ...headerOptions, headerShown: true, title: '' }} />
+            {closeButton}
+          </>
         ) : (
           <View style={topBarStyle}>{backButton}</View>
         )}
@@ -470,6 +480,7 @@ export function DetailScreen({ id, embedded }: DetailScreenProps) {
       {native ? (
         <>
           <Stack.Screen options={{ ...headerOptions, headerShown: true, title: '' }} />
+          {closeButton}
           <Stack.Toolbar placement="right">
             <Stack.Toolbar.Button icon={icons.pencil} accessibilityLabel="Edit" onPress={edit} />
             <Stack.Toolbar.Button

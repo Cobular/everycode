@@ -32,6 +32,14 @@ public class ZxingModule: Module {
       EVZxingImageReader.zxingVersion()
     }
 
+    AsyncFunction("imageSize") { (uri: URL) -> [Int] in
+      guard let (_, width, height, orientation) = Self.openImage(uri), width > 0, height > 0 else {
+        throw ImageLoadException(uri.absoluteString)
+      }
+      // EXIF orientations 5 to 8 turn the image on its side.
+      return orientation >= 5 ? [height, width] : [width, height]
+    }
+
     AsyncFunction("decodeImage") { (uri: URL, options: DecodeOptionsRecord) -> [[String: Any]] in
       guard let image = Self.loadImage(uri) else {
         throw ImageLoadException(uri.absoluteString)
@@ -53,17 +61,26 @@ public class ZxingModule: Module {
     .runOnQueue(.global(qos: .userInitiated))
   }
 
-  /// Loads the image at full size with its EXIF orientation applied, so positions match
-  /// the image as the user sees it.
-  private static func loadImage(_ uri: URL) -> CGImage? {
+  /// The image file with its size as stored and its EXIF orientation.
+  private static func openImage(_ uri: URL) -> (CGImageSource, Int, Int, Int)? {
     let url = uri.scheme == nil ? URL(fileURLWithPath: uri.path) : uri
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
     else {
       return nil
     }
-    let width = (properties[kCGImagePropertyPixelWidth] as? Int) ?? 0
-    let height = (properties[kCGImagePropertyPixelHeight] as? Int) ?? 0
+    return (
+      source,
+      (properties[kCGImagePropertyPixelWidth] as? Int) ?? 0,
+      (properties[kCGImagePropertyPixelHeight] as? Int) ?? 0,
+      (properties[kCGImagePropertyOrientation] as? Int) ?? 1
+    )
+  }
+
+  /// Loads the image at full size with its EXIF orientation applied, so positions match
+  /// the image as the user sees it.
+  private static func loadImage(_ uri: URL) -> CGImage? {
+    guard let (source, width, height, _) = openImage(uri) else { return nil }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
