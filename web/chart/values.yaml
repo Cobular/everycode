@@ -1,7 +1,7 @@
 replicaCount: 2
 
 image:
-  repository: ghcr.io/cobular/everycode-web
+  repository: ghcr.io/crypt-o-graphic/everycode-web
   # Empty means the chart's appVersion, which CI sets to the image it just pushed. Pin a tag here
   # only to hold a release back.
   tag: ''

@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'EverycodeWifi'
   s.version        = '0.1.0'
   s.summary        = 'Joins the Wi-Fi network in a scanned code (NEHotspotConfiguration)'
-  s.homepage       = 'https://github.com/Cobular/everycode'
+  s.homepage       = 'https://github.com/crypt-o-graphic/everycode'
   s.license        = 'AGPL-3.0-or-later'
   s.author         = 'Everycode'
   s.platforms      = { :ios => '16.4' }

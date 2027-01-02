@@ -72,7 +72,7 @@ a postal barcode really contains.
 
 ## Later
 
-Tracked as issues labelled [`later`](https://github.com/Cobular/everycode/issues?q=is%3Aissue+label%3Alater).
+Tracked as issues labelled [`later`](https://github.com/crypt-o-graphic/everycode/issues?q=is%3Aissue+label%3Alater).
 
 - Accounts and sync across devices.
 - Add to Apple Wallet, through the owner's own pass-signing service once it is public.
@@ -93,7 +93,7 @@ Tracked as issues labelled [`later`](https://github.com/Cobular/everycode/issues
 | Name | Everycode |
 | iOS bundle ID | `com.crypt-o-graphic.everycode` |
 | Android application ID | `com.crypt_o_graphic.everycode` (Android IDs cannot contain hyphens) |
-| Repository | `github.com/Cobular/everycode`, AGPL-3.0-or-later |
+| Repository | `github.com/crypt-o-graphic/everycode`, AGPL-3.0-or-later |
 | EAS project ID | `aa961eec-977d-4d7d-87a8-fc10be489289` |
 | Publisher | crypt-o-graphic, once its D-U-N-S number arrives |
 | Web app | an `everycode.cobular.com` subdomain, served from the Buttercup cluster |
