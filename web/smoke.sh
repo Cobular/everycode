@@ -45,12 +45,12 @@ isolated=('Cross-Origin-Opener-Policy: same-origin' 'Cross-Origin-Embedder-Polic
 
 # The shell, at the root and at any app route (the router takes it from there).
 check / 200 text/html "${isolated[@]}" 'Cache-Control: no-cache' 'camera=(self)' 'geolocation=(self)'
-check /library 200 text/html "${isolated[@]}"
-check /code/42 200 text/html "${isolated[@]}"
+check /library 200 text/html "${isolated[@]}" 'Cache-Control: no-cache'
+check /code/42 200 text/html "${isolated[@]}" 'Cache-Control: no-cache'
 
 # The pages the store listings link to: their own HTML, not the shell.
 for page in privacy support; do
-  check "/$page" 200 text/html
+  check "/$page" 200 text/html 'Cache-Control: no-cache'
   curl -sS "$base/$page" | grep -qF '<h1>Everycode' || fail "/$page: got the app shell"
 done
 
