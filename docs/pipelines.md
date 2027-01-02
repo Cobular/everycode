@@ -70,6 +70,20 @@ Ported from streetCryptid (`.github/actions/native-build-setup` and `native-buil
 Saves run even when the build fails. `cache-warm.yml` fills the entries on main, which every PR
 can read; each PR keeps only its newest two compiler-cache generations.
 
+## React Native from source on iOS
+
+iOS builds React Native from source (`ios.buildReactNativeFromSource` in `app.json`), because
+`patches/react-native@0.88.1.patch` changes its C++ and the prebuilt framework would leave the
+change out. It also means every Expo module is compiled. Android keeps the prebuilt library.
+
+The patch is [react/react-native#59614](https://github.com/react/react-native/pull/59614). On
+iOS 27 a closed search field can make a text measurement wait for the main thread; React Native
+held a lock meanwhile, and if the main thread then measured text too, the app froze for good.
+
+Once a React Native release includes the fix, remove the patch and `buildReactNativeFromSource`
+together. On an upgrade before that, move the patch to the new version: bun silently skips a patch
+whose version doesn't match, so `patches/react-native.test.ts` checks that the fix is installed.
+
 ## Signing
 
 ### iOS: fastlane match
