@@ -92,7 +92,7 @@ Run at most two background agents at a time (Pro plan usage limits).
 
 ## Setup only the owner can do
 
-1. **GitHub:** OK to create `github.com/Cobular/everycode`? Public is the natural fit
+1. **GitHub:** OK to create `github.com/crypt-o-graphic/everycode`? Public is the natural fit
    for AGPL, but say if it should start private.
 2. **Expo:** the project exists (ID above). Add a robot-user `EXPO_TOKEN` to the repo's
    `development-builds` environment once the repo exists.

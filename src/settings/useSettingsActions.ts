@@ -8,7 +8,7 @@ import { exportLibraryFile, importLibraryFile, importSummary } from '@/data/back
 import { notifyLibraryChanged, useCodeStore } from '@/data/StoreProvider';
 import { confirm, notify } from '@/ui/dialogs';
 
-export const SOURCE_CODE_URL = 'https://github.com/Cobular/everycode';
+export const SOURCE_CODE_URL = 'https://github.com/crypt-o-graphic/everycode';
 export const PRIVACY_POLICY_URL = 'https://everycode.cobular.com/privacy';
 
 export function useSettingsActions() {

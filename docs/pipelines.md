@@ -184,17 +184,21 @@ A manual run (Actions > Release > Run workflow) works with the variable off, to 
 
 ### The `main` ruleset
 
-`main` needs a pull request and green `Checks`, `Web image` and `Workflows and scripts`, and
-cannot be force-pushed or deleted. The only bypass is deploy keys, so the release job can push
-its `chore(release)` commit and tag: `RELEASE_DEPLOY_KEY` is the private half of a deploy key
-with write access on this repository, and nothing else holds it.
+`main` needs a pull request and green `Checks`, `Web image`, `Workflows and scripts` and
+`Mobile builds`, and cannot be force-pushed or deleted. Nothing bypasses it.
+
+So `release.yml` cannot push its `chore(release)` commit yet. It was written to push with a deploy
+key (`RELEASE_DEPLOY_KEY`), but crypt-o-graphic switches deploy keys off, and the ruleset's bypass
+for them went when the repository moved there. It needs another way in before `STORE_RELEASES` is
+set or a release is run by hand: see
+[issue 12](https://github.com/crypt-o-graphic/everycode/issues/12).
 
 ## Web
 
 `release-web.yml` exports the app, builds `web/Dockerfile` (Caddy with the export baked in, the
 cross-origin isolation headers expo-sqlite needs, immutable caching for hashed files), runs
-`web/smoke.sh` against it, then pushes `ghcr.io/cobular/everycode-web:0.1.<run>` and the chart
-`oci://ghcr.io/cobular/charts/everycode` at the same version. Buttercup's
+`web/smoke.sh` against it, then pushes `ghcr.io/crypt-o-graphic/everycode-web:0.1.<run>` and the
+chart `oci://ghcr.io/crypt-o-graphic/charts/everycode` at the same version. Buttercup's
 `apps/everycode/helmrelease.yaml` follows the chart by semver range, so publishing is deploying.
 
 Locally: `just web-image` builds the image and smoke-tests it on <http://localhost:8080>.
