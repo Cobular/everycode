@@ -37,7 +37,7 @@ export function TextSection({
   spans: readonly Span[];
   /** Secrets (passwords) are masked until revealed. */
   revealed: boolean;
-  onCopy(): void;
+  onCopy?(): void;
 }) {
   const { colors } = useTheme();
   const segments = highlightSegments(text, spans);
@@ -73,7 +73,9 @@ export function TextSection({
             );
           })}
         </SelectableText>
-        <Button label="Copy text" variant="plain" onPress={onCopy} style={styles.copy} />
+        {onCopy ? (
+          <Button label="Copy text" variant="plain" onPress={onCopy} style={styles.copy} />
+        ) : null}
       </View>
     </View>
   );

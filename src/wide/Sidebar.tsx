@@ -147,7 +147,7 @@ export function Sidebar({
         </Text>
         <View style={styles.group}>
           {LIBRARY_FILTERS.map((f) => {
-            const on = section !== 'create' && f.id === filter;
+            const on = section === 'library' && f.id === filter;
             const count = counts?.[f.id];
             return (
               <Pressable

@@ -44,6 +44,8 @@ export function Button({
     <Host
       matchContents={fill ? { vertical: true } : true}
       colorScheme={onCamera ? 'dark' : (forced ?? scheme)}
+      // React Native places the button; SwiftUI would inset its label again near a screen edge.
+      ignoreSafeArea="container"
       style={[fill && { alignSelf: 'stretch' }, style]}
     >
       <SwiftButton

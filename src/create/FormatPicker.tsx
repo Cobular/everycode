@@ -20,6 +20,7 @@ import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
 import { groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from '@/ui/theme';
 
 import { Txt } from '@/ui/Txt';
+import { useSideInsets } from '@/ui/useSideInsets';
 
 import { Card, type Choice, SectionHeader, Segmented, Separator } from './controls';
 
@@ -43,6 +44,7 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
   const { colors } = useTheme();
   const searchBarColors = useNativeSearchBarColors();
   const insets = useSafeAreaInsets();
+  const sides = useSideInsets();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FormatFilter>('all');
   const allowedSet = useMemo(() => (allowed ? new Set(allowed) : null), [allowed]);
@@ -60,6 +62,7 @@ export function FormatPicker({ allowed, current, onPick, topInset = 0 }: FormatP
       contentContainerStyle={{
         paddingTop: NATIVE_HEADER ? 0 : topInset,
         paddingBottom: insets.bottom + 40,
+        ...sides,
       }}
       contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
       keyboardDismissMode="on-drag"

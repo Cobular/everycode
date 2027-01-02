@@ -39,6 +39,8 @@ const mockRouter = {
 };
 
 let mockFontScale = 1;
+const IPHONE = { width: 402, height: 874 };
+let mockWindow = IPHONE;
 const mockPreventRemove = jest.fn();
 let mockSearch = (_: { nativeEvent: { text: string } }) => {};
 
@@ -64,15 +66,23 @@ jest.mock('expo-router', () => {
 // The Reanimated babel plugin asks about a `.value` in a style (colors.value) in dev, and
 // KeyboardScrollView wraps a list's ScrollView when it loads.
 jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: {
+    View: jest.requireActual('react-native').View,
+    createAnimatedComponent: <T,>(component: T) => component,
+  },
   getUseOfValueInStyleWarning: () => undefined,
   createAnimatedComponent: <T,>(component: T) => component,
+  useSharedValue: <T,>(value: T) => ({ value }),
+  useAnimatedStyle: (style: () => object) => style(),
 }));
 jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 402, height: 874, scale: 3, fontScale: mockFontScale }),
+  default: () => ({ ...mockWindow, scale: 3, fontScale: mockFontScale }),
 }));
 jest.mock('@/data/StoreProvider', () => ({
   useCodeStore: () => mockStore,
@@ -676,6 +686,63 @@ describe('Choose an event', () => {
     mockCalendar.events.mockRejectedValueOnce(new Error('no access'));
     const failed = await open({ type: 'event' }, <EventPicker from="device" />);
     expect(texts(failed.root)).toContain('Can’t read your calendars');
+  });
+});
+
+describe('Side by side', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    mockWindow = IPHONE;
+  });
+
+  /** Whether the code is in the form's scrolling column, or in a half of its own. */
+  const codeIn = (root: ReturnType<typeof createRoot>) => {
+    let [at]: (TestInstance | null)[] = root.container.queryAll(
+      (i) => i.type === 'Text' && !!i.children[0]?.toString().startsWith('QR Code ·')
+    );
+    if (!at) throw new Error('no code');
+    while (at && !/ScrollView/.test(String(at.type))) at = at.parent;
+    return at ? 'form' : 'half';
+  };
+
+  it.each([
+    ['an iPhone', IPHONE, 'form'],
+    ['an iPhone Duo, folded', { width: 466, height: 678 }, 'form'],
+    ['an iPhone Duo, open', { width: 951, height: 669 }, 'half'],
+    ['an iPad held upright', { width: 1032, height: 1376 }, 'form'],
+    ['an iPad in landscape', { width: 1376, height: 1032 }, 'half'],
+  ])('puts the code where there is room for it on %s', async (_, size, place) => {
+    mockWindow = size;
+    const { root, field } = await open({ type: 'wifi' });
+    await type(field('Name'), 'Hollow Oak Guest');
+    expect(codeIn(root)).toBe(place);
+  });
+
+  it('keeps what was typed as the device opens and folds', async () => {
+    mockWindow = { width: 466, height: 678 };
+    const { root, field } = await open({ type: 'wifi' });
+    await type(field('Name'), 'Hollow Oak Guest');
+    const input = field('Name');
+    for (const [size, place] of [
+      [{ width: 951, height: 669 }, 'half'],
+      [{ width: 466, height: 678 }, 'form'],
+    ] as const) {
+      mockWindow = size;
+      await act(async () =>
+        root.render(
+          <EditorSessionProvider>
+            <EditorScreen />
+          </EditorSessionProvider>
+        )
+      );
+      expect(codeIn(root)).toBe(place);
+      // The same field, so it keeps the keyboard too.
+      expect(field('Name')).toBe(input);
+      expect(field('Name').props.value).toBe('Hollow Oak Guest');
+    }
   });
 });
 

@@ -19,6 +19,9 @@ jest.mock('@/settings/SettingsProvider', () => {
   const value = { settings: { lockLibrary: true }, update: jest.fn() };
   return { useSettings: () => value };
 });
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }),
+}));
 jest.mock('@/ui/Button', () => ({ Button: () => null }));
 jest.mock('@/ui/Icon', () => ({ Icon: () => null }));
 

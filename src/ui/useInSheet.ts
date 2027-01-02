@@ -2,8 +2,7 @@ import { useRoute } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { Platform } from 'react-native';
 
-/** The root stack's screens that iOS presents as sheets. */
-const SHEETS = ['editor', 'settings'];
+import { SHEETS } from './sheets';
 
 /**
  * True for a screen opened over one of the app's sheets on iOS. It is a sheet too, whatever its own
