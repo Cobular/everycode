@@ -45,9 +45,10 @@
 		file_server
 	}
 
-	# Everything else is a route in the single-page app (web output "single").
+	# Everything else is a plain page (/privacy, /support) or a route in the single-page app (web
+	# output "single").
 	handle {
-		try_files {path} /index.html
+		try_files {path} {path}.html /index.html
 		file_server
 	}
 }

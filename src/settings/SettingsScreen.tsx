@@ -21,7 +21,7 @@ import {
   SwitchRow,
   ValueRow,
 } from './list';
-import { SOURCE_CODE_URL, useSettingsActions } from './useSettingsActions';
+import { PRIVACY_POLICY_URL, SOURCE_CODE_URL, useSettingsActions } from './useSettingsActions';
 
 const THEMES: readonly { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -144,6 +144,11 @@ export function SettingsScreen() {
           <ValueRow
             label="Open-source licences"
             onPress={() => router.push('/settings/licences')}
+          />
+          <ValueRow
+            label="Privacy policy"
+            chevron={false}
+            onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
           />
           <ValueRow
             label="Source code"
