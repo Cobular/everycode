@@ -27,6 +27,11 @@ skip_docs
 ROOT = File.expand_path("..", __dir__)
 EXPO = JSON.parse(File.read(File.join(ROOT, "app.json")))["expo"]
 IOS_BUNDLE_ID = EXPO.dig("ios", "bundleIdentifier")
+# The share extension is a second bundle inside the app, with its own App ID and profiles.
+# expo-sharing's config plugin generates its target, always under this name.
+IOS_EXTENSION_BUNDLE_ID = EXPO["plugins"].grep(Array).to_h.dig("expo-sharing", "ios", "extensionBundleIdentifier")
+IOS_EXTENSION_TARGET = "expo-sharing-extension"
+IOS_BUNDLE_IDS = [IOS_BUNDLE_ID, IOS_EXTENSION_BUNDLE_ID].freeze
 ANDROID_PACKAGE = EXPO.dig("android", "package")
 IOS_DIR = File.join(ROOT, "ios")
 ANDROID_DIR = File.join(ROOT, "android")
@@ -51,8 +56,13 @@ def derived_data_path
   ENV["EVERYCODE_DERIVED_DATA"] || File.join(ENV.fetch("RUNNER_TEMP", "/tmp"), "DerivedData")
 end
 
-def ios_info_plist
-  File.join(IOS_DIR, ios_scheme, "Info.plist")
+# Bundle ID => Xcode target, for everything in the .ipa that is signed.
+def ios_targets
+  { IOS_BUNDLE_ID => ios_scheme, IOS_EXTENSION_BUNDLE_ID => IOS_EXTENSION_TARGET }
+end
+
+def ios_info_plist(target)
+  File.join(IOS_DIR, target, "Info.plist")
 end
 
 def signing_properties
@@ -91,30 +101,35 @@ platform :ios do
     end
     unless build_number.empty?
       UI.user_error!("build_number must be a positive integer") unless build_number.match?(/\A[1-9]\d*\z/)
-      set_info_plist_value(path: ios_info_plist, key: "CFBundleVersion", value: build_number)
+      # App Store Connect rejects an extension whose build number differs from its app's.
+      ios_targets.each_value do |target|
+        set_info_plist_value(path: ios_info_plist(target), key: "CFBundleVersion", value: build_number)
+      end
     end
 
     # A throwaway keychain on CI, deleted with the runner; locally match uses the login keychain.
     setup_ci if ENV["CI"]
-    match(type: type, readonly: true, app_identifier: IOS_BUNDLE_ID, team_id: ENV["APPLE_TEAM_ID"])
-    profile = ENV.fetch("sigh_#{IOS_BUNDLE_ID}_#{type}_profile-name")
+    match(type: type, readonly: true, app_identifier: IOS_BUNDLE_IDS, team_id: ENV["APPLE_TEAM_ID"])
+    profiles = IOS_BUNDLE_IDS.to_h { |id| [id, ENV.fetch("sigh_#{id}_#{type}_profile-name")] }
 
-    update_code_signing_settings(
-      path: File.join(IOS_DIR, "#{ios_scheme}.xcodeproj"),
-      use_automatic_signing: false,
-      team_id: ENV["APPLE_TEAM_ID"],
-      targets: [ios_scheme],
-      code_sign_identity: "Apple Distribution",
-      profile_name: profile,
-      bundle_identifier: IOS_BUNDLE_ID
-    )
+    ios_targets.each do |bundle_id, target|
+      update_code_signing_settings(
+        path: File.join(IOS_DIR, "#{ios_scheme}.xcodeproj"),
+        use_automatic_signing: false,
+        team_id: ENV["APPLE_TEAM_ID"],
+        targets: [target],
+        code_sign_identity: "Apple Distribution",
+        profile_name: profiles.fetch(bundle_id),
+        bundle_identifier: bundle_id
+      )
+    end
 
     gym(
       workspace: ios_workspace,
       scheme: ios_scheme,
       configuration: "Release",
       export_method: type == "adhoc" ? "ad-hoc" : "app-store",
-      export_options: { provisioningProfiles: { IOS_BUNDLE_ID => profile } },
+      export_options: { provisioningProfiles: profiles },
       output_directory: File.dirname(output),
       output_name: File.basename(output),
       derived_data_path: derived_data_path,
@@ -167,7 +182,7 @@ platform :ios do
       match(
         type: type,
         readonly: false,
-        app_identifier: IOS_BUNDLE_ID,
+        app_identifier: IOS_BUNDLE_IDS,
         team_id: ENV["APPLE_TEAM_ID"],
         api_key_path: api_key,
         # Every registered device goes into the ad hoc profile; regenerate after adding one.

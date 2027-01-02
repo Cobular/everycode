@@ -98,8 +98,11 @@ is enrolled.
 
 One-time setup, on a Mac, by someone on the team:
 
-1. Register `com.crypt-o-graphic.everycode` as an App ID with the **Hotspot** capability
-   (`com.apple.developer.networking.HotspotConfiguration`, for Join for Wi-Fi).
+1. Register the App Group `group.com.crypt-o-graphic.everycode`, which the share extension hands
+   shared items to the app through, and two explicit App IDs in it:
+   - `com.crypt-o-graphic.everycode`, with **Hotspot**
+     (`com.apple.developer.networking.HotspotConfiguration`, for Join for Wi-Fi) and **App Groups**.
+   - `com.crypt-o-graphic.everycode.share`, the share extension, with **App Groups**.
 2. Make sure the test iPhones are registered devices on the team.
 3. Import the team's existing Apple Distribution certificate (the one streetCryptid uses) so no
    new certificate is made: export it with its private key as a `.p12` (Keychain Access, or
@@ -108,7 +111,8 @@ One-time setup, on a Mac, by someone on the team:
    match asks for the `.cer`/`.p12` paths and `MATCH_PASSWORD`. The App Store and ad hoc profiles
    share that one certificate.
 4. `APPLE_TEAM_ID=<team> bundle exec fastlane ios certs` creates the App Store and ad hoc
-   profiles in the signing repo. Run it again whenever a device is added.
+   profiles for both App IDs in the signing repo. Run it again whenever a device is added or a
+   capability changes.
 
 The signing GitHub App, made once in the crypt-o-graphic org (Settings > Developer settings >
 GitHub Apps): no webhook, one repository permission (Contents: read-only), installable only on
