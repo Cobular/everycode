@@ -97,5 +97,8 @@
         "react-native"
       ]
     }
+  },
+  "patchedDependencies": {
+    "react-native@0.88.1": "patches/react-native@0.88.1.patch"
   }
 }

@@ -175,6 +175,7 @@
         "expo-build-properties",
         {
           "ios": {
+            "buildReactNativeFromSource": true,
             "ccacheEnabled": true
           }
         }
