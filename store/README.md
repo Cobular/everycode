@@ -4,14 +4,18 @@ Everything here is ready to upload. Panels are numbered in upload order: a devic
 
 ## App Store Connect
 
-| Folder                 | Slot                     | Size        |
-| ---------------------- | ------------------------ | ----------- |
-| `ios/iphone-6.3`       | iPhone, 6.3" (required)  | 1206 × 2622 |
-| `ios/iphone-6.9`       | iPhone, 6.9"             | 1320 × 2868 |
-| `ios/ipad-13`          | iPad, 13" (required)     | 2752 × 2064 |
-| `ios/iphone-duo-inner` | iPhone Duo, inner screen | 2853 × 2007 |
-| `ios/iphone-duo-outer` | iPhone Duo, outer screen | 1398 × 2034 |
-| `ios/icon-1024.png`    | Icon, for reference      | 1024 × 1024 |
+| File or folder      | Slot                    | Size        |
+| ------------------- | ----------------------- | ----------- |
+| `ios/iphone-6.3`    | iPhone, 6.3" (required) | 1206 × 2622 |
+| `ios/iphone-6.9`    | iPhone, 6.9"            | 1320 × 2868 |
+| `ios/ipad-13`       | iPad, 13" (required)    | 2752 × 2064 |
+| `ios/iphone-duo`    | iPhone Duo              | 2853 × 2007 |
+| `ios/header.png`    | Product page header     | 3840 × 1646 |
+| `ios/icon-1024.png` | Icon, for reference     | 1024 × 1024 |
+
+iPhone Duo has one wide set for both screens: about two and a half panels show when it is open, and one when it is folded. Apple does not say how it arranges a mix of shapes, so there is no separate folded set.
+
+The header shows on iOS 27 and later, and each device crops it differently. Its words stay inside Apple's safe area; check the rest with the preview tool in App Store Connect.
 
 ## Google Play Console
 
@@ -30,7 +34,7 @@ Google advises against device frames. The framed set is allowed, but the framele
 - `web/social-1200x630.png`: link preview
 - `web/github-social-1280x640.png`: the repository's social preview
 - `web/hero-2400x1200.png`: page header
-- `mockups/`: how the listings look in each store, and the app across devices
+- `mockups/`: how the listings look in each store and on iPhone Duo, and the app across devices
 
 ## Changing them
 
