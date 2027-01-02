@@ -22,6 +22,7 @@
     "fixtures:zxing": "bun scripts/make-zxing-fixtures.ts",
     "build:jackalope": "bun packages/jackalope/scripts/build-wasm.ts",
     "tables:jackalope": "bun packages/jackalope/scripts/make-tables.ts",
+    "bench:jackalope": "bun packages/jackalope/bench/bench.ts",
     "nitrogen:zxing": "cd modules/zxing && nitrogen"
   },
   "dependencies": {
