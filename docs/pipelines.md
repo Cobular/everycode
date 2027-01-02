@@ -163,10 +163,11 @@ and push again.
 `release.yml` picks the next version from the Conventional Commits since the last `v*` tag
 (`scripts/ci/next-version.sh`: `feat` is minor, `!` or `BREAKING CHANGE` is major, other
 non-housekeeping commits are patches, and docs/chore/ci/test/style/build/refactor alone release
-nothing). It commits `chore(release): vX.Y.Z` and tags it. Then fastlane builds an App Store
-`.ipa` with the next TestFlight build number and uploads it with the commit subjects as "What to
-Test", and builds a Play `.aab` with the next version code and uploads it to the internal track.
-Last, it publishes the GitHub release.
+nothing) and tags the commit `vX.Y.Z`. The tag is the record of the version: nothing is pushed to
+`main`, and each build writes the version into its own copy of `app.json`. Then fastlane builds an
+App Store `.ipa` with the next TestFlight build number and uploads it with the commit subjects as
+"What to Test", and builds a Play `.aab` with the next version code and uploads it to the internal
+track. Last, it publishes the GitHub release.
 
 Until Google has published the app for the first time, Play calls it a draft and refuses finished
 releases. The upload then falls back to a draft release on the internal track, which someone rolls
@@ -182,16 +183,14 @@ give the `production-release` environment:
 | `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, `ASC_API_KEY_P8_BASE64` | TestFlight upload and build numbers (App Manager role) |
 | `ANDROID_KEYSTORE_*`, `ANDROID_KEY_*`                          | Android signing                                |
 | `PLAY_SERVICE_ACCOUNT_JSON_BASE64`                             | Play upload and version codes                  |
-| `RELEASE_DEPLOY_KEY`                                           | pushing the version bump to main (see below)   |
 
 A manual run (Actions > Release > Run workflow) works with the variable off, to cut one release.
 
 ### The `main` ruleset
 
-`main` needs a pull request and green `Checks`, `Web image` and `Workflows and scripts`, and
-cannot be force-pushed or deleted. The only bypass is deploy keys, so the release job can push
-its `chore(release)` commit and tag: `RELEASE_DEPLOY_KEY` is the private half of a deploy key
-with write access on this repository, and nothing else holds it.
+`main` needs a pull request and green `Checks`, `Web image`, `Workflows and scripts` and
+`Mobile builds`, and cannot be force-pushed or deleted. Releases don't need a way around it, because
+they push only a tag, with the workflow's own token.
 
 ## Web
 
