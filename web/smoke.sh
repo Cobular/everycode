@@ -48,6 +48,12 @@ check / 200 text/html "${isolated[@]}" 'Cache-Control: no-cache' 'camera=(self)'
 check /library 200 text/html "${isolated[@]}"
 check /code/42 200 text/html "${isolated[@]}"
 
+# The pages the store listings link to: their own HTML, not the shell.
+for page in privacy support; do
+  check "/$page" 200 text/html
+  curl -sS "$base/$page" | grep -qF '<h1>Everycode' || fail "/$page: got the app shell"
+done
+
 # PWA plumbing.
 check /sw.js 200 text/javascript 'Cache-Control: no-cache'
 check /manifest.webmanifest 200 application/manifest+json

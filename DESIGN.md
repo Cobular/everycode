@@ -437,7 +437,7 @@ in order:
 - **Privacy:** Lock library with Face ID ("with screen lock" on Android), with the footer "Everything stays on this
   device. No account, no analytics, no network calls."
 - **Library:** Export library…, Import…, Delete all codes… (destructive).
-- **About:** Version, Supported formats, Open-source licences, Source code
+- **About:** Version, Supported formats, Open-source licences, Privacy policy, Source code
   (AGPL-3.0).
 
 ### Wide layout extras (web and iPad)

@@ -12,7 +12,7 @@ import { NATIVE_HEADER } from '@/ui/TabStack';
 import { useTheme } from '@/ui/theme';
 import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 
-import { SOURCE_CODE_URL, useSettingsActions } from './useSettingsActions';
+import { PRIVACY_POLICY_URL, SOURCE_CODE_URL, useSettingsActions } from './useSettingsActions';
 
 const THEME_OPTIONS = [
   { value: 'system', label: 'System' },
@@ -122,6 +122,7 @@ export function SettingsScreen() {
             onPress={() => router.push('/settings/supported-formats')}
           />
           <NavRow label="Open-source licences" onPress={() => router.push('/settings/licences')} />
+          <NavRow label="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
           <NavRow
             label="Source code"
             value="AGPL-3.0"
