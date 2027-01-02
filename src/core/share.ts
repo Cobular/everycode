@@ -62,10 +62,12 @@ export function readShared(items: readonly SharedItem[]): Shared {
     .sort((a, b) => (a.start || 0) - (b.start || 0));
   if (choices.length > 1) return { kind: 'events', choices };
 
-  // The first that is what it says it is: a calendar without events is no code.
-  const first = found.find(
+  // The first that is what it says it is: a calendar without events is no code. A page can come
+  // with its title, which is only text.
+  const usable = found.filter(
     ({ target, mimeType }) => target.type !== 'text' || !(isCalendar(mimeType) || isCard(mimeType))
   );
+  const first = usable.find(({ target }) => target.type !== 'text') ?? usable[0];
   if (!first) {
     return { kind: 'none', why: isCalendar(found[0].mimeType) ? 'no-events' : 'unreadable' };
   }
