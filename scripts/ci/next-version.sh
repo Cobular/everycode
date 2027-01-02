@@ -7,17 +7,17 @@
 #   anything else that is not housekeeping              -> patch
 #   only docs/chore/ci/test/style/build/refactor        -> no release
 #
-# The user-facing version (`expo.version` in app.json, mirrored in package.json) is ours to manage.
-# Build numbers (ios.buildNumber / android.versionCode) stay on EAS's remote version source, so
-# this never touches them. Adapted from crypt-o-graphic/streetCryptid's scripts/next-version.sh.
+# The last tag is the record of the released version. app.json (mirrored in package.json) only says
+# what the first release is: releases don't push to main, so it isn't kept up to date. Build numbers
+# come from the stores, so this never touches them. Adapted from crypt-o-graphic/streetCryptid's scripts/next-version.sh.
 #
 # Usage: scripts/ci/next-version.sh [--force auto|patch|minor|major]
 #
 # Prints `key=value` lines on stdout:
 #   release=true|false     whether a release should happen at all
 #   bump=<reason>          major | minor | patch | initial | forced-<level> | none
-#   version=<x.y.z>        the version to release (unchanged from app.json when bump=initial)
-#   previous_version       the version currently in app.json
+#   version=<x.y.z>        the version to release (app.json's when bump=initial)
+#   previous_version       the last tag's version, or app.json's before the first release
 #   previous_tag           the tag the commit range started from (empty on the first release)
 #   tag=v<x.y.z>
 #
@@ -66,6 +66,13 @@ if [[ "$package_version" != "$current" ]]; then
 fi
 
 previous_tag="$(git -C "$repo_root" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+if [[ -n "$previous_tag" ]]; then
+  current="${previous_tag#v}"
+  if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "The last release tag is not vMAJOR.MINOR.PATCH: $previous_tag" >&2
+    exit 1
+  fi
+fi
 
 emit() {
   printf 'release=%s\n' "$1"

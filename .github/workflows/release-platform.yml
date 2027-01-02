@@ -97,6 +97,12 @@ jobs:
           sudo swapon "$swap_file"
           free -m
 
+      # main keeps whatever app.json says; the version being released comes from the tag.
+      - name: Set the released version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/ci/apply-version.sh "$VERSION"
+
       - name: Generate the native project
         run: |
           set -euo pipefail

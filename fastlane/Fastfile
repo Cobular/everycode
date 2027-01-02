@@ -232,17 +232,27 @@ platform :android do
   desc "Upload an .aab to the Google Play internal track"
   lane :upload do |options|
     require_env("PLAY_JSON_KEY_PATH")
-    upload_to_play_store(
-      json_key: ENV["PLAY_JSON_KEY_PATH"],
-      package_name: ANDROID_PACKAGE,
-      aab: File.expand_path(options.fetch(:aab)),
-      track: "internal",
-      release_status: "completed",
-      skip_upload_metadata: true,
-      skip_upload_changelogs: true,
-      skip_upload_images: true,
-      skip_upload_screenshots: true
-    )
+    play_release = lambda do |status|
+      upload_to_play_store(
+        json_key: ENV["PLAY_JSON_KEY_PATH"],
+        package_name: ANDROID_PACKAGE,
+        aab: File.expand_path(options.fetch(:aab)),
+        track: "internal",
+        release_status: status,
+        skip_upload_metadata: true,
+        skip_upload_changelogs: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true
+      )
+    end
+    begin
+      play_release.call("completed")
+    rescue StandardError => e
+      # Until Google has published the app once, it is a draft and takes only draft releases.
+      raise unless e.message.include?("status draft")
+      UI.important("The app is still a draft in Play Console: uploading a draft release, to roll out there by hand")
+      play_release.call("draft")
+    end
   end
 
   desc "Build Release without the upload key, to fill the ccache, Metro and Gradle caches"
