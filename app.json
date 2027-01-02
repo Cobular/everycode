@@ -137,6 +137,7 @@
         }
       ],
       "./plugins/withSharedIntents.js",
+      "./plugins/withDensityChanges.js",
       [
         "expo-audio",
         {

@@ -1,4 +1,9 @@
-import { statusBarScreen } from './statusBarScreen';
+import { statusBarScreen as screenFor } from './statusBarScreen';
+
+/** An iPhone's sheets; an iPad or an iPhone Duo has the Editor as a page. */
+const SHEETS = ['editor', 'settings'];
+const statusBarScreen = (root: Parameters<typeof screenFor>[0], os: string, sheets = SHEETS) =>
+  screenFor(root, os, sheets);
 
 const tabs = (index: number) => ({
   name: '(tabs)',
@@ -30,8 +35,10 @@ it('is Show code over everything', () => {
   expect(statusBarScreen(open(tabs(0), editor, code, show), 'ios')).toBe('show/[id]');
 });
 
-it('is the Editor itself on Android, where it fills the screen', () => {
+it('is the Editor itself where it fills the screen', () => {
   expect(statusBarScreen(open(tabs(0), editor), 'android')).toBe('editor');
+  expect(statusBarScreen(open(tabs(0), editor), 'ios', ['settings'])).toBe('editor');
+  expect(statusBarScreen(open(tabs(0), editor, code), 'ios', ['settings'])).toBe('code/[id]');
 });
 
 it('is not known before the first navigation', () => {

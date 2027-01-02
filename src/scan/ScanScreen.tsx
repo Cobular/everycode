@@ -2,8 +2,9 @@
 // (torch, format filter, scan from a photo), Batch and zoom above the result card, and the
 // card, the several-codes list or the batch tray. A photo, or an image pasted or dropped on web,
 // takes the camera's place while it is open, with the same outlines on its codes. Every scan
-// saves to the library unless Settings say otherwise. Dark in both modes. In the wide layout it
-// is embedded in the detail pane.
+// saves to the library unless Settings say otherwise. The camera is dark in both modes. On an
+// unfolded phone and in the wide layout (where it is embedded beside the sidebar) the screen
+// splits: the camera on one side, and its results on the other in place of the card.
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
@@ -27,7 +28,8 @@ import { SCAN_FORMATS_HREF } from '@/settings/navigation';
 import { useSettings } from '@/settings/SettingsProvider';
 import { GlassButton, GlassSurface } from '@/ui/GlassButton';
 import { Icon } from '@/ui/Icon';
-import { accent, font, glass, withAlpha } from '@/ui/theme';
+import { accent, font, glass, useTheme, withAlpha } from '@/ui/theme';
+import { useIsSplit } from '@/wide/useIsSplit';
 
 import { autoOpenTarget, type CardAction, cardActions } from './cardActions';
 import { type Corners, containsPoint, expandCorners, type Rect, resultsToBox } from './geometry';
@@ -67,10 +69,27 @@ import { BatchToggle } from './ui/BatchToggle';
 import { DockedCard } from './ui/DockedCard';
 import { FocusMark } from './ui/FocusMark';
 import { Outlines } from './ui/Outlines';
+import {
+  BatchResult,
+  MultiResult,
+  NoticeResult,
+  ReadingResult,
+  SingleResult,
+} from './ui/PaneResults';
 import { PermissionView } from './ui/PermissionView';
 import { PhotoView } from './ui/PhotoView';
-import { BatchTray, MultiCard, NoticeCard, ReadingCard, SingleCard } from './ui/ResultCard';
+import { RecentCodes } from './ui/RecentCodes';
+import {
+  BatchTray,
+  MultiCard,
+  type MultiCardProps,
+  NoticeCard,
+  ReadingCard,
+  SingleCard,
+  type SingleCardProps,
+} from './ui/ResultCard';
 import { ResultSheet } from './ui/ResultSheet';
+import { ResultsPane } from './ui/ResultsPane';
 import { ZoomControl } from './ui/ZoomControl';
 import { toOctaves } from './zoom';
 
@@ -85,6 +104,10 @@ const PHOTO_GAP = 12;
 
 /** In place of the status bar's height, on a screen that is a sheet: the system's own margin. */
 const SHEET_TOP = 8;
+
+/** The camera's controls in the split view: their least distance from its top and bottom. */
+const SPLIT_TOP = 14;
+const SPLIT_BOTTOM = 20;
 
 interface Outline {
   /** The code's id in the camera frame (two copies of one code differ). */
@@ -131,9 +154,9 @@ function useAppActive(): boolean {
 }
 
 export interface ScanScreenProps {
-  /** Wide layout: shown in the detail pane next to the library list. */
+  /** Wide layout: shown beside the sidebar. */
   embedded?: {
-    /** Opens a saved code in the detail pane (Details on the card). */
+    /** Opens a saved code in the library (Details, or a code in Recent). */
     onOpenCode(id: string): void;
   };
   /** Images shared into the app, read in the camera's place. One is as from a photo, several a batch. */
@@ -148,6 +171,7 @@ export interface ScanScreenProps {
 export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const { settings } = useSettings();
   const store = useCodeStore();
   const permission = useCameraPermission();
@@ -226,12 +250,15 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   const [photoFrame, setPhotoFrame] = useState<Rect | null>(null);
   const [bottomHeight, setBottomHeight] = useState(0);
 
-  // iOS and Android show the result in a native sheet; web and the wide layout draw a card.
+  // An unfolded phone and the wide layout have room for the results beside the camera.
+  const unfolded = useIsSplit() && !shared?.inSheet;
+  const split = !!embedded || unfolded;
+  // Otherwise iOS and Android show the result in a sheet, and web draws a card.
   // iOS: the result rises in a native sheet, which leaves the camera usable behind it.
-  const inSheet = Platform.OS === 'ios' && !embedded;
+  const inSheet = Platform.OS === 'ios' && !split;
   // Android: Material's sheet is modal and would cover the camera and its controls, so the
   // result is a card docked above the tab bar instead, with everything around it still in reach.
-  const docked = Platform.OS === 'android' && !embedded;
+  const docked = Platform.OS === 'android' && !split;
   const [sheetHeight, setSheetHeight] = useState(0);
   const afterSheet = useRef<(() => void) | null>(null);
 
@@ -311,11 +338,13 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   // Shared images are read on a screen like this one, over the Scan tab.
   useEffect(() => (focused ? onLeaving(leave) : undefined));
 
-  const openDetails = async (code: SeenCode, source: ScanSource) => {
-    const id = await ensureSaved(code, source);
-    if (!id) return;
+  const openCode = (id: string) => {
     if (embedded) embedded.onOpenCode(id);
     else leave(() => router.push({ pathname: '/code/[id]', params: { id } }));
+  };
+  const openDetails = async (code: SeenCode, source: ScanSource) => {
+    const id = await ensureSaved(code, source);
+    if (id) openCode(id);
   };
 
   // Reading -----------------------------------------------------------------------------------
@@ -577,7 +606,16 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   }));
 
   const card = session.card;
-  const topBarTop = (shared?.inSheet ? SHEET_TOP : insets.top) + 8;
+  // Android's status bar spans both halves of an unfolded phone in one colour, so the camera starts
+  // below it. An iPhone Duo's is over the results.
+  const belowStatusBar = Platform.OS === 'android' && unfolded ? insets.top : 0;
+  const topBarTop = Math.max(
+    (shared?.inSheet ? SHEET_TOP : insets.top - belowStatusBar) + 8,
+    split ? SPLIT_TOP : 0
+  );
+  // The side safe areas the camera reaches: the sidebar or the results side can be in the way.
+  const left = embedded ? 0 : insets.left;
+  const right = split ? 0 : insets.right;
   let bottom: ReactNode = null;
   // In place of the card: a short notice, or "No code found" for as long as its photo is open.
   const noticeText =
@@ -586,58 +624,60 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
       : photo?.codes?.length === 0 && !(sharedCount > 1 && (readingShared || session.tray.length))
         ? 'No code found'
         : null;
-  let inlineNotice: ReactNode = noticeText ? <NoticeCard text={noticeText} /> : null;
+  let inlineNotice: ReactNode = null;
+  if (noticeText) {
+    inlineNotice = split ? <NoticeResult text={noticeText} /> : <NoticeCard text={noticeText} />;
+  }
   if (inlineNotice && !inSheet) {
     bottom = inlineNotice;
   } else if (photo?.codes === null || readingShared) {
-    bottom = <ReadingCard />;
+    bottom = split ? <ReadingResult /> : <ReadingCard />;
   } else if (session.batch) {
-    if (session.tray.length > 0)
-      bottom = (
-        <BatchTray
-          entries={session.tray}
-          onDone={() => (shared ? leave(() => void finish()) : void finish())}
-        />
+    if (session.tray.length > 0) {
+      const onDone = () => (shared ? leave(() => void finish()) : void finish());
+      bottom = split ? (
+        <BatchResult entries={session.tray} onDone={onDone} />
+      ) : (
+        <BatchTray entries={session.tray} onDone={onDone} />
       );
+    }
   } else if (card?.kind === 'single') {
     const code = card.code;
-    const actions = cardActions(code.parsed, code.result.text);
-    bottom = (
-      <SingleCard
-        key={code.key}
-        code={code}
-        label={labels[code.key] ?? null}
-        actions={actions}
-        // A code waiting to be saved shows as saved: it will be, unless others join it.
-        saved={
-          !!savedIds[code.key] || (settings.saveEveryScan && session.pending?.code.key === code.key)
-        }
-        notice={notice?.inCard ? notice.text : null}
-        onAction={(a) => void onCardAction(code, a)}
-        onDetails={() => void openDetails(code, card.source)}
-        onSave={() => void saveCodes([code], card.source)}
-        onRename={(name) => void rename(code, card.source, name)}
-      />
+    const single: SingleCardProps = {
+      code,
+      label: labels[code.key] ?? null,
+      actions: cardActions(code.parsed, code.result.text),
+      // A code waiting to be saved shows as saved: it will be, unless others join it.
+      saved:
+        !!savedIds[code.key] || (settings.saveEveryScan && session.pending?.code.key === code.key),
+      notice: notice?.inCard ? notice.text : null,
+      onAction: (a) => void onCardAction(code, a),
+      onDetails: () => void openDetails(code, card.source),
+      onSave: () => void saveCodes([code], card.source),
+      onRename: (name) => void rename(code, card.source, name),
+    };
+    bottom = split ? (
+      <SingleResult key={code.key} {...single} full={!unfolded} />
+    ) : (
+      <SingleCard key={code.key} {...single} />
     );
   } else if (card?.kind === 'multi') {
-    bottom = (
-      <MultiCard
-        codes={card.codes}
-        selected={card.selected}
-        savedAll={card.codes.every((c) => savedIds[c.key])}
-        onSelect={(i) => apply(selectCode(sessionRef.current, i))}
-        onOpen={() => {
-          const code = card.codes[card.selected];
-          if (code) void openDetails(code, card.source);
-        }}
-        onSaveAll={() =>
-          void saveCodes(
-            card.codes.filter((c) => !savedRef.current[c.key]),
-            card.source
-          )
-        }
-      />
-    );
+    const multi: MultiCardProps = {
+      codes: card.codes,
+      selected: card.selected,
+      savedAll: card.codes.every((c) => savedIds[c.key]),
+      onSelect: (i) => apply(selectCode(sessionRef.current, i)),
+      onOpen: () => {
+        const code = card.codes[card.selected];
+        if (code) void openDetails(code, card.source);
+      },
+      onSaveAll: () =>
+        void saveCodes(
+          card.codes.filter((c) => !savedRef.current[c.key]),
+          card.source
+        ),
+    };
+    bottom = split ? <MultiResult {...multi} /> : <MultiCard {...multi} />;
   }
   // A photo keeps the sheet up (a spinner, then its card, list or tray, or the notice), so the
   // sheet never closes and reopens while the photo is open.
@@ -666,6 +706,8 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
         apply(dismissCard(sessionRef.current));
       }
       go();
+    } else if (split) {
+      // The phone was unfolded: the result is beside the camera now.
     } else if (sessionRef.current.batch) {
       void finish();
     } else if (photoRef.current) {
@@ -680,8 +722,20 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
   };
   const controlsLift = sheetOpen && sheetHeight > 0 ? sheetHeight + insets.bottom + 12 : 0;
 
-  return (
-    <View style={styles.screen}>
+  // Split view: Recent, without the codes shown above it. A batch lists its own codes, and images
+  // shared into the app are all their screen is for.
+  const onCard = card?.kind === 'single' ? [card.code] : (card?.codes ?? []);
+  const recent =
+    !split || shared || (session.batch && session.tray.length > 0) ? null : (
+      <RecentCodes
+        shown={onCard.map((c) => c.identity)}
+        alone={bottom === null}
+        onOpen={openCode}
+      />
+    );
+
+  const camera = (
+    <View style={[styles.camera, { marginTop: belowStatusBar }]}>
       {granted ? (
         <ScannerView
           ref={scanner}
@@ -717,6 +771,8 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
           uri={photo.uri}
           top={topBarTop + glass.topBarButton + PHOTO_GAP}
           bottom={bottomHeight + PHOTO_GAP}
+          left={left}
+          right={right}
           onFrame={setPhotoFrame}
         />
       )}
@@ -731,7 +787,10 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
       )}
 
       {(granted || photo || shared) && (
-        <View style={[styles.topBar, { top: topBarTop }]} pointerEvents="box-none">
+        <View
+          style={[styles.topBar, { top: topBarTop, left: 16 + left, right: 16 + right }]}
+          pointerEvents="box-none"
+        >
           {photo || shared ? (
             <GlassButton accessibilityLabel="Close photo" onPress={close}>
               <Icon name="xmark" size={18} color="#FFFFFF" weight={2.2} />
@@ -789,17 +848,28 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
       )}
 
       {/* Rides on top of the keyboard while a label is typed, as the result sheet does, so the
-          controls stay above the sheet and the wide layout's card stays above the keyboard. */}
+          controls stay above the sheet. In the split view the label is typed beside the camera. */}
       <KeyboardStickyView
-        style={[StyleSheet.absoluteFill, styles.bottomArea]}
+        enabled={!split}
+        style={[
+          StyleSheet.absoluteFill,
+          styles.bottomArea,
+          { paddingLeft: left, paddingRight: right },
+        ]}
         pointerEvents="box-none"
       >
         <View
           style={[
             styles.bottom,
+            split ? styles.splitBottom : null,
             {
               paddingBottom:
-                controlsLift || (shared ? insets.bottom + 12 : embedded ? 16 : BOTTOM_CLEARANCE),
+                controlsLift ||
+                (split
+                  ? Math.max(insets.bottom, SPLIT_BOTTOM)
+                  : shared
+                    ? insets.bottom + 12
+                    : BOTTOM_CLEARANCE),
             },
           ]}
           pointerEvents="box-none"
@@ -826,7 +896,7 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
               </Text>
             </GlassButton>
           ) : null}
-          {inSheet ? (
+          {split ? null : inSheet ? (
             inlineNotice
           ) : docked ? (
             bottom !== null && !waiting ? (
@@ -839,15 +909,27 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
           )}
         </View>
       </KeyboardStickyView>
+    </View>
+  );
 
-      {inSheet && (
+  return (
+    <View style={[styles.screen, belowStatusBar > 0 && { backgroundColor: colors.background }]}>
+      {camera}
+      {split && (
+        <ResultsPane half={unfolded} recent={recent}>
+          {bottom}
+        </ResultsPane>
+      )}
+
+      {/* Stays, closed, while a phone is unfolded, so the sheet on screen closes by itself. */}
+      {Platform.OS === 'ios' && !embedded && (
         <ResultSheet
           open={sheetOpen}
           onDismiss={onSheetClosed}
           onHeight={setSheetHeight}
           solid={photo !== null}
         >
-          {bottom}
+          {inSheet ? bottom : null}
         </ResultSheet>
       )}
 
@@ -858,11 +940,11 @@ export function ScanScreen({ embedded, shared }: ScanScreenProps = {}) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#000000' },
+  screen: { flex: 1, flexDirection: 'row', backgroundColor: '#000000' },
+  // Clips the camera's preview and the outlines to its side of the split view.
+  camera: { flex: 1, minWidth: 0, overflow: 'hidden', backgroundColor: '#000000' },
   topBar: {
     position: 'absolute',
-    left: 16,
-    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -874,6 +956,8 @@ const styles = StyleSheet.create({
   pulledDown: { alignSelf: 'center', maxWidth: '80%' },
   pulledDownText: { flexShrink: 1 },
   bottom: { paddingHorizontal: 10, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  // The controls go to the camera's own edges.
+  splitBottom: { maxWidth: '100%' },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',

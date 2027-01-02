@@ -1,6 +1,6 @@
 // The wide layout (DESIGN.md, "Layout and navigation" and "Wide layout extras"): the sidebar,
-// the library list, and the detail of the selected code. Scan opens the camera in the detail
-// pane; Create takes the whole main area. On web an image dropped or pasted anywhere is
+// the library list, and the detail of the selected code. Scan puts the camera and its results in
+// place of the last two; Create takes the whole main area. On web an image dropped or pasted anywhere is
 // scanned, ⌘F searches, the arrow keys move through the list and Enter opens Show code.
 //
 // The section lives in the URL (`/`, `/library`, `/create`, the same routes as the phone's
@@ -90,8 +90,8 @@ export function WideShell({ initialPath }: { initialPath: string }) {
   const goTo = useCallback(
     (next: WideSection) => {
       setRestoring(null);
-      // Create unmounts the list, which previously owned and reset its search.
-      if (next === 'create') setSearch('');
+      // Scan and Create unmount the list, which previously owned and reset its search.
+      if (next !== 'library') setSearch('');
       if (sectionForPath(pathname) !== next) router.navigate(SECTION_PATHS[next]);
     },
     [router, pathname]
@@ -136,9 +136,9 @@ export function WideShell({ initialPath }: { initialPath: string }) {
     );
   }, [shownId, listed]);
 
-  // ⌘F from Create brings the list back first, then focuses its search field.
+  // ⌘F from Scan or Create brings the list back first, then focuses its search field.
   useEffect(() => {
-    if (section !== 'create' && focusSearch.current) {
+    if (section === 'library' && focusSearch.current) {
       focusSearch.current = false;
       searchRef.current?.focus();
     }
@@ -146,7 +146,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
 
   const onCommand = (command: WideCommand) => {
     if (command === 'search') {
-      if (section === 'create') {
+      if (section !== 'library') {
         focusSearch.current = true;
         goTo('library');
       } else {
@@ -154,7 +154,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
       }
       return;
     }
-    if (section === 'create') return;
+    if (section !== 'library') return;
     const ids = listed.map((c) => c.id);
     if (command === 'show') {
       if (shownId && ids.includes(shownId)) {
@@ -205,7 +205,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
 
   const onFilter = (id: LibraryFilterId) => {
     setFilter(id);
-    if (section === 'create') goTo('library');
+    if (section !== 'library') goTo('library');
   };
 
   return (
@@ -220,7 +220,7 @@ export function WideShell({ initialPath }: { initialPath: string }) {
         onSettings={openSettings}
       />
 
-      {section !== 'create' && (
+      {section === 'library' && (
         <View
           style={[
             styles.list,

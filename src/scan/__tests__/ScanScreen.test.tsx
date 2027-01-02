@@ -1,8 +1,10 @@
 import { act } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import { createRoot, type TestInstance } from 'test-renderer';
 
 import type { DecodeOptions, ScanResult } from '@/core/scan-result';
 import { scanResult, WIFI_SCAN } from '@/core/test-fixtures';
+import { buildCreatedCode, type Code, planScan } from '@/core';
 
 import type { Size } from '../geometry';
 import { ScanScreen, type ScanScreenProps } from '../ScanScreen';
@@ -65,7 +67,14 @@ const mockDecodeShared = jest.fn<Promise<ScanResult[]>, [OpenedImage]>();
 const mockStore = {
   insertScan: jest.fn(async () => ({ code: { id: 'c0de' } })),
   rename: jest.fn(),
+  listCodes: jest.fn(async () => ({ codes: mockLibrary })),
 };
+/** The library, most recently used first. */
+let mockLibrary: Code[] = [];
+const mockPush = jest.fn();
+// An unfolded phone: the results are beside the camera.
+let mockSplit = false;
+let mockLocked = false;
 const mockCamera: {
   active?: boolean;
   onCodes?: (codes: CodeInView[], frame: Size) => void;
@@ -91,7 +100,7 @@ jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     useIsFocused: () => true,
-    useRouter: () => ({ push: jest.fn() }),
+    useRouter: () => ({ push: mockPush }),
     useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
   };
 });
@@ -100,7 +109,14 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('@/data/StoreProvider', () => ({
   useCodeStore: () => mockStore,
+  useLibraryRevision: () => 0,
   notifyLibraryChanged: jest.fn(),
+}));
+jest.mock('@/wide/useIsSplit', () => ({ useIsSplit: () => mockSplit }));
+jest.mock('@/lock/LibraryLock', () => ({ useLibraryLock: () => ({ locked: mockLocked }) }));
+jest.mock('@/render', () => ({ StoredCodeImage: () => null }));
+jest.mock('@/ui/KeyboardScrollView', () => ({
+  KeyboardScrollView: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('../ScannerView', () => ({
   ScannerView: ({ ref, ...props }: ScannerViewProps) => {
@@ -227,10 +243,15 @@ async function render(props?: ScanScreenProps) {
 }
 
 beforeEach(() => {
+  mockSplit = false;
+  mockLocked = false;
+  mockLibrary = [];
+  mockPush.mockClear();
   mockPick.mockReset();
   mockDecodeShared.mockReset();
   mockFocusAt.mockReset();
   mockStore.insertScan.mockClear();
+  mockStore.listCodes.mockClear();
   mockSheet.open = [];
   mockOutlines.items = [];
 });
@@ -495,5 +516,172 @@ describe('Images shared into the app', () => {
     expect(showsText(root, 'No code found')).toBe(true);
     expect(showsText(root, '2 images')).toBe(true);
     expect(mockStore.insertScan).not.toHaveBeenCalled();
+  });
+});
+
+describe('Split view', () => {
+  const at = Date.parse('2026-12-31T09:41:00Z');
+  const scanned = (result: ScanResult, id: string) =>
+    planScan({ result, source: 'camera', at }, undefined, { newId: () => id }).code;
+  const card = buildCreatedCode(
+    { format: 'code128', text: '21234000512345', name: 'Library card' },
+    { id: 'card', at }
+  );
+
+  const inView = (...results: ScanResult[]): CodeInView[] =>
+    results.map((result, i) => ({
+      id: String(i),
+      result,
+      corners: [
+        { x: 120, y: 300 },
+        { x: 270, y: 300 },
+        { x: 270, y: 450 },
+        { x: 120, y: 450 },
+      ],
+    }));
+  const see = (...results: ScanResult[]) =>
+    act(async () => mockCamera.onCodes!(inView(...results), { width: 720, height: 1280 }));
+  const pressText = async (root: ReturnType<typeof createRoot>, text: string) => {
+    const [label] = root.container.queryAll((i) => i.children.includes(text));
+    if (!label) throw new Error(`no ${text}`);
+    const { onPress, onClick } = pressable(label).props;
+    await act(async () => (onPress ?? onClick)());
+  };
+  const count = (root: ReturnType<typeof createRoot>, text: string) =>
+    root.container.queryAll((i) => i.children.includes(text)).length;
+
+  beforeEach(() => {
+    mockSplit = true;
+    mockSheet.open = [];
+    mockLibrary = [scanned(WIFI_SCAN, 'wifi'), card];
+  });
+
+  it('shows Recent until a code is read, then the code above the others', async () => {
+    const root = await render();
+    expect(showsText(root, 'Recent')).toBe(true);
+    expect(showsText(root, 'Hollow Oak Guest')).toBe(true);
+    expect(showsText(root, 'Library card')).toBe(true);
+
+    await see(WIFI_SCAN);
+    // Its name as the title and as the network's, but no longer in Recent.
+    expect(count(root, 'Hollow Oak Guest')).toBe(2);
+    expect(showsText(root, 'Library card')).toBe(true);
+    // The password is masked until asked for, and the rest is in Details.
+    expect(showsText(root, 'sourdough-starter')).toBe(false);
+    expect(showsText(root, 'Hidden network')).toBe(false);
+    await press(root, 'Show Password');
+    expect(showsText(root, 'sourdough-starter')).toBe(true);
+    // No sheet comes up over the camera.
+    expect(mockSheet.open).not.toContain(true);
+
+    await pressText(root, 'Details');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/code/[id]', params: { id: 'c0de' } });
+  });
+
+  it.each([
+    ['android', 47],
+    ['ios', 0],
+  ] as const)('keeps the camera clear of the status bar over both halves (%s)', async (os, top) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    const root = await render();
+    const tops = root.container
+      .queryAll((i) => i.type === 'View')
+      .map((i) => StyleSheet.flatten(i.props.style))
+      .filter((style) => style?.overflow === 'hidden' && style.marginTop !== undefined)
+      .map((style) => style.marginTop);
+    expect(tops).toEqual([top]);
+    platform.restore();
+  });
+
+  it('opens a code from Recent', async () => {
+    const root = await render();
+    await press(root, 'Library card, Code 128 · Text · created');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/code/[id]', params: { id: 'card' } });
+  });
+
+  it('lists several codes, and selects one from the list', async () => {
+    const root = await render();
+    await see(QR_ON_DESK, EAN_ON_DESK);
+    // In the capsule over the camera, and over the list.
+    expect(count(root, '2 codes in view')).toBe(2);
+    expect(showsText(root, 'Open 1')).toBe(true);
+    await pressText(root, '4006381333931');
+    expect(showsText(root, 'Open 2')).toBe(true);
+    await pressText(root, 'Save all 2');
+    expect(mockStore.insertScan).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a batch without Recent, and ends it with Done', async () => {
+    const root = await render();
+    await press(root, 'Batch');
+    expect(showsText(root, 'Recent')).toBe(true);
+    await see(WIFI_SCAN);
+    await see();
+    await see(WIFI_SCAN, EAN_ON_DESK);
+    expect(showsText(root, 'Batch · 2 codes')).toBe(true);
+    expect(showsText(root, '×2')).toBe(true);
+    expect(showsText(root, 'Recent')).toBe(false);
+    await pressText(root, 'Done');
+    expect(showsText(root, 'Recent')).toBe(true);
+  });
+
+  it('keeps the result as the phone folds and unfolds', async () => {
+    const root = await render();
+    await see(WIFI_SCAN);
+    const fold = async (closed: boolean) => {
+      mockSplit = !closed;
+      await act(async () => root.render(<ScanScreen key="scan" />));
+    };
+    await act(async () => root.render(<ScanScreen key="scan" />));
+    await see(WIFI_SCAN);
+
+    await fold(true);
+    expect(mockSheet.open.at(-1)).toBe(true);
+    expect(showsText(root, 'Hollow Oak Guest')).toBe(true);
+
+    // The sheet closes by itself: nobody swiped it away, so the result stays.
+    await fold(false);
+    expect(mockSheet.open.at(-1)).toBe(false);
+    await act(async () => mockSheet.onDismiss!());
+    expect(count(root, 'Hollow Oak Guest')).toBe(2);
+    await fold(true);
+    expect(mockSheet.open.at(-1)).toBe(true);
+  });
+
+  it('keeps a batch going as the phone unfolds', async () => {
+    mockSplit = false;
+    const root = await render();
+    await press(root, 'Batch');
+    await see(WIFI_SCAN);
+    expect(mockSheet.open.at(-1)).toBe(true);
+    mockSplit = true;
+    await act(async () => root.render(<ScanScreen />));
+    await act(async () => mockSheet.onDismiss!());
+    expect(showsText(root, 'Batch · 1 code')).toBe(true);
+  });
+
+  it('hides Recent while the library is locked', async () => {
+    mockLocked = true;
+    const root = await render();
+    expect(mockStore.listCodes).not.toHaveBeenCalled();
+    expect(showsText(root, 'Library card')).toBe(false);
+  });
+
+  it('says so when the library is empty', async () => {
+    mockLibrary = [];
+    expect(showsText(await render(), 'No codes yet')).toBe(true);
+  });
+
+  it('shows every field and the text in the wide layout, and opens Details beside it', async () => {
+    mockSplit = false;
+    const onOpenCode = jest.fn();
+    const root = await render({ embedded: { onOpenCode } });
+    await see(WIFI_SCAN);
+    expect(showsText(root, 'Hidden network')).toBe(true);
+    expect(showsText(root, 'Text · 59 Characters')).toBe(true);
+    expect(showsText(root, 'sourdough-starter')).toBe(false);
+    await pressText(root, 'Details');
+    expect(onOpenCode).toHaveBeenCalledWith('c0de');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

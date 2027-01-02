@@ -82,5 +82,5 @@ const styles = StyleSheet.create({
   },
   title: { ...font('title1', 'bold'), color: '#FFFFFF', textAlign: 'center' },
   body: { ...font('body'), color: '#B9BCC6', textAlign: 'center' },
-  buttons: { alignSelf: 'stretch', maxWidth: 420, gap: 12, marginTop: 10 },
+  buttons: { width: '100%', maxWidth: 420, gap: 12, marginTop: 10 },
 });

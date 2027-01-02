@@ -30,6 +30,7 @@ import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 import { TopBarButton } from '@/ui/TopBarButton';
 import { Txt } from '@/ui/Txt';
+import { useSideInsets } from '@/ui/useSideInsets';
 
 import { EmptyLibrary } from './EmptyLibrary';
 import { LibraryRow } from './LibraryRow';
@@ -75,6 +76,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
   const router = useRouter();
   const openSettings = useOpenSettings();
   const insets = useSafeAreaInsets();
+  const sides = useSideInsets();
   const { colors } = useTheme();
   const searchBarColors = useNativeSearchBarColors();
   const icons = useToolbarIcons(
@@ -436,7 +438,7 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
 
   if (empty) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.screen, !pane && sides, { backgroundColor: colors.background }]}>
         {nativeHeader}
         {topBar}
         {title}
@@ -490,7 +492,11 @@ export function LibraryScreen({ pane }: { pane?: LibraryPane } = {}) {
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
-      contentContainerStyle={{ paddingBottom: native ? 24 : insets.bottom + (pane ? 24 : 120) }}
+      // Rows, and so their swipe actions, stop short of a side rail.
+      contentContainerStyle={[
+        !pane && sides,
+        { paddingBottom: native ? 24 : insets.bottom + (pane ? 24 : 120) },
+      ]}
       renderSectionHeader={({ section }) =>
         section.title ? (
           <SectionTitle title={section.title} style={styles.sectionHeader} />

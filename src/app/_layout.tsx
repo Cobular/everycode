@@ -14,9 +14,11 @@ import { SettingsProvider } from '@/settings/SettingsProvider';
 import '@/ui/deviceClock';
 import { DialogHost } from '@/ui/DialogHost';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
+import { EDITOR_IS_PAGE, SHEETS } from '@/ui/sheets';
 import { statusBarScreen } from '@/ui/statusBarScreen';
 import { useTheme } from '@/ui/theme';
 import { ThemeProvider } from '@/ui/ThemeProvider';
+import { useIsSplit } from '@/wide/useIsSplit';
 import { useIsWide } from '@/wide/useIsWide';
 
 // A link that opens the app on another screen (a share: src/app/+native-intent.tsx) has the tabs
@@ -33,14 +35,17 @@ const ZxingDevSheet: ComponentType | null = __DEV__
 function RootStack() {
   const { scheme, colors } = useTheme();
   const header = useNativeHeaderOptions();
-  // Scan is dark in both modes, so its status bar is always light.
+  // Scan's camera is dark in both modes, so its status bar is always light.
   // Show code is white in both modes, so its status bar is always dark.
   const pathname = usePathname();
   const screen =
-    statusBarScreen(useRootNavigationState(), Platform.OS) ?? (pathname === '/' ? 'index' : null);
+    statusBarScreen(useRootNavigationState(), Platform.OS, SHEETS) ??
+    (pathname === '/' ? 'index' : null);
   // The wide layout keeps its light sidebar under the status bar, even while scanning.
   const wide = useIsWide();
-  const onScan = (screen === 'index' && !wide) || screen === 'shared';
+  // On an unfolded phone the clock is over Scan's results, or above its camera: both follow the theme.
+  const split = useIsSplit();
+  const onScan = ((screen === 'index' && !wide) || screen === 'shared') && !split;
   const onShow = screen === 'show/[id]';
   const statusBar = onShow ? 'dark' : onScan || scheme === 'dark' ? 'light' : 'dark';
   return (
@@ -67,7 +72,7 @@ function RootStack() {
           // The header is part of the screen from its first frame, not added once Detail renders.
           options={NATIVE_HEADER ? { ...header, headerShown: true, title: '' } : undefined}
         />
-        <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="editor" options={{ presentation: EDITOR_IS_PAGE ? 'card' : 'modal' }} />
         {/* No swipe back: Scan's sheet would be left behind it. Close and swiping the sheet away go back. */}
         <Stack.Screen name="shared" options={{ gestureEnabled: false }} />
         <Stack.Screen

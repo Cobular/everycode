@@ -36,6 +36,7 @@ import { Icon } from '@/ui/Icon';
 import { NATIVE_HEADER } from '@/ui/TabStack';
 import { glass, radii, rowPressFeedback, spacing, typography, useTheme } from '@/ui/theme';
 import { Txt } from '@/ui/Txt';
+import { useSideInsets } from '@/ui/useSideInsets';
 import { useIsWide } from '@/wide/useIsWide';
 
 const START_FORMATS = startFormats();
@@ -92,6 +93,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
     backgroundColor: pressed && !MATERIAL ? colors.controlFill : colors.card,
   });
   const insets = useSafeAreaInsets();
+  const sides = useSideInsets();
   const lock = useLibraryLock();
   const recent = useRecentCreated();
   // In the wide layout Create sits beside the sidebar, with no tab bar above it.
@@ -104,7 +106,7 @@ export default function CreateScreen({ embedded }: CreateScreenProps = {}) {
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={
         native
-          ? { paddingBottom: 24 }
+          ? [sides, { paddingBottom: 24 }]
           : {
               paddingTop: insets.top + (wide ? 20 : TOP_CLEARANCE),
               paddingBottom: insets.bottom + BOTTOM_CLEARANCE,

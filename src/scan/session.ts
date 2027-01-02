@@ -5,12 +5,12 @@
  */
 import { toHex } from '@/core/bytes';
 import { formatIdForScan, formatName } from '@/core/formats';
-import { scannedCodeFields } from '@/core/model';
+import { codeIdentity } from '@/core/identity';
+import { type Code, scannedCodeFields, type ScanSource } from '@/core/model';
 import { parseContent } from '@/core/parsers';
 import type { ParsedContent, ParsedType } from '@/core/parsers/types';
 import type { ScanResult } from '@/core/scan-result';
 import { secondaryLine, typeName } from '@/core/secondary-line';
-import type { ScanSource } from '@/core/model';
 
 /** A code read by the camera or from a photo, ready to show. */
 export interface SeenCode {
@@ -27,6 +27,10 @@ export interface SeenCode {
   /** `<format> · <type>`. */
   secondary: string;
   parsed: ParsedContent;
+  /** The library's identity for it (core/identity), to tell it from the codes saved before. */
+  identity: string;
+  /** As the library stores it, so its thumbnail is drawn the same. */
+  contentType: Code['contentType'];
 }
 
 /** A cheap key for a reader result: zxing's format name and the payload bytes. */
@@ -56,6 +60,8 @@ export function describeResult(result: ScanResult, now = new Date()): SeenCode {
     name: fields.autoName,
     secondary: secondaryLine(name, type),
     parsed,
+    identity: codeIdentity(fields.format, fields.bytes),
+    contentType: fields.contentType,
   };
 }
 
