@@ -44,7 +44,7 @@ test('first online visit can boot the app and SQLite offline after activation', 
   expect(errors).toEqual([]);
   expect(cachedPaths).toContain('/');
   expect(cachedPaths.some((path) => /\/entry-[^/]+\.js$/.test(path))).toBe(true);
-  expect(cachedPaths.filter((path) => path.endsWith('.wasm'))).toHaveLength(2);
+  expect(cachedPaths.filter((path) => path.endsWith('.wasm'))).toHaveLength(3);
 });
 
 test('online navigation replaces the cached shell rather than pinning an old deployment', async ({

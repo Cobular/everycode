@@ -179,7 +179,8 @@ describe('pickerSections', () => {
     const rows = pickerSections().flatMap((s) => s.rows);
     const byId = (id: string) => rows.find((r) => r.format.id === id && r.use === undefined)!;
     expect(byId('qr')).toMatchObject({ scan: true, create: true });
-    expect(byId('dotcode')).toMatchObject({ scan: false, create: true });
+    expect(byId('dotcode')).toMatchObject({ scan: true, create: true });
+    expect(byId('code11')).toMatchObject({ scan: false, create: true });
     const scanOnly = FORMATS.find((f) => !f.creatable)!;
     expect(byId(scanOnly.id)).toMatchObject({ scan: true, create: false, selectable: false });
     const mailmark = getFormat('mailmark')!;

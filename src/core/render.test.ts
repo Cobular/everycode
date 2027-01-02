@@ -23,10 +23,8 @@ import {
   storedRenderInput,
 } from './render';
 import { BINARY_SCAN, GS1_128_SCAN, UPCA_AS_EAN13_SCAN, WIFI_SCAN } from './test-fixtures';
+import { initTestReaders, readPng } from './test-reader';
 import { parseBwipSvg, parsePathData } from './vector';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const zxing = require('zxing-wasm/reader') as typeof import('zxing-wasm/reader');
 
 const fmt = (id: string) => {
   const f = getFormat(id);
@@ -48,17 +46,7 @@ const VCARD = [
 const BCBP = 'M1DESMARAIS/LUC       EABC123 YULFRAAC 0834 326J001A0025 100';
 const GS1_HRI = '(01)09521234543213(17)271231(10)ABC123';
 
-async function read(png: Uint8Array) {
-  const results = await zxing.readBarcodes(png, { tryHarder: true, textMode: 'Plain' });
-  return results[0];
-}
-
-beforeAll(async () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { readFileSync } = require('node:fs') as typeof import('node:fs');
-  const wasm = readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm'));
-  await zxing.prepareZXingModule({ overrides: { wasmBinary: wasm }, fireImmediately: true });
-});
+beforeAll(initTestReaders);
 
 describe('renderCode', () => {
   it('draws every creatable format’s example as SVG', () => {
@@ -264,7 +252,7 @@ describe('renderStoredCode', () => {
     const binary = scanned(BINARY_SCAN);
     const png = codePng({ format: binary.format, text: binary.text, bytes: binary.bytes });
     if (!png.ok) throw new Error(png.message);
-    const result = await read(png.png);
+    const result = await readPng(png.png);
     expect(latin1Decode(result.bytes)).toBe(latin1Decode(BINARY_SCAN.bytes));
   });
 
@@ -282,7 +270,7 @@ describe('renderStoredCode', () => {
     const input = storedRenderInput({ kind: 'scanned', renderOptions: null, ...code });
     const png = codePng(input);
     if (!png.ok) throw new Error(png.message);
-    expect(latin1Decode((await read(png.png)).bytes)).toBe(text);
+    expect(latin1Decode((await readPng(png.png)).bytes)).toBe(text);
   });
 
   it('still checks GS1 data in codes being created', () => {
@@ -373,7 +361,7 @@ describe('PNG', () => {
     if (!png.ok) throw new Error(png.message);
     // MaxiCode has a fixed physical size, so bwip-js scales it less than linearly.
     expect(Math.max(png.width, png.height)).toBeGreaterThanOrEqual(id === 'maxicode' ? 800 : 1024);
-    const result = await read(png.png);
+    const result = await readPng(png.png);
     expect(result).toBeDefined();
     // Readers report UPC-A as the EAN-13 it is (a leading zero).
     const expected = (id === 'upca' ? '0' : '') + encodedText(f, text);
@@ -386,7 +374,7 @@ describe('PNG', () => {
     ]);
     const png = codePng({ format: 'qr', text: '', bytes });
     if (!png.ok) throw new Error(png.message);
-    const result = await read(png.png);
+    const result = await readPng(png.png);
     expect(Array.from(result.bytes)).toEqual(Array.from(bytes));
     expect(renderCode({ format: 'code128', text: '', bytes })).toMatchObject({
       ok: false,
@@ -401,7 +389,7 @@ describe('PNG', () => {
     expect(Array.from(png.png.slice(plte + 4, plte + 10))).toEqual([
       255, 255, 255, 0x1b, 0x2a, 0x4a,
     ]);
-    expect((await read(png.png)).text).toBe(WIFI);
+    expect((await readPng(png.png)).text).toBe(WIFI);
   });
 });
 
@@ -416,7 +404,7 @@ describe('every scannable format', () => {
   const both = FORMATS.filter((f) => f.scannable && f.creatable);
 
   it.each(both.map((f) => [f.id, f] as const))(
-    '%s: PNG → zxing → editableText → same symbol',
+    '%s: PNG → reader → editableText → same symbol',
     async (id, f) => {
       const png = codePng({
         format: id,
@@ -424,8 +412,8 @@ describe('every scannable format', () => {
         options: id === 'datamatrix-dmre' ? { version: '8x96' } : undefined,
       });
       if (!png.ok) throw new Error(`${id}: ${png.message}`);
-      const result = await read(png.png);
-      expect(result).toBeDefined();
+      const result = await readPng(png.png, f.zxing);
+      if (!result) throw new Error(`${id} was not read`);
       if (READS_AS[id]) return;
       // What the library stores for this scan redraws to the same bytes.
       const code = scannedCodeFields(

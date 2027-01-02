@@ -21,7 +21,7 @@ import { monoFontFamily, spacing, typography, useTheme } from '@/ui/theme';
 
 import { ZXING_FIXTURES } from '../fixtures/fixtures';
 import { decodeImage, getZxingWebReader, zxingVersion } from '../index.web';
-import { zxingWasmUrl } from '../src/web/client';
+import { wasmUrls } from '../src/web/client';
 import { checkFixture, scanResultJson, type Outcome } from './checkFixture';
 
 function Outline({ corners, label }: { corners: Corners; label: string }) {
@@ -128,7 +128,7 @@ export default function ZxingTestScreen() {
 
   useEffect(() => {
     getZxingWebReader().then(
-      (r) => setReader(`${r.inWorker ? 'Web Worker' : 'main thread'} · ${zxingWasmUrl()}`),
+      (r) => setReader(`${r.inWorker ? 'Web Worker' : 'main thread'} · ${wasmUrls().zxing}`),
       (e: unknown) => setReader(`failed: ${String(e)}`)
     );
     void run();

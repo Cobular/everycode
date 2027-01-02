@@ -1,6 +1,6 @@
 /**
- * Generates the zxing test sheet: one PNG per format zxing-cpp can read, drawn with
- * bwip-js, plus modules/zxing/fixtures/fixtures.ts listing what each should decode to.
+ * Generates the zxing test sheet: one PNG per format zxing-cpp or Jackalope can read,
+ * drawn with bwip-js, plus modules/zxing/fixtures/fixtures.ts listing what each should decode to.
  *
  *   bun run fixtures:zxing
  *
@@ -21,7 +21,7 @@ interface Case {
   bcid: string;
   /** What bwip-js encodes. */
   data: string;
-  /** zxing format name the reader must report. */
+  /** Format name the reader must report. */
   format: string;
   /** zxing's text (human-readable interpretation) when it differs from `data`. */
   text?: string;
@@ -57,6 +57,17 @@ const CASES: Case[] = [
     data: '^ECI000026Grüße aus Köln',
     format: 'QRCode',
     text: 'Grüße aus Köln',
+    hasECI: true,
+    options: { parse: true, parsefnc: true },
+  },
+  {
+    // Needs zxing-cpp built with ZXING_ENABLE_UNICODE, which its iOS pod leaves out
+    // (app.plugin.js).
+    id: 'qr-code-shift-jis',
+    bcid: 'qrcode',
+    data: '^ECI000020^147^250^150^123^140^234',
+    format: 'QRCode',
+    text: '日本語',
     hasECI: true,
     options: { parse: true, parsefnc: true },
   },
@@ -231,12 +242,33 @@ const CASES: Case[] = [
     format: 'DataBarExpStk',
     contentType: 'GS1',
   },
+
+  // Read by Jackalope (packages/jackalope)
+  { id: 'dotcode', bcid: 'dotcode', data: 'BATCH 2026-11-30 L4', format: 'DotCode' },
+  {
+    id: 'dotcode-gs1',
+    bcid: 'gs1dotcode',
+    data: GS1_ELEMENTS,
+    format: 'DotCode',
+    contentType: 'GS1',
+  },
+  { id: 'han-xin', bcid: 'hanxin', data: '汉信码 Han Xin 2007', format: 'HanXin' },
+  { id: 'usps-imb', bcid: 'onecode', data: '0123456709498765432101234567891', format: 'USPSIMb' },
+  { id: 'royal-mail', bcid: 'royalmail', data: 'LE28HS9Z', format: 'RM4SCC' },
+  { id: 'kix', bcid: 'kix', data: '1231FZ13XHS', format: 'KIX' },
+  { id: 'australia-post', bcid: 'auspost', data: '5956439111ABA 9', format: 'AusPost' },
+  { id: 'japan-post', bcid: 'japanpost', data: '6540123789-A-K-Z', format: 'JapanPost' },
   // Not covered: DX Film Edge (bwip-js has no encoder for it) and QR Code Model 1 (no
   // encoder draws it any more).
 ];
 
 function isMatrix(bcid: string): boolean {
-  return /qr|matrix|aztec|maxi|pdf417/i.test(bcid);
+  return /qr|matrix|aztec|maxi|pdf417|dotcode|hanxin/i.test(bcid);
+}
+
+/** Codes whose bars mean something by their height. */
+function isPostal(bcid: string): boolean {
+  return /onecode|royalmail|kix|post/i.test(bcid);
 }
 
 async function render(c: Case): Promise<Buffer> {
@@ -244,7 +276,7 @@ async function render(c: Case): Promise<Buffer> {
     bcid: c.bcid,
     text: c.data,
     scale: isMatrix(c.bcid) ? 4 : 3,
-    ...(isMatrix(c.bcid) ? {} : { height: 15 }),
+    ...(isMatrix(c.bcid) || isPostal(c.bcid) ? {} : { height: 15 }),
     // zxing needs a light quiet zone, so draw on white with padding.
     backgroundcolor: 'FFFFFF',
     paddingwidth: 12,

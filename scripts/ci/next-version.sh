@@ -94,7 +94,7 @@ app_commits=()
 while IFS= read -r commit; do
   app_commits+=("$commit")
 done < <(release_commits "$repo_root" "$previous_tag" . \
-  ':!.github' ':!docs' ':!web' ':!scripts/ci' ':!justfile' ':!mise.toml' \
+  ':!.github' ':!docs' ':!web' ':!scripts/ci' ':!packages/*/bench' ':!justfile' ':!mise.toml' \
   ':!*.md' ':!.gitignore' ':!.prettierignore')
 
 level="$(bump_level "$repo_root" ${app_commits[@]+"${app_commits[@]}"})"

@@ -20,6 +20,8 @@
     "test:web": "playwright test --config web/playwright.config.ts",
     "icons": "bun scripts/make-icons.ts",
     "fixtures:zxing": "bun scripts/make-zxing-fixtures.ts",
+    "build:jackalope": "bun packages/jackalope/scripts/build-wasm.ts",
+    "tables:jackalope": "bun packages/jackalope/scripts/make-tables.ts",
     "nitrogen:zxing": "cd modules/zxing && nitrogen"
   },
   "dependencies": {

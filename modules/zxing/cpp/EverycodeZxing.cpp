@@ -2,6 +2,8 @@
 
 #include "EverycodeZxing.hpp"
 
+#include "JackalopeBridge.hpp"
+
 #include "Barcode.h"
 #include "BarcodeFormat.h"
 #include "ContentType.h"
@@ -19,11 +21,12 @@ using namespace ::ZXing;
 
 namespace {
 
-ReaderOptions ToReaderOptions(const Options& options) {
+/// `names`: the zxing formats to look for; empty means all of them.
+ReaderOptions ToReaderOptions(const Options& options, const std::vector<std::string>& names) {
   ReaderOptions opts;
-  if (!options.formats.empty()) {
+  if (!names.empty()) {
     std::vector<BarcodeFormat> formats;
-    for (const auto& name : options.formats) {
+    for (const auto& name : names) {
       // Throws std::invalid_argument for unknown names, which callers surface as an error.
       formats.push_back(BarcodeFormatFromString(name));
     }
@@ -89,15 +92,13 @@ bool NeedsAddOnPass(const Barcodes& barcodes) {
   return false;
 }
 
-} // namespace
-
-std::vector<Result> ReadLuminance(const uint8_t* data, int width, int height, int rowStride,
-                                  int rotation, const Options& options) {
+std::vector<Result> ReadZXing(const uint8_t* data, int width, int height, int rowStride, int rotation,
+                              const Options& options, const std::vector<std::string>& names) {
   ImageView image(data, width, height, ImageFormat::Lum, rowStride);
   if (rotation % 360 != 0) {
     image = image.rotated(rotation);
   }
-  auto readerOptions = ToReaderOptions(options);
+  auto readerOptions = ToReaderOptions(options, names);
   auto barcodes = ReadBarcodes(image, readerOptions);
   if (NeedsAddOnPass(barcodes)) {
     // A book's or periodical's add-on is often printed small or blurred: zxing drops the few
@@ -115,6 +116,35 @@ std::vector<Result> ReadLuminance(const uint8_t* data, int width, int height, in
   for (const auto& barcode : barcodes) {
     if (barcode.isValid()) {
       results.push_back(ToResult(barcode));
+    }
+  }
+  return results;
+}
+
+} // namespace
+
+std::vector<Result> ReadLuminance(const uint8_t* data, int width, int height, int rowStride,
+                                  int rotation, const Options& options) {
+  // Jackalope takes the formats zxing does not know.
+  uint32_t own = options.formats.empty() ? AllJackalopeFormats() : 0;
+  std::vector<std::string> names;
+  for (const auto& name : options.formats) {
+    if (const uint32_t format = JackalopeFormat(name)) {
+      own |= format;
+    } else {
+      names.push_back(name);
+    }
+  }
+  std::vector<Result> results;
+  if (options.formats.empty() || !names.empty()) {
+    results = ReadZXing(data, width, height, rowStride, rotation, options, names);
+  }
+  const int found = static_cast<int>(results.size());
+  if (own != 0 && (options.maxSymbols <= 0 || found < options.maxSymbols)) {
+    Options rest = options;
+    if (options.maxSymbols > 0) rest.maxSymbols = options.maxSymbols - found;
+    for (auto& result : ReadJackalope(data, width, height, rowStride, rotation, own, rest)) {
+      results.push_back(std::move(result));
     }
   }
   return results;

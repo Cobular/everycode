@@ -15,14 +15,17 @@ decisions or hardware) and `later` (after v1).
 - **Package manager:** bun (`bun install`, `bun run <script>`). Commit `bun.lock`.
 - **Stack:** Expo (SDK 58 line, matching `../streetCryptid`), expo-router, TypeScript
   strict, Hermes. React Native for every screen; the only native code is the zxing
-  module (`modules/zxing`), the Wi-Fi join module (`modules/wifi`), the contact picker
-  (`modules/contact-picker`), what `plugins/withSharedIntents.js` adds to MainActivity, and
-  expo-sharing's iOS share extension, with fixes in `patches/`.
+  module (`modules/zxing`), our own barcode library (`packages/jackalope`), the Wi-Fi join
+  module (`modules/wifi`), the contact picker (`modules/contact-picker`), what
+  `plugins/withSharedIntents.js` adds to MainActivity, and expo-sharing's iOS share
+  extension, with fixes in `patches/`.
 - **Layout:**
   - `src/app/`: expo-router routes
   - `src/core/`: pure TypeScript library, with no React and no Expo imports
   - `src/ui/`: shared components and theme
   - `modules/`: local Expo modules
+  - `packages/jackalope/`: Jackalope, our C++ reader for the codes zxing-cpp can't read. After
+    changing it, run `bun run build:jackalope` and `bun run bench:jackalope`
   - `assets/brand/`: the icon mark SVGs (full drawing, and a simple drawing for 40 px
     and below).
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`,

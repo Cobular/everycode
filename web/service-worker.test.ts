@@ -55,6 +55,7 @@ beforeEach(() => {
   file('_expo/static/js/web/entry-123.js', 'app');
   file('_expo/static/js/web/[id]-789.js', 'detail route');
   file('_expo/static/js/web/worker-456.js', 'sqlite worker');
+  file('assets/jackalope.wasm', 'jackalope wasm');
   file('assets/sqlite.wasm', 'sqlite wasm');
   file('assets/zxing.wasm', 'reader wasm');
   file('assets/font #1.ttf', 'font');
@@ -73,6 +74,7 @@ it('precaches the shell and all exported dependencies, not the worker or debug m
     '/_expo/static/js/web/entry-123.js',
     '/_expo/static/js/web/worker-456.js',
     '/assets/font%20%231.ttf',
+    '/assets/jackalope.wasm',
     '/assets/sqlite.wasm',
     '/assets/zxing.wasm',
     '/icon-192.png',

@@ -5,7 +5,7 @@ import { Asset } from 'expo-asset';
 import type { DecodeOptions } from '../../../../src/core/scan-result';
 import { decodeBitmap, decodeBlob, decodeImageData } from './decode';
 import type { Decoded, FromWorker, ToWorker } from './protocol';
-import { assertOwnOrigin, initZxingFromUrl } from './wasm';
+import { assertOwnOrigin, initZxingFromUrl, type WasmUrls } from './wasm';
 
 export interface ZxingWebReader {
   /** Decodes an image file; positions are in the image's displayed pixels. */
@@ -22,13 +22,17 @@ export interface ZxingWebReader {
 }
 
 /**
- * URL of the reader .wasm, served by our own web server as a hashed app asset (see
+ * URLs of the .wasm files, served by our own web server as hashed app assets (see
  * metro.config.js), never by a CDN.
  */
-export function zxingWasmUrl(): string {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const asset = Asset.fromModule(require('zxing-wasm/reader/zxing_reader.wasm') as number);
-  return new URL(asset.uri, location.href).href;
+export function wasmUrls(): WasmUrls {
+  const urlOf = (module: number) => new URL(Asset.fromModule(module).uri, location.href).href;
+  return {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    zxing: urlOf(require('zxing-wasm/reader/zxing_reader.wasm') as number),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    jackalope: urlOf(require('../../../../packages/jackalope/wasm/jackalope.wasm') as number),
+  };
 }
 
 class WorkerReader implements ZxingWebReader {
@@ -109,7 +113,7 @@ const mainThreadReader: ZxingWebReader = {
   },
 };
 
-function startWorker(wasmUrl: string): Promise<WorkerReader> {
+function startWorker(urls: WasmUrls): Promise<WorkerReader> {
   return new Promise((resolve, reject) => {
     // Metro bundles the worker as its own entry from this exact `new Worker(new URL(...))`.
     const worker = new Worker(new URL('./zxing.worker', location.href));
@@ -122,21 +126,21 @@ function startWorker(wasmUrl: string): Promise<WorkerReader> {
       else if (event.data.type === 'init-error') fail(event.data.message);
     };
     worker.onerror = (event) => fail(`zxing worker failed to start: ${event.message}`);
-    worker.postMessage({ type: 'init', wasmUrl } satisfies ToWorker);
+    worker.postMessage({ type: 'init', urls } satisfies ToWorker);
   });
 }
 
 async function createReader(): Promise<ZxingWebReader> {
-  const wasmUrl = zxingWasmUrl();
-  assertOwnOrigin(wasmUrl, location.origin);
+  const urls = wasmUrls();
+  for (const url of Object.values(urls)) assertOwnOrigin(url, location.origin);
   if (typeof Worker !== 'undefined') {
     try {
-      return await startWorker(wasmUrl);
+      return await startWorker(urls);
     } catch (e) {
       console.warn('[zxing] no worker; decoding on the main thread.', e);
     }
   }
-  await initZxingFromUrl(wasmUrl, location.origin);
+  await initZxingFromUrl(urls, location.origin);
   return mainThreadReader;
 }
 

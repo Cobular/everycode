@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { JACKALOPE_FORMATS } from '../../modules/zxing/src/web/jackalope';
 import { utf8Encode } from './bytes';
 import {
   bwipEncoding,
@@ -27,6 +28,7 @@ import {
   storedContentType,
   zxingFormatsFor,
 } from './formats';
+import { initTestReaders, readPng } from './test-reader';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const bwip = require('bwip-js/node') as typeof import('bwip-js');
@@ -61,7 +63,7 @@ describe('the registry', () => {
       ['Postal', 11],
       ['Pharma & health', 12],
     ]);
-    expect(FORMATS.filter((f) => f.scannable)).toHaveLength(60);
+    expect(FORMATS.filter((f) => f.scannable)).toHaveLength(68);
     expect(FORMATS.filter((f) => f.creatable)).toHaveLength(94);
     expect(formatsInCategory('stacked').map((f) => f.id)).toEqual([
       'codablock-f',
@@ -99,8 +101,11 @@ describe('the registry', () => {
     }
   });
 
-  it('uses zxing format names that exist in the installed zxing-wasm', () => {
-    const readable = new Set<string>(zxing.READABLE_BARCODE_FORMATS);
+  it('uses format names that the installed zxing-wasm or Jackalope know', () => {
+    const own = Object.keys(JACKALOPE_FORMATS);
+    const readable = new Set<string>([...zxing.READABLE_BARCODE_FORMATS, ...own]);
+    expect(readable.size).toBe(zxing.READABLE_BARCODE_FORMATS.length + own.length);
+    for (const name of own) expect(canonicalZxingName(name)).toBe(name);
     for (const f of FORMATS) {
       if (f.scannable) expect(readable).toContain(f.zxing);
       else expect(f.zxing).toBeNull();
@@ -127,13 +132,14 @@ describe('the registry', () => {
   });
 
   it('filters and searches like the Format picker', () => {
-    expect(filterFormats('', 'create-only')).toHaveLength(36);
-    expect(filterFormats('', 'scan-and-create')).toHaveLength(58);
+    expect(filterFormats('', 'create-only')).toHaveLength(28);
+    expect(filterFormats('', 'scan-and-create')).toHaveLength(66);
     expect(filterFormats('upc').map((f) => f.id)).toEqual(['ean13', 'upca', 'upce']);
     expect(filterFormats('HIBC', 'create-only').map((f) => f.id)).toEqual(['hibc-codablock-f']);
-    expect(zxingFormatsFor(['qr', 'gs1-qr', 'ean13', 'dotcode', 'nope'])).toEqual([
+    expect(zxingFormatsFor(['qr', 'gs1-qr', 'ean13', 'dotcode', 'code11', 'nope'])).toEqual([
       'QRCode',
       'EAN13',
+      'DotCode',
     ]);
     expect(formatName('zxing:OtherBarcode')).toBe('OtherBarcode');
     expect(formatName('upca')).toBe('UPC-A');
@@ -219,6 +225,8 @@ describe('resolveFormat', () => {
     expect(r('Telepen', 'ABCDEF')).toBe('telepen');
     expect(r('TelepenNumeric', '01234567')).toBe('telepen-numeric');
     expect(r('DXFilmEdge', '1-2')).toBe('dx-film-edge');
+    expect(r('USPSIMb', '01234567094987654321')).toBe('usps-imb');
+    expect(r('RM4SCC', 'LE28HS9Z')).toBe('royalmail');
   });
 
   it('maps DataBar names from every zxing version', () => {
@@ -362,7 +370,7 @@ describe('input rules', () => {
   });
 });
 
-describe('round trip: bwip-js → zxing-wasm → resolveFormat', () => {
+describe('round trip: bwip-js → reader → resolveFormat', () => {
   // Formats a reader cannot tell apart from a sibling.
   const READS_AS: Record<string, string> = {
     'aztec-compact': 'aztec',
@@ -372,12 +380,7 @@ describe('round trip: bwip-js → zxing-wasm → resolveFormat', () => {
     logmars: 'code39',
   };
 
-  beforeAll(async () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { readFileSync } = require('node:fs') as typeof import('node:fs');
-    const wasm = readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm'));
-    await zxing.prepareZXingModule({ overrides: { wasmBinary: wasm }, fireImmediately: true });
-  });
+  beforeAll(initTestReaders);
 
   const scannable = FORMATS.filter((f) => f.scannable && f.creatable);
 
@@ -392,11 +395,8 @@ describe('round trip: bwip-js → zxing-wasm → resolveFormat', () => {
     const png = await (bwip as unknown as { toBuffer: (o: unknown) => Promise<Buffer> }).toBuffer(
       options
     );
-    const [result] = await zxing.readBarcodes(new Uint8Array(png), {
-      tryHarder: true,
-      textMode: 'Plain',
-    });
-    expect(result).toBeDefined();
+    const result = await readPng(new Uint8Array(png), f.zxing);
+    if (!result) throw new Error(`${id} was not read`);
     const scan = {
       format: result.format,
       text: result.text,
@@ -408,7 +408,7 @@ describe('round trip: bwip-js → zxing-wasm → resolveFormat', () => {
     expect(resolved).toBe(READS_AS[id] ?? id);
     if (resolved === id) {
       // A created code stores encodedText as its bytes; a scan of it must carry the same bytes.
-      const decoded = Buffer.from(result.bytes).toString('latin1');
+      const decoded = Buffer.from(result.bytes).toString('utf8');
       const expected = encodedText(f, f.input.example);
       if (id === 'upca') expect(decoded).toBe(`0${expected}`);
       else if (id === 'upce') expect(decoded).toBe(`0${expandUpce(expected)}`);
