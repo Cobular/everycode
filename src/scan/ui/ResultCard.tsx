@@ -1,12 +1,13 @@
 // What Scan shows about the codes it read (DESIGN.md, "Scan"): the single result, the list of
-// several codes, the batch tray, and a spinner while a photo is read. On iOS and Android they
-// sit in a native sheet (ResultSheet), which draws the background; on web and in the wide layout
-// they draw their own card. Scan looks the same in both modes, so these always use the light
-// colours.
+// several codes, the batch tray, and a spinner while a photo is read. On iOS they sit in a native
+// sheet (ResultSheet), which draws the background; on Android and web they draw their own card.
+// Scan looks the same in both modes, so these use the light colours. The split view has its own
+// versions (PaneResults), built from the same rows, buttons and footer.
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, type ReactNode, use, useState } from 'react';
 import {
   ActivityIndicator,
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -31,30 +32,34 @@ import {
 import type { CardAction } from '../cardActions';
 import type { SeenCode, TrayEntry } from '../session';
 
-/** True inside the native result sheet, which draws its own background. */
-export const InSheetContext = createContext(false);
+/**
+ * What the results are drawn on: a card on the page, the native result sheet (which draws its own
+ * background), or the split view's results side.
+ */
+export const SurfaceContext = createContext<'page' | 'sheet' | 'pane'>('page');
 
 /** iOS 26: the result sheet is the system's Liquid Glass, so its content follows the theme. */
 const GLASS_SHEET = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
 /**
  * The card's colours. A card drawn on the page is light in both themes; inside the glass sheet
- * it takes the theme's, as the glass does.
+ * it takes the theme's, as the glass does, and so does the split view.
  */
-function useLook() {
-  const inSheet = use(InSheetContext);
-  const { scheme } = useTheme();
-  return inSheet && GLASS_SHEET && scheme === 'dark' ? DARK : LIGHT;
+function useLook(): Look {
+  const surface = use(SurfaceContext);
+  const { scheme, colors } = useTheme();
+  if (surface === 'pane') return themedLook(scheme, colors);
+  return surface === 'sheet' && GLASS_SHEET && scheme === 'dark' ? DARK : LIGHT;
 }
 
 function CardShell({ children, gap = 14 }: { children: ReactNode; gap?: number }) {
   const { styles } = useLook();
-  const inSheet = use(InSheetContext);
+  const inSheet = use(SurfaceContext) === 'sheet';
   return <View style={[inSheet ? styles.sheetBody : styles.card, { gap }]}>{children}</View>;
 }
 
-/** A native button on the card, which is light in both themes. */
-function PillButton({
+/** A native button, in the colours of what it is on. */
+export function PillButton({
   label,
   onPress,
   filled = false,
@@ -103,14 +108,6 @@ export function SingleCard({
   onRename,
 }: SingleCardProps) {
   const { c, styles } = useLook();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-
-  const commit = () => {
-    setEditing(false);
-    onRename(draft.trim());
-  };
-
   return (
     <CardShell>
       <Pressable
@@ -140,54 +137,93 @@ export function SingleCard({
               key={a.id}
               label={a.label}
               filled={i === 0}
-              flex={a.label.length > 6 ? 1.5 : 1.1}
+              flex={actionFlex(a)}
               onPress={() => onAction(a)}
             />
           )
         )}
       </View>
 
-      {editing ? (
-        <TextInput
-          autoFocus
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={code.name}
-          placeholderTextColor={c.secondaryText}
-          returnKeyType="done"
-          onSubmitEditing={commit}
-          onBlur={commit}
-          accessibilityLabel="Label"
-          style={styles.input}
-        />
-      ) : (
-        <View style={styles.footer}>
-          {notice ? (
-            <Text style={styles.footerText}>{notice}</Text>
-          ) : saved ? (
-            <>
-              <Icon name="check" size={14} color={c.success} weight={2.2} />
-              <Text style={styles.footerText}>Saved to Library</Text>
-              <Text style={styles.dot}>·</Text>
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => {
-                  setDraft(label ?? '');
-                  setEditing(true);
-                }}
-              >
-                <Text style={styles.footerLink}>{label ? 'Edit label' : 'Add label'}</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={onSave}>
-              <Text style={styles.footerLink}>Save to Library</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+      <SavedLine
+        name={code.name}
+        label={label}
+        saved={saved}
+        notice={notice}
+        onSave={onSave}
+        onRename={onRename}
+      />
     </CardShell>
+  );
+}
+
+/** A longer label gets more of the row. */
+export function actionFlex(action: CardAction): number {
+  return action.label.length > 6 ? 1.5 : 1.1;
+}
+
+/** "Saved to Library · Add label", a short notice in its place, or the label being typed. */
+export function SavedLine({
+  name,
+  label,
+  saved,
+  notice,
+  onSave,
+  onRename,
+}: Pick<SingleCardProps, 'label' | 'saved' | 'notice' | 'onSave' | 'onRename'> & {
+  /** The automatic name, which shows until there is a label. */
+  name: string;
+}) {
+  const { c, styles } = useLook();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  const commit = () => {
+    setEditing(false);
+    onRename(draft.trim());
+  };
+
+  if (editing) {
+    return (
+      <TextInput
+        autoFocus
+        value={draft}
+        onChangeText={setDraft}
+        placeholder={name}
+        placeholderTextColor={c.secondaryText}
+        returnKeyType="done"
+        onSubmitEditing={commit}
+        onBlur={commit}
+        accessibilityLabel="Label"
+        style={styles.input}
+      />
+    );
+  }
+  return (
+    <View style={styles.footer}>
+      {notice ? (
+        <Text style={styles.footerText}>{notice}</Text>
+      ) : saved ? (
+        <>
+          <Icon name="check" size={14} color={c.success} weight={2.2} />
+          <Text style={styles.footerText}>Saved to Library</Text>
+          <Text style={styles.dot}>·</Text>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => {
+              setDraft(label ?? '');
+              setEditing(true);
+            }}
+          >
+            <Text style={styles.footerLink}>{label ? 'Edit label' : 'Add label'}</Text>
+          </Pressable>
+        </>
+      ) : (
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={onSave}>
+          <Text style={styles.footerLink}>Save to Library</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -214,8 +250,8 @@ export function MultiCard({
   onOpen,
   onSaveAll,
 }: MultiCardProps) {
-  const { c, styles } = useLook();
-  const inSheet = use(InSheetContext);
+  const { styles } = useLook();
+  const inSheet = use(SurfaceContext) === 'sheet';
   // Measured, so the half row stays a half row at any text size.
   const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
   const listHeight = Math.floor(LIST_ROWS) * (rowHeight + LIST_GAP) + (LIST_ROWS % 1) * rowHeight;
@@ -226,55 +262,106 @@ export function MultiCard({
         contentContainerStyle={{ gap: LIST_GAP }}
         bounces={false}
       >
-        {codes.map((code, i) => {
-          const on = i === selected;
-          return (
-            <Pressable
-              key={code.key}
-              onLayout={i === 0 ? (e) => setRowHeight(e.nativeEvent.layout.height) : undefined}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              onPress={() => onSelect(i)}
-              style={[styles.multiRow, on && { backgroundColor: c.accentTint }]}
-            >
-              <View style={[styles.number, { backgroundColor: c.controlFill }]}>
-                <Text style={[styles.numberText, { color: on ? c.accent : c.value }]}>{i + 1}</Text>
-              </View>
-              <View style={styles.titles}>
-                <Text numberOfLines={1} style={styles.rowName}>
-                  {code.name}
-                </Text>
-                <Text numberOfLines={1} style={styles.secondary}>
-                  {code.secondary}
-                </Text>
-              </View>
-              {on && <Icon name="chevron-right" size={18} color="#8E8E93" weight={2} />}
-            </Pressable>
-          );
-        })}
+        {codes.map((code, i) => (
+          <NumberedRow
+            key={code.key}
+            code={code}
+            number={i + 1}
+            selected={i === selected}
+            onPress={() => onSelect(i)}
+            onLayout={i === 0 ? (e) => setRowHeight(e.nativeEvent.layout.height) : undefined}
+          />
+        ))}
       </ScrollView>
-      <View style={[styles.actions, { paddingHorizontal: 2, paddingTop: 6 }]}>
-        <PillButton label={`Open ${selected + 1}`} filled onPress={onOpen} />
-        {savedAll ? (
-          <View style={[styles.pill, styles.savedPill]}>
-            <Icon name="check" size={16} color={c.success} weight={2.2} />
-            <Text style={[typography.button, { color: c.text }]}>Saved</Text>
-          </View>
-        ) : (
-          <PillButton label={`Save all ${codes.length}`} onPress={onSaveAll} />
-        )}
+      <View style={styles.multiActions}>
+        <MultiActions
+          count={codes.length}
+          selected={selected}
+          savedAll={savedAll}
+          onOpen={onOpen}
+          onSaveAll={onSaveAll}
+        />
       </View>
     </View>
   );
 }
 
-export function BatchTray({ entries, onDone }: { entries: readonly TrayEntry[]; onDone(): void }) {
+/** One of several codes, with the number on its outline; tinted while it is the selected one. */
+export function NumberedRow({
+  code,
+  number,
+  selected,
+  onPress,
+  onLayout,
+}: {
+  code: SeenCode;
+  number: number;
+  selected: boolean;
+  onPress(): void;
+  onLayout?(e: LayoutChangeEvent): void;
+}) {
+  const { c, styles } = useLook();
+  return (
+    <Pressable
+      onLayout={onLayout}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.multiRow, selected && { backgroundColor: c.accentTint }]}
+    >
+      <View style={[styles.number, { backgroundColor: c.controlFill }]}>
+        <Text style={[styles.numberText, { color: selected ? c.accent : c.value }]}>{number}</Text>
+      </View>
+      <View style={styles.titles}>
+        <Text numberOfLines={1} style={styles.rowName}>
+          {code.name}
+        </Text>
+        <Text numberOfLines={1} style={styles.secondary}>
+          {code.secondary}
+        </Text>
+      </View>
+      {selected && <Icon name="chevron-right" size={18} color="#8E8E93" weight={2} />}
+    </Pressable>
+  );
+}
+
+/** Open the selected code, or save them all. */
+export function MultiActions({
+  count,
+  selected,
+  savedAll,
+  onOpen,
+  onSaveAll,
+}: Pick<MultiCardProps, 'selected' | 'savedAll' | 'onOpen' | 'onSaveAll'> & { count: number }) {
+  const { c, styles } = useLook();
+  return (
+    <View style={styles.actions}>
+      <PillButton label={`Open ${selected + 1}`} filled onPress={onOpen} />
+      {savedAll ? (
+        <View style={[styles.pill, styles.savedPill]}>
+          <Icon name="check" size={16} color={c.success} weight={2.2} />
+          <Text style={[typography.button, { color: c.text }]}>Saved</Text>
+        </View>
+      ) : (
+        <PillButton label={`Save all ${count}`} onPress={onSaveAll} />
+      )}
+    </View>
+  );
+}
+
+export interface BatchTrayProps {
+  entries: readonly TrayEntry[];
+  onDone(): void;
+}
+
+export const batchTitle = (n: number) => `Batch · ${n} ${n === 1 ? 'code' : 'codes'}`;
+
+export function BatchTray({ entries, onDone }: BatchTrayProps) {
   const { styles, scheme } = useLook();
-  const n = entries.length;
   return (
     <CardShell gap={10}>
       <View style={styles.trayHeader}>
-        <Text style={styles.name}>{`Batch · ${n} ${n === 1 ? 'code' : 'codes'}`}</Text>
+        <Text style={styles.name}>{batchTitle(entries.length)}</Text>
         <Button label="Done" variant="plain" scheme={scheme} onPress={onDone} />
       </View>
       <ScrollView style={styles.trayList} bounces={false}>
@@ -329,6 +416,7 @@ const makeStyles = (c: ThemeColors) =>
     rowName: { ...font('body'), color: c.text },
     secondary: { ...font('footnote'), color: c.secondaryText },
     actions: { flexDirection: 'row', gap: 8 },
+    multiActions: { paddingHorizontal: 2, paddingTop: 6 },
     pill: {
       minHeight: 46,
       paddingVertical: 8,
@@ -384,5 +472,23 @@ const makeStyles = (c: ThemeColors) =>
     reading: { height: 20 },
   });
 
-const LIGHT = { scheme: 'light', c: lightColors, styles: makeStyles(lightColors) } as const;
-const DARK = { scheme: 'dark', c: darkColors, styles: makeStyles(darkColors) } as const;
+interface Look {
+  scheme: 'light' | 'dark';
+  c: ThemeColors;
+  styles: ReturnType<typeof makeStyles>;
+}
+
+const LIGHT: Look = { scheme: 'light', c: lightColors, styles: makeStyles(lightColors) };
+const DARK: Look = { scheme: 'dark', c: darkColors, styles: makeStyles(darkColors) };
+
+// One set of styles for each set of theme colours (Android's follow the wallpaper).
+const themed = new WeakMap<ThemeColors, Look>();
+
+function themedLook(scheme: Look['scheme'], c: ThemeColors): Look {
+  let look = themed.get(c);
+  if (!look) {
+    look = { scheme, c, styles: makeStyles(c) };
+    themed.set(c, look);
+  }
+  return look;
+}

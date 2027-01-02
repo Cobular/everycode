@@ -1,6 +1,7 @@
 // Settings' own stack: Settings, then its sub-screens.
 import { Stack, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SheetTheme } from '@/ui/SheetTheme';
 import { NATIVE_HEADER, useNativeHeaderOptions } from '@/ui/TabStack';
@@ -29,9 +30,12 @@ export const unstable_settings = { initialRouteName: 'index' };
 
 export default function SettingsLayout() {
   return (
-    <SheetTheme>
-      <SettingsStack />
-    </SheetTheme>
+    // The sheet's own safe area, as in the Editor.
+    <SafeAreaProvider>
+      <SheetTheme>
+        <SettingsStack />
+      </SheetTheme>
+    </SafeAreaProvider>
   );
 }
 

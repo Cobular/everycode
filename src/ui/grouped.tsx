@@ -18,10 +18,13 @@ const MATERIAL = Platform.OS === 'android';
 export function GroupedSection({
   title,
   footer,
+  separatorInset = spacing.rowPadding,
   children,
 }: {
   title?: string;
   footer?: string;
+  /** Where the hairlines start: past the thumbnail, for rows that have one. */
+  separatorInset?: number;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -41,7 +44,14 @@ export function GroupedSection({
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           {rows.map((row, i) => (
             <Fragment key={row.key ?? i}>
-              {i > 0 && <View style={[styles.separator, { backgroundColor: colors.separator }]} />}
+              {i > 0 && (
+                <View
+                  style={[
+                    styles.separator,
+                    { marginLeft: separatorInset, backgroundColor: colors.separator },
+                  ]}
+                />
+              )}
               {row}
             </Fragment>
           ))}
@@ -397,7 +407,7 @@ const styles = StyleSheet.create({
   },
   segmentedCard: { gap: groupedList.rowGap },
   listSegment: { borderRadius: groupedList.innerRadius, overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth, marginHorizontal: spacing.rowPadding },
+  separator: { height: StyleSheet.hairlineWidth, marginRight: spacing.rowPadding },
   footer: { paddingHorizontal: spacing.sectionHeaderInset, paddingTop: 7, lineHeight: 18 },
   row: {
     minHeight: spacing.rowMinHeight,

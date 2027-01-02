@@ -27,7 +27,6 @@ import {
   formatName,
   getFormat,
   parseCode,
-  type ParsedField,
   renderOptionRows,
   type RenderResult,
   type Scan,
@@ -51,8 +50,10 @@ import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { TopBarButton } from '@/ui/TopBarButton';
 import { Txt } from '@/ui/Txt';
 import { fitText } from '@/ui/fitText';
-import { monoFontFamily, radii, spacing, typography, useTheme } from '@/ui/theme';
+import { useSideInsets } from '@/ui/useSideInsets';
+import { radii, spacing, typography, useTheme } from '@/ui/theme';
 
+import { FieldRow } from './FieldRow';
 import { hasMainAction, runMainAction } from './mainAction';
 import { BytesSection, TextSection } from './RawSections';
 
@@ -100,6 +101,7 @@ export interface DetailScreenProps {
 export function DetailScreen({ id, embedded, inSheet }: DetailScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const sides = useSideInsets(MAX_WIDTH);
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { colors } = useTheme();
   const headerOptions = useNativeHeaderOptions();
@@ -214,7 +216,9 @@ export function DetailScreen({ id, embedded, inSheet }: DetailScreenProps) {
 
   const parsed = parseCode(code);
   const shape = getFormat(code.format)?.shape ?? 'matrix';
-  const contentWidth = embedded ? paneWidth || windowWidth : Math.min(windowWidth, MAX_WIDTH);
+  const contentWidth = embedded
+    ? paneWidth || windowWidth
+    : Math.min(windowWidth - insets.left - insets.right, MAX_WIDTH);
   const twoColumns = !!embedded && contentWidth >= TWO_COLUMN_MIN;
   const heroInner = (twoColumns ? HERO_COLUMN : contentWidth) - 2 * spacing.screenMargin - 32;
   const secrets = parsed.fields.some((f) => f.secret);
@@ -520,7 +524,7 @@ export function DetailScreen({ id, embedded, inSheet }: DetailScreenProps) {
         contentInsetAdjustmentBehavior={native ? 'automatic' : 'never'}
         contentContainerStyle={[
           styles.content,
-          embedded && styles.embeddedContent,
+          embedded ? styles.embeddedContent : sides,
           { paddingBottom: (native ? 0 : insets.bottom) + 48 },
         ]}
         keyboardDismissMode="interactive"
@@ -626,69 +630,6 @@ function KeyValueRow({ row, secondary = false }: { row: DetailRow; secondary?: b
   );
 }
 
-function FieldRow({
-  field,
-  revealed,
-  onReveal,
-  onCopy,
-}: {
-  field: ParsedField;
-  revealed: boolean;
-  onReveal(): void;
-  onCopy(): void;
-}) {
-  const { colors } = useTheme();
-  const masked = field.secret && !revealed;
-  return (
-    <View style={styles.fieldRow}>
-      <Text style={[typography.body, styles.fieldLabel, { color: colors.text }]}>
-        {field.label}
-      </Text>
-      <Text
-        selectable={!masked}
-        style={[
-          typography.body,
-          styles.fieldValue,
-          { color: colors.value },
-          field.secret && { fontFamily: monoFontFamily },
-        ]}
-      >
-        {masked ? '•'.repeat(Math.min(Math.max(field.value.length, 6), 12)) : field.value}
-        {field.note ? (
-          <Text style={{ color: colors.secondaryText }}>{` (${field.note})`}</Text>
-        ) : null}
-        {field.zone ? (
-          <Text
-            style={[typography.secondary, { color: colors.secondaryText }]}
-          >{`\n${field.zone}`}</Text>
-        ) : null}
-      </Text>
-      {field.secret ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={revealed ? `Hide ${field.label}` : `Show ${field.label}`}
-          onPress={onReveal}
-          hitSlop={4}
-          style={styles.iconButton}
-        >
-          <Icon name={revealed ? 'eye-slash' : 'eye'} size={19} color={colors.secondaryText} />
-        </Pressable>
-      ) : null}
-      {field.copyable ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Copy ${field.label}`}
-          onPress={onCopy}
-          hitSlop={4}
-          style={styles.iconButton}
-        >
-          <Icon name="copy" size={17} color={colors.accentText} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   topBar: {
@@ -736,18 +677,6 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
     textAlignVertical: 'top',
   },
-  fieldRow: {
-    minHeight: spacing.rowMinHeight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: spacing.rowPadding,
-    paddingRight: 8,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  fieldLabel: { flexShrink: 0, marginRight: 8 },
-  fieldValue: { flex: 1, textAlign: 'right', paddingRight: 8 },
-  iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   mainAction: {
     minHeight: spacing.rowMinHeight,
     flexDirection: 'row',

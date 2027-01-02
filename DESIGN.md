@@ -1,8 +1,9 @@
 # Design
 
-> Locked 1 December 2026; revised 1 December 2026 for native controls and 13 December 2026
+> Locked 1 December 2026; revised 1 December 2026 for native controls, 13 December 2026
 > for native lists, buttons and Material 3 Expressive shape on Android (see "Native
-> first"). Visual reference: the Everycode design canvas (claude.ai artifact
+> first"), and 1 January 2027 for Scan's split view and the side safe areas. Visual
+> reference: the Everycode design canvas (claude.ai artifact
 > `WntRvMbSm9jAHkHuHA7VLE`). Every code drawn on the canvas is real and scannable. Where
 > this file and the canvas disagree, this file wins. The canvas draws iOS in HTML, so its
 > top bars, buttons, menus and controls are illustrations only: build them as described
@@ -40,9 +41,19 @@ native header.
 - **Headers:** Library and Create have a native large-title header that collapses on
   scroll. Detail, the Editor, the Format picker and Settings use the native header with
   toolbar buttons. Scan and Show code have no header.
-- **Wide** (iPad landscape, browsers 1024 px and wider): three panes. A sidebar with
+- **Wide** (iPad and Android tablets in landscape, browsers 1024 px and wider): three panes. A sidebar with
   Scan, Library, Create, filters with counts and Settings; then the library list; then
-  the detail of the selected code. Narrower windows use the phone layout.
+  the detail of the selected code. Scan puts the camera and its results in place of the
+  last two (see Scan › Split view). Narrower windows use the phone layout.
+- **Unfolded phone** (iPhone Duo and Android foldables): the phone layout, with Scan and the
+  Editor split in two halves that meet at the fold. An iPhone splits in landscape, from 840
+  wide. Many Android foldables open nearly square, so there it is from 720 wide, unless the
+  window is clearly taller than wide. Folding or turning it keeps what is open and typed.
+- **Side safe areas:** content, and what a row swipes open, stays clear of the left and right
+  safe areas. An iPhone Duo keeps the clock, the toolbar buttons and the tab bar in a rail
+  down its right side. A sheet goes by its own safe area: folded, it reaches under the
+  rail; unfolded, it is clear of it. Scan's result sheet covers the rail, so upright it uses its
+  full width.
 - **Settings** opens from a gear button in Library's toolbar (the sidebar on wide
   layouts): a sheet on iOS and web, a full screen with a back arrow on Android.
 - **Show code** is a full-screen modal over everything.
@@ -192,6 +203,21 @@ secondary line is always `<format> · <type>`, for example `QR Code · Wi-Fi` or
   around the photo would turn light glass grey. Close (in the torch's place) or
   swiping the sheet away goes back to the camera. A pasted or dropped image opens the same
   way.
+- **Split view** (an unfolded phone, and the wide layout): the camera on one side
+  and its results on the other, in place of the result sheet, so neither covers the other. On an
+  unfolded phone each takes half, and the camera ends at the fold; folding it brings the sheet
+  back with the same result. In the wide layout the results take the right 38%, between 360 and
+  440. The camera side keeps the top bar, Batch and zoom. The results side follows the theme and
+  scrolls. An unfolded Android phone has its status bar over both halves, so there the camera
+  starts below it. The results side shows:
+  - one code: its icon, name and `<format> · <type>`; the main action and Copy; a card with the
+    parsed fields (secrets masked), ending in Details; then "Saved to Library · Add label". An
+    unfolded phone shows the first three fields; the wide layout shows them all, and the text.
+  - several codes: "2 codes in view", the numbered list, then Open and Save all
+  - batch: "Batch · 5 codes" with Done, and each code with its thumbnail and repeat counter
+  - **Recent** under all but a running batch: the codes used last, as rows that open Detail. It
+    is all there is until a code is read, and it is hidden while the library is locked. With an
+    empty library it says "No codes yet".
 - **Camera permission:** before asking, the screen explains in one line that codes are
   read on the phone and nothing is uploaded, with "Allow camera" and "Scan a photo
   instead". If the camera was denied: "Camera access is off" with "Open Settings".
@@ -273,8 +299,14 @@ in order:
   unsaved changes (Cancel, a swipe down, Android's Back) asks first: an action sheet on iOS,
   a dialog on Android and web.
 - The title is the type ("Wi-Fi network") for a new code, "Edit code" otherwise.
+- **A page or a sheet:** on iPad and iPhone Duo the Editor is a page of its own, however the
+  device is held or folded. On other iPhones it is a sheet. Android and web: a page.
 - Order: preview, the type's fields, Name, Symbol, Payload, actions. What the code says comes
   before what it is called.
+- **Side by side** (an unfolded phone, and the wide layout): the preview takes the left half, and
+  the rest, in the same order, scrolls in the right half. The code is as large as its half allows,
+  up to 420 (520 wide for a linear one), and centred. While the keyboard is up it moves and
+  shrinks to stay in view above it.
 - **Live preview card:** the code plus one secondary line with the format, version and
   size, and error correction. Until there is a code to draw, the type's icon holds its place.
 - **Type fields.** For Wi-Fi: Name, Password with a reveal button, Security (WPA/2/3 ·
@@ -413,7 +445,9 @@ in order:
 - Drop or paste an image anywhere to scan every code in it. On Scan a single image opens like a
   photo.
 - ⌘F searches; arrow keys move through the list.
-- Scan in the sidebar opens the camera (webcam on web) in the detail pane.
+- Scan in the sidebar opens the camera (webcam on web) with its results beside it, in place of
+  the library list and the detail. Details, or a code in Recent, goes back to Library with that
+  code open.
 - The detail pane shows the code card next to the parsed fields, and the text and bytes
   next to the symbol table.
 
@@ -433,8 +467,8 @@ in order:
     code". A file that takes a moment to come says "Opening…".
   - **Images** are scanned instead, as from a photo and with the source `share`, on a screen of
     their own over whatever was open. Close, Done or swiping the sheet away goes back there.
-    Over the Editor or Settings on iOS that screen is a sheet, and so is Detail opened from it,
-    with Close where Back would be.
+    Over a sheet (Settings, and the Editor where it is one) that screen is a sheet too, and so is
+    Detail opened from it, with Close where Back would be.
     Several images are a batch: each shows as it is read, counted at the top ("2 of 5"), then the
     tray lists every code; "No code in 2 of 5" says how many had none.
 - **Auto-save.** Every scan saves to the library (a setting can turn this off).

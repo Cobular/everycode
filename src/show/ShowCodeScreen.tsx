@@ -24,6 +24,7 @@ import { Icon } from '@/ui/Icon';
 import { GlassButton, GlassSurface } from '@/ui/GlassButton';
 import { NativeMenu } from '@/ui/NativeMenu';
 import { font, lightColors } from '@/ui/theme';
+import { useSideInsets } from '@/ui/useSideInsets';
 
 const c = lightColors;
 const KEEP_AWAKE_TAG = 'show-code';
@@ -130,7 +131,9 @@ export function ShowCodeScreen({ id }: { id: string }) {
   const router = useRouter();
   const store = useCodeStore();
   const insets = useSafeAreaInsets();
-  const { width, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const sides = useSideInsets();
+  const width = windowWidth - insets.left - insets.right;
   const [codes, setCodes] = useState<Code[] | null>(null);
   const [index, setIndex] = useState(0);
   const [rotated, setRotated] = useState(false);
@@ -182,7 +185,7 @@ export function ShowCodeScreen({ id }: { id: string }) {
   };
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.screen, sides, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.topBar}>
         <RoundButton onPress={close} label="Close">
           <Icon name="xmark" size={18} color={c.text} weight={2.2} />

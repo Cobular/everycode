@@ -20,6 +20,7 @@ import { currentIncoming, subscribe } from '@/share/arrivals';
 import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { font, useTheme } from '@/ui/theme';
+import { useSideInsets } from '@/ui/useSideInsets';
 
 export interface LibraryLockValue {
   /** The setting is on. */
@@ -141,6 +142,7 @@ const ASK_MS = 100;
 export function LibraryLock({ children }: { children: ReactNode }) {
   const { locked, unlock, available } = useLibraryLock();
   const { colors } = useTheme();
+  const sides = useSideInsets();
   const asked = useRef(false);
   const focused = useIsFocused();
   const active = useAppActive();
@@ -162,7 +164,7 @@ export function LibraryLock({ children }: { children: ReactNode }) {
 
   if (!locked) return children;
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View style={[styles.screen, sides, { backgroundColor: colors.background }]}>
       <Icon name="lock" size={44} color={colors.secondaryText} />
       <Text accessibilityRole="header" style={[font('headline'), { color: colors.text }]}>
         Library locked

@@ -19,7 +19,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   type Code,
@@ -95,10 +95,12 @@ import {
 } from '@/ui/theme';
 import { ToolbarTextButton } from '@/ui/ToolbarTextButton';
 import { handOffSavedCode } from '@/wide/savedCode';
+import { useIsSplit } from '@/wide/useIsSplit';
 import { useIsWide } from '@/wide/useIsWide';
 
 import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
+import { useSideInsets } from '@/ui/useSideInsets';
 
 import { confirmDiscard } from './confirmDiscard';
 import { BarButton, EyeIcon } from './controls';
@@ -111,6 +113,7 @@ import { EventTimePicker } from './EventTimePicker';
 import { fieldKeyboard, isOnlyField, payloadKeyboard, typedFields } from './fieldEntry';
 import { openFormatMemory } from './formatMemory';
 import { PickerRow } from './PickerRow';
+import { type PaneSize, PreviewPane } from './PreviewPane';
 import { TextFieldRow } from './TextFieldRow';
 import { ACCESSIBILITY_TEXT } from './textSize';
 import { TypeIcon } from './TypeIcon';
@@ -118,8 +121,14 @@ import { hasUnsavedChanges } from './unsaved';
 import { useContactPicker } from './useContactPicker';
 import { useEventRows } from './useEventRows';
 import { type FieldFocus, useFieldFocus } from './useFieldFocus';
+import { useKeepPlace } from './useKeepPlace';
 import { useSettled } from './useSettled';
 
+/** The form's column, centred in a wider window. */
+const MAX_WIDTH = 680;
+/** The widest the code gets beside the form: a square one, then a wide one. */
+const MAX_CODE = 420;
+const MAX_LINEAR_CODE = 520;
 const MATERIAL = Platform.OS === 'android';
 
 /** What a screen reader calls each colour pair. */
@@ -238,7 +247,12 @@ export function EditorScreen() {
       </View>
     );
   }
-  return <EditorForm state={state} top={top} onClose={close} />;
+  return (
+    // The form's own safe area, which on iOS counts the header over it.
+    <SafeAreaProvider>
+      <EditorForm state={state} top={top} onClose={close} />
+    </SafeAreaProvider>
+  );
 }
 
 // Outside the component: React Compiler skips a component with a condition inside a `try`, and
@@ -276,6 +290,11 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
   const icons = useToolbarIcons({ close: 'xmark' }, colors.text);
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
+  // The code beside the form, where there is room for both.
+  const split = useIsSplit() || wide;
+  const sides = useSideInsets(MAX_WIDTH);
+  const header = NATIVE_HEADER ? insets.top : 0;
+  const { scrollProps, onCodeLayout } = useKeepPlace(!split, header);
   const [busy, setBusy] = useState(false);
   const [opened] = useState(state);
   // Set when it is settled that the Editor closes: saved, or its changes discarded.
@@ -417,113 +436,144 @@ function EditorForm({ state, top, onClose }: { state: EditorState; top: number; 
           />
         </View>
       )}
-      <KeyboardScrollView
-        // Stay where the person scrolled to, instead of going back to where typing began.
-        disableScrollOnKeyboardHide
-        contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
-        contentContainerStyle={[styles.form, { paddingBottom: insets.bottom + 40 }]}
-        keyboardDismissMode="interactive"
-      >
-        <Preview state={drawn} rendered={rendered} />
-        {state.mode === 'edit-scanned' ? (
-          <Text style={[styles.note, { backgroundColor: colors.accentTint, color: colors.text }]}>
-            The original stays as scanned.
-          </Text>
+      <View style={styles.halves}>
+        {split ? (
+          <PreviewPane insets={{ ...insets, top: header, right: 0 }}>
+            {(room) => <Preview state={drawn} rendered={rendered} room={room} />}
+          </PreviewPane>
         ) : null}
+        <View style={styles.half}>
+          <KeyboardScrollView
+            {...scrollProps}
+            // Stay where the person scrolled to, instead of going back to where typing began.
+            disableScrollOnKeyboardHide
+            contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
+            contentContainerStyle={[
+              styles.form,
+              sides,
+              split && styles.rightHalf,
+              { paddingBottom: insets.bottom + 40 },
+            ]}
+            keyboardDismissMode="interactive"
+          >
+            {split ? null : (
+              <View onLayout={onCodeLayout}>
+                <Preview state={drawn} rendered={rendered} />
+              </View>
+            )}
+            {state.mode === 'edit-scanned' ? (
+              <Text
+                style={[styles.note, { backgroundColor: colors.accentTint, color: colors.text }]}
+              >
+                The original stays as scanned.
+              </Text>
+            ) : null}
 
-        <TypeFields state={state} problem={problem} update={update} onNotice={onNotice} />
+            <TypeFields state={state} problem={problem} update={update} onNotice={onNotice} />
 
-        <GroupedSection title="Name">
-          <TextFieldRow
-            label="Code name"
-            hideLabel
-            value={state.name}
-            onChangeText={(v) => update((s) => setName(s, v))}
-            placeholder={namePlaceholder(state)}
-            returnKeyType="done"
-          />
-        </GroupedSection>
+            <GroupedSection title="Name">
+              <TextFieldRow
+                label="Code name"
+                hideLabel
+                value={state.name}
+                onChangeText={(v) => update((s) => setName(s, v))}
+                placeholder={namePlaceholder(state)}
+                returnKeyType="done"
+              />
+            </GroupedSection>
 
-        <SymbolOptions
-          format={state.format}
-          options={state.options}
-          rendered={rendered}
-          update={update}
-        />
-
-        <GroupedSection title="Payload" footer={byteCount(state)}>
-          <TextFieldRow
-            label="Payload"
-            hideLabel
-            mono
-            multiline
-            placeholder="Text to encode"
-            {...payloadKeyboard(state.format)}
-            autoCapitalize={payloadKeyboard(state.format).autoCapitalize ?? 'none'}
-            autoCorrect={false}
-            spellCheck={false}
-            value={state.payload}
-            onChangeText={(v) => update((s) => setPayload(s, v))}
-          />
-        </GroupedSection>
-
-        <View style={[styles.actions, stacked && styles.stacked]}>
-          <Button
-            label="Share"
-            fill
-            style={action}
-            disabled={!rendered.ok}
-            onPress={() => run((source) => shareCode(source, 'png'))}
-          />
-          <Button
-            label="Print"
-            fill
-            style={action}
-            disabled={!rendered.ok}
-            onPress={() => run(printCode)}
-          />
-        </View>
-        {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
-          <View style={[styles.actions, stacked && styles.stacked]}>
-            <Button
-              label="Save as copy"
-              fill
-              style={action}
-              disabled={saveDisabled}
-              onPress={() => void save('save-as-copy')}
+            <SymbolOptions
+              format={state.format}
+              options={state.options}
+              rendered={rendered}
+              update={update}
             />
-          </View>
-        ) : null}
-        <SectionTitle title="Export" style={styles.exportTitle} />
-        <View style={[styles.exports, stacked && styles.stacked]}>
-          {EXPORT_KINDS.map((kind) => (
-            <Button
-              key={kind}
-              label={kind.toUpperCase()}
-              fill
-              style={action}
-              disabled={!rendered.ok}
-              onPress={() => exportAs(kind)}
-            />
-          ))}
+
+            <GroupedSection title="Payload" footer={byteCount(state)}>
+              <TextFieldRow
+                label="Payload"
+                hideLabel
+                mono
+                multiline
+                placeholder="Text to encode"
+                {...payloadKeyboard(state.format)}
+                autoCapitalize={payloadKeyboard(state.format).autoCapitalize ?? 'none'}
+                autoCorrect={false}
+                spellCheck={false}
+                value={state.payload}
+                onChangeText={(v) => update((s) => setPayload(s, v))}
+              />
+            </GroupedSection>
+
+            <View style={[styles.actions, stacked && styles.stacked]}>
+              <Button
+                label="Share"
+                fill
+                style={action}
+                disabled={!rendered.ok}
+                onPress={() => run((source) => shareCode(source, 'png'))}
+              />
+              <Button
+                label="Print"
+                fill
+                style={action}
+                disabled={!rendered.ok}
+                onPress={() => run(printCode)}
+              />
+            </View>
+            {actions.includes('save-as-copy') && primary !== 'save-as-copy' ? (
+              <View style={[styles.actions, stacked && styles.stacked]}>
+                <Button
+                  label="Save as copy"
+                  fill
+                  style={action}
+                  disabled={saveDisabled}
+                  onPress={() => void save('save-as-copy')}
+                />
+              </View>
+            ) : null}
+            <SectionTitle title="Export" style={styles.exportTitle} />
+            <View style={[styles.exports, stacked && styles.stacked]}>
+              {EXPORT_KINDS.map((kind) => (
+                <Button
+                  key={kind}
+                  label={kind.toUpperCase()}
+                  fill
+                  style={action}
+                  disabled={!rendered.ok}
+                  onPress={() => exportAs(kind)}
+                />
+              ))}
+            </View>
+          </KeyboardScrollView>
         </View>
-      </KeyboardScrollView>
+      </View>
       <NoticeView notice={notice} bottom={insets.bottom + 24} />
     </View>
   );
 }
 
-function Preview({ state, rendered }: { state: EditorState; rendered: RenderResult }) {
+function Preview({
+  state,
+  rendered,
+  room,
+}: {
+  state: EditorState;
+  rendered: RenderResult;
+  /** Beside the form: the half it has to itself. */
+  room?: PaneSize;
+}) {
   const { colors } = useTheme();
   const { width: screen } = useWindowDimensions();
   const input = useMemo(() => renderInput(state), [state]);
   const shape = getFormat(state.format)?.shape ?? 'matrix';
-  const box =
-    shape === 'matrix'
+  const box = room
+    ? roomyBox(shape === 'matrix', room)
+    : shape === 'matrix'
       ? { width: 196, height: 196 }
       : { width: Math.min(300, screen - 2 * spacing.screenMargin - 32), height: 150 };
   return (
-    <View style={[styles.preview, { backgroundColor: colors.card }]}>
+    <View style={[styles.preview, room && styles.roomy, { backgroundColor: colors.card }]}>
       <CodeImage
         {...input}
         width={box.width}
@@ -538,6 +588,17 @@ function Preview({ state, rendered }: { state: EditorState; rendered: RenderResu
       </Txt>
     </View>
   );
+}
+
+/** As large as the half allows, with room for the line under it. */
+function roomyBox(square: boolean, { width, height }: PaneSize): PaneSize {
+  const across = width - 2 * spacing.screenMargin - 2 * 20;
+  if (!square) {
+    const w = Math.min(MAX_LINEAR_CODE, across);
+    return { width: w, height: w / 2 };
+  }
+  const side = Math.max(196, Math.min(MAX_CODE, across, height - 120));
+  return { width: side, height: side };
 }
 
 function SymbolOptions({
@@ -945,7 +1006,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   // Wide windows: fields no longer than what goes in them.
-  form: { width: '100%', maxWidth: 680, alignSelf: 'center' },
+  form: { width: '100%', alignSelf: 'center' },
   navTitle: { ...font('headline'), flex: 1, textAlign: 'center' },
   caption: { textAlign: 'center' },
   missing: { textAlign: 'center', marginTop: 80 },
@@ -959,6 +1020,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  roomy: { marginTop: 0, paddingVertical: 20 },
+  halves: { flex: 1, flexDirection: 'row' },
+  // The left safe area is the code's.
+  rightHalf: { paddingLeft: 0 },
+  half: { flex: 1, minWidth: 0 },
   previewTile: { borderRadius: 12, overflow: 'hidden' },
   note: {
     marginHorizontal: spacing.screenMargin,

@@ -28,6 +28,7 @@ import { NATIVE_HEADER, useNativeSearchBarColors } from '@/ui/TabStack';
 import { groupedList, radii, rowPressFeedback, spacing, typography, useTheme } from '@/ui/theme';
 import { useToolbarIcons } from '@/ui/toolbarIcon';
 import { Txt } from '@/ui/Txt';
+import { useSideInsets } from '@/ui/useSideInsets';
 
 import { BarButton, type Choice, Segmented } from './controls';
 import { readDeviceEvents } from './deviceCalendar';
@@ -50,6 +51,7 @@ export function EventPicker({ from }: { from: 'device' | 'file' | 'share' }) {
   const router = useRouter();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const sides = useSideInsets(MAX_WIDTH);
   const searchBarColors = useNativeSearchBarColors();
   const icons = useToolbarIcons({ close: 'xmark' }, colors.text);
   const { setState } = useActiveEditorSession();
@@ -165,7 +167,7 @@ export function EventPicker({ from }: { from: 'device' | 'file' | 'share' }) {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior={NATIVE_HEADER ? 'automatic' : 'never'}
-        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.list, sides, { paddingBottom: insets.bottom + 24 }]}
         renderSectionHeader={({ section }) => (
           <SectionTitle title={section.title} style={styles.sectionHeader} />
         )}
@@ -267,6 +269,7 @@ function EventRow({
   );
 }
 
+const MAX_WIDTH = 680;
 const DOT = 10;
 const DOT_GAP = 12;
 
@@ -281,7 +284,7 @@ const styles = StyleSheet.create({
   // Equal sides keep the title in the middle.
   barSide: { flex: 1, alignItems: 'flex-start' },
   // As wide as the Editor's form.
-  list: { width: '100%', maxWidth: 680, alignSelf: 'center' },
+  list: { width: '100%', alignSelf: 'center' },
   switch: { marginHorizontal: spacing.screenMargin, marginTop: 16 },
   sectionHeader: { paddingTop: 22 },
   empty: { textAlign: 'center', marginTop: 40, marginHorizontal: spacing.screenMargin },
