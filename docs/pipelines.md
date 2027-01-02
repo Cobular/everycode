@@ -168,6 +168,10 @@ nothing). It commits `chore(release): vX.Y.Z` and tags it. Then fastlane builds 
 Test", and builds a Play `.aab` with the next version code and uploads it to the internal track.
 Last, it publishes the GitHub release.
 
+Until Google has published the app for the first time, Play calls it a draft and refuses finished
+releases. The upload then falls back to a draft release on the internal track, which someone rolls
+out in the Play Console. After that first publish it rolls out to internal testers by itself.
+
 It runs on its own only when the repository variable `STORE_RELEASES=true`. Before setting it,
 create the App Store Connect app and the Play Console app (the first Play upload is by hand), and
 give the `production-release` environment:
