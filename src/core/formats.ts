@@ -4,7 +4,7 @@
  *
  * bwip-js ids (`bcid`) and zxing names were checked against the installed bwip-js 4.11 and
  * zxing-wasm 3.1 (zxing-cpp 3); formats.test.ts renders every creatable format with bwip-js and
- * reads every scannable one back with zxing-wasm.
+ * reads every scannable one back with zxing-wasm or Jackalope.
  */
 import { isValidUtf8, utf8Decode, utf8Encode } from './bytes';
 import {
@@ -147,7 +147,10 @@ export interface FormatEntry {
   bcid: string | null;
   /** Default bwip-js options for this format. */
   bwipOptions: BwipOptions;
-  /** zxing-cpp format to ask for when scanning, or null when zxing-cpp cannot read it. */
+  /**
+   * Format to ask the reader for when scanning, or null when it cannot be read. All are
+   * zxing-cpp's names but for the codes Jackalope takes (packages/jackalope).
+   */
   zxing: string | null;
   scannable: boolean;
   creatable: boolean;
@@ -421,8 +424,8 @@ const DEFS: Def[] = [
     category: '2d',
     shape: 'matrix',
     bcid: 'dotcode',
-    zxing: null,
-    pills: 'C',
+    zxing: 'DotCode',
+    pills: 'S',
     common: { rank: 12, use: 'High-speed printing on cartons' },
     input: matrix(CAP.dotcode, 'BATCH 2026-11-30'),
   },
@@ -432,8 +435,8 @@ const DEFS: Def[] = [
     category: '2d',
     shape: 'matrix',
     bcid: 'hanxin',
-    zxing: null,
-    pills: 'C',
+    zxing: 'HanXin',
+    pills: 'S',
     common: { rank: 13, use: 'Chinese national standard' },
     input: matrix(CAP.hanxin, '汉信码 Han Xin'),
     errorCorrection: [
@@ -766,8 +769,8 @@ const DEFS: Def[] = [
     category: 'gs1',
     shape: 'matrix',
     bcid: 'gs1dotcode',
-    zxing: null,
-    pills: 'C',
+    zxing: 'DotCode',
+    pills: 'S',
     input: gs1Input('(01)09521234543213(10)ABC123', undefined, CAP.dotcode),
   },
   {
@@ -1103,8 +1106,8 @@ const DEFS: Def[] = [
     category: 'postal',
     shape: 'postal',
     bcid: 'onecode',
-    zxing: null,
-    pills: 'C',
+    zxing: 'USPSIMb',
+    pills: 'S',
     common: { rank: 14, use: 'US letter mail' },
     input: { charset: 'digits', lengths: [20, 25, 29, 31], example: '01234567094987654321' },
   },
@@ -1134,8 +1137,8 @@ const DEFS: Def[] = [
     category: 'postal',
     shape: 'postal',
     bcid: 'royalmail',
-    zxing: null,
-    pills: 'C',
+    zxing: 'RM4SCC',
+    pills: 'S',
     input: linear('alnum', 'LE28HS9Z'),
   },
   {
@@ -1159,8 +1162,8 @@ const DEFS: Def[] = [
     category: 'postal',
     shape: 'postal',
     bcid: 'kix',
-    zxing: null,
-    pills: 'C',
+    zxing: 'KIX',
+    pills: 'S',
     input: linear('alnum', '1231FZ13XHS'),
   },
   {
@@ -1169,8 +1172,8 @@ const DEFS: Def[] = [
     category: 'postal',
     shape: 'postal',
     bcid: 'auspost',
-    zxing: null,
-    pills: 'C',
+    zxing: 'AusPost',
+    pills: 'S',
     input: { charset: 'auspost', lengths: { min: 10, max: 41 }, example: '5956439111ABA 9' },
   },
   {
@@ -1179,8 +1182,8 @@ const DEFS: Def[] = [
     category: 'postal',
     shape: 'postal',
     bcid: 'japanpost',
-    zxing: null,
-    pills: 'C',
+    zxing: 'JapanPost',
+    pills: 'S',
     input: { charset: 'japanpost', lengths: { min: 7, max: 20 }, example: '6540123789-A-K-Z' },
   },
   {
@@ -1477,6 +1480,14 @@ const ZXING_ALIASES: Record<string, string> = {
   telepenalpha: 'TelepenAlpha',
   telepennumeric: 'TelepenNumeric',
   dxfilmedge: 'DXFilmEdge',
+  // Jackalope's.
+  dotcode: 'DotCode',
+  hanxin: 'HanXin',
+  uspsimb: 'USPSIMb',
+  rm4scc: 'RM4SCC',
+  kix: 'KIX',
+  auspost: 'AusPost',
+  japanpost: 'JapanPost',
 };
 
 /** Normalises any spelling of a zxing format name ("EAN-13", "DATA_BAR_EXPANDED"…). */
@@ -1678,6 +1689,20 @@ export function resolveFormat(scan: ScanIdentity): FormatEntry | undefined {
       return pick('telepen-numeric');
     case 'DXFilmEdge':
       return pick('dx-film-edge');
+    case 'DotCode':
+      return pick(isGs1Scan(scan) ? 'gs1-dotcode' : 'dotcode');
+    case 'HanXin':
+      return pick('hanxin');
+    case 'USPSIMb':
+      return pick('usps-imb');
+    case 'RM4SCC':
+      return pick('royalmail');
+    case 'KIX':
+      return pick('kix');
+    case 'AusPost':
+      return pick('auspost');
+    case 'JapanPost':
+      return pick('japanpost');
     default:
       return undefined;
   }

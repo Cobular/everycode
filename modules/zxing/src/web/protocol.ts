@@ -1,5 +1,6 @@
 // Messages between the main thread and the zxing Web Worker.
 import type { DecodeOptions, ScanResult } from '../../../../src/core/scan-result';
+import type { WasmUrls } from './wasm';
 
 /** Every symbol found, and the size (px) of the image their positions refer to. */
 export interface Decoded {
@@ -10,7 +11,7 @@ export interface Decoded {
 }
 
 export type ToWorker =
-  | { type: 'init'; wasmUrl: string }
+  | { type: 'init'; urls: WasmUrls }
   | { type: 'image'; id: number; blob: Blob; options?: DecodeOptions; maxSide?: number }
   | { type: 'bitmap'; id: number; bitmap: ImageBitmap; options?: DecodeOptions }
   | { type: 'pixels'; id: number; image: ImageData; options?: DecodeOptions };

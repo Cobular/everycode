@@ -14,7 +14,8 @@
 namespace everycode::zxing {
 
 struct Options {
-  /// zxing format names, e.g. {"QRCode", "EAN13"}. Empty means all readable formats.
+  /// Format names, e.g. {"QRCode", "EAN13"}: zxing's and Jackalope's
+  /// (JackalopeBridge.cpp). Empty means all readable formats.
   std::vector<std::string> formats;
   bool tryHarder = true;
   bool tryRotate = true;

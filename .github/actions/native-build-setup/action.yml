@@ -134,7 +134,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/Library/Caches/CocoaPods
-        key: native-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/*.podspec') }}
+        key: native-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/*.podspec', 'packages/*/*.podspec') }}
         restore-keys: |
           native-cocoapods-${{ runner.os }}-
 
@@ -148,7 +148,7 @@ runs:
           ~/.gradle/caches/jars-*
           ~/.gradle/caches/transforms-*
           ~/.gradle/wrapper
-        key: native-gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/android/build.gradle', 'modules/*/android/CMakeLists.txt') }}
+        key: native-gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'app.json', 'modules/*/android/build.gradle', 'modules/*/android/CMakeLists.txt', 'packages/*/CMakeLists.txt') }}
         restore-keys: |
           native-gradle-${{ runner.os }}-
 
@@ -239,9 +239,9 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/Library/Caches/ccache
-        key: native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-${{ hashFiles('bun.lock', 'app.json', 'modules/*/ios/**', 'modules/*/cpp/**') }}-${{ github.run_id }}
+        key: native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-${{ hashFiles('bun.lock', 'app.json', 'modules/*/ios/**', 'modules/*/cpp/**', 'packages/*/src/**') }}-${{ github.run_id }}
         restore-keys: |
-          native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-${{ hashFiles('bun.lock', 'app.json', 'modules/*/ios/**', 'modules/*/cpp/**') }}-
+          native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-${{ hashFiles('bun.lock', 'app.json', 'modules/*/ios/**', 'modules/*/cpp/**', 'packages/*/src/**') }}-
           native-ccache-ios-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-
 
     - name: Restore the Android ccache
@@ -250,9 +250,9 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ccache
-        key: native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-${{ hashFiles('bun.lock', 'app.json', 'modules/*/android/**', 'modules/*/cpp/**') }}-${{ github.run_id }}
+        key: native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-${{ hashFiles('bun.lock', 'app.json', 'modules/*/android/**', 'modules/*/cpp/**', 'packages/*/src/**') }}-${{ github.run_id }}
         restore-keys: |
-          native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-${{ hashFiles('bun.lock', 'app.json', 'modules/*/android/**', 'modules/*/cpp/**') }}-
+          native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-${{ hashFiles('bun.lock', 'app.json', 'modules/*/android/**', 'modules/*/cpp/**', 'packages/*/src/**') }}-
           native-ccache-android-${{ runner.os }}-${{ runner.arch }}-ndk-27.1.12297006-
 
     # Zeroed after the restore, so the report counts this build, not the ones that filled it.

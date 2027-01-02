@@ -59,7 +59,7 @@ check /sw.js 200 text/javascript 'Cache-Control: no-cache'
 check /manifest.webmanifest 200 application/manifest+json
 check /icon-192.png 200 image/png
 
-# Both WebAssembly modules: the barcode reader and SQLite. Must be application/wasm, or
+# The WebAssembly modules: the two barcode readers and SQLite. Must be application/wasm, or
 # instantiateStreaming refuses them.
 found_wasm=0
 while IFS= read -r file; do

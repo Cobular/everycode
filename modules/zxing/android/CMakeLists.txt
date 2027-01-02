@@ -22,11 +22,15 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(zxing_cpp)
 
+# Our own library, for the codes zxing-cpp cannot read.
+add_subdirectory(../../../packages/jackalope jackalope)
+
 add_library(
   EverycodeZxing SHARED
   src/main/cpp/cpp-adapter.cpp
   ../cpp/EverycodeZxing.cpp
   ../cpp/HybridZxingFrameReader.cpp
+  ../cpp/JackalopeBridge.cpp
 )
 target_include_directories(EverycodeZxing PRIVATE ../cpp)
 
@@ -35,5 +39,5 @@ target_include_directories(EverycodeZxing PRIVATE ../cpp)
 include(${CMAKE_SOURCE_DIR}/../nitrogen/generated/android/EverycodeZxing+autolinking.cmake)
 
 find_library(LOG_LIB log)
-target_link_libraries(EverycodeZxing ZXing::ZXing ${LOG_LIB} android)
+target_link_libraries(EverycodeZxing ZXing::ZXing jackalope ${LOG_LIB} android)
 target_link_options(EverycodeZxing PRIVATE "-Wl,-z,max-page-size=16384")

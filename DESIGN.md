@@ -517,6 +517,8 @@ in order:
 ## Engines
 
 - **Reading:** zxing-cpp on every platform, so all three show identical fields.
+  [Jackalope](packages/jackalope/README.md), our own library, adds DotCode, Han Xin and the
+  4-state postal codes, with the same fields.
   - **Web:** `zxing-wasm`, with camera frames from `getUserMedia` and images from file,
     paste or drop.
   - **iOS and Android:** a local Expo module wrapping zxing-cpp's official iOS and

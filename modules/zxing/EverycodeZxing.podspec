@@ -15,6 +15,8 @@ Pod::Spec.new do |s|
   # wrapper (ZXIResult) drops bytesECI, version, isMirrored and isInverted, so we call the
   # core C++ API through cpp/EverycodeZxing.cpp instead.
   s.dependency 'zxing-cpp/Core'
+  # Our own library (packages/jackalope), also from the app's Podfile.
+  s.dependency 'Jackalope'
   # The VisionCamera frame-processor plugin is a pure C++ Nitro HybridObject.
   s.dependency 'NitroModules'
 
@@ -39,6 +41,7 @@ Pod::Spec.new do |s|
       '"$(PODS_TARGET_SRCROOT)/ios"',
       '"$(PODS_ROOT)/zxing-cpp/core/src"',
       '"$(PODS_ROOT)/zxing-cpp/wrappers/ios/Sources/Wrapper"',
+      '"$(PODS_ROOT)/Headers/Public/Jackalope"',
       '"$(PODS_TARGET_SRCROOT)/cpp"',
       '"$(PODS_TARGET_SRCROOT)/nitrogen/generated/shared/c++"',
     ].join(' '),

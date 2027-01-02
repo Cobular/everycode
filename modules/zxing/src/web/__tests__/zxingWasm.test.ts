@@ -11,7 +11,8 @@ import bwipjs from 'bwip-js/node';
 import sharp from 'sharp';
 
 import { ZXING_FIXTURES } from '../../../fixtures/fixtures';
-import { initZxingFromBinary, readEncoded } from '../wasm';
+import { initJackalopeFromBinary } from '../jackalope';
+import { initZxingFromBinary, readEncoded, readPixels } from '../wasm';
 
 const fixturesDir = join(__dirname, '..', '..', '..', 'fixtures');
 const wasmPath = join(
@@ -28,12 +29,22 @@ const wasmPath = join(
   'zxing_reader.wasm'
 );
 
+const jackalopePath = join(__dirname, '../../../../../packages/jackalope/wasm/jackalope.wasm');
+
+/** An image file as the pixels a browser would hand over. */
+async function pixelsOf(png: Uint8Array): Promise<ImageData> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const pixels = { data: new Uint8ClampedArray(data), width: info.width, height: info.height };
+  return pixels as ImageData;
+}
+
 const fetchSpy = jest.fn(() => Promise.reject(new Error('network access in a test')));
 
 beforeAll(async () => {
   globalThis.fetch = fetchSpy as unknown as typeof fetch;
   const bytes = readFileSync(wasmPath);
   await initZxingFromBinary(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  await initJackalopeFromBinary(readFileSync(jackalopePath));
 });
 
 afterAll(() => {
@@ -41,11 +52,12 @@ afterAll(() => {
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-describe('zxing-wasm reads every fixture once, like the native reader', () => {
+describe('the web reader reads every fixture once, like the native reader', () => {
   it.each(ZXING_FIXTURES.map((f) => [f.id, f] as const))('%s', async (_id, fixture) => {
     const png = readFileSync(join(fixturesDir, `${fixture.id}.png`));
-    const results = await readEncoded(new Uint8Array(png), fixture.options);
-    // One code, one result: no second read without its add-on, no shadow reads.
+    const results = await readPixels(await pixelsOf(png), fixture.options);
+    // One code, one result: no second read without its add-on, no shadow reads, and nothing
+    // extra from Jackalope, which runs after zxing.
     expect(results.map((r) => r.text)).toEqual([fixture.text]);
     const [first] = results;
     expect(first!.format).toBe(fixture.format);

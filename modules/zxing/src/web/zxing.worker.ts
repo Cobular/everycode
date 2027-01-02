@@ -16,7 +16,7 @@ let ready: Promise<void> | null = null;
 
 async function handle(message: ToWorker): Promise<void> {
   if (message.type === 'init') {
-    ready = initZxingFromUrl(message.wasmUrl, scope.location.origin);
+    ready = initZxingFromUrl(message.urls, scope.location.origin);
     try {
       await ready;
       scope.postMessage({ type: 'ready', offscreen: canDrawOffscreen() });

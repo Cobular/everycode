@@ -26,7 +26,7 @@ a postal barcode really contains.
 
 ## Principles
 
-1. **Every code.** About 94 symbologies can be created and about 59 can be scanned. The
+1. **Every code.** About 94 symbologies can be created and about 68 can be scanned. The
    format list never hides a format; it marks which ones can be scanned.
 2. **Show what's really there.** Parsed fields come first, but the raw text, the bytes
    (hex, Base64, binary) and the decoder's metadata are always one scroll away. Nothing
@@ -76,9 +76,6 @@ Tracked as issues labelled [`later`](https://github.com/Cobular/everycode/issues
 
 - Accounts and sync across devices.
 - Add to Apple Wallet, through the owner's own pass-signing service once it is public.
-- Our own reader for 4-state postal codes (USPS Intelligent Mail, Royal Mail,
-  KIX, Australia Post, Japan Post).
-- DotCode and Han Xin readers, written from their specifications.
 
 ## Not doing
 
@@ -97,7 +94,7 @@ Tracked as issues labelled [`later`](https://github.com/Cobular/everycode/issues
 | EAS project ID | `aa961eec-977d-4d7d-87a8-fc10be489289` |
 | Publisher | crypt-o-graphic, once its D-U-N-S number arrives |
 | Web app | an `everycode.cobular.com` subdomain, served from the Buttercup cluster |
-| Reading engine | zxing-cpp everywhere: zxing-wasm on web, a small native module on iOS and Android |
+| Reading engine | zxing-cpp everywhere: zxing-wasm on web, a small native module on iOS and Android. Our own library, [Jackalope](packages/jackalope/README.md), for DotCode, Han Xin and 4-state postal codes |
 | Writing engine | bwip-js (pure JavaScript, runs in Hermes), rendered as SVG |
 | Storage | Local only (expo-sqlite) |
 | Scans | Every scan auto-saves; rescanning a code adds to its scan history instead of creating a new entry |
